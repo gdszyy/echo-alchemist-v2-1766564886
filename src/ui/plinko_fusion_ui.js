@@ -21,6 +21,7 @@ import {
     PLINKO_FEVER_TOTAL_BONUS_CAP,
     PLINKO_ZERO_BUCKET_START,
     PLINKO_ZERO_BUCKET_END,
+    addPlinkoPaidPreHeat,
     applyPlinkoFeverToBoard,
     buildPlinkoBoardConfig,
     commitPlinkoFusion,
@@ -67,7 +68,11 @@ import {
     getEligibleRefinements,
     isRefinedThisRound,
     isRefinementFeatureUnlocked,
+    getRefinementCatalystOffer,
+    catalyzeCondensationWithFragments,
 } from '../combat/ammo_refinement.js';
+import { containsTranscendent } from '../data/stage_shop_catalog.js';
+import { commitFragmentSpend, getPaidPreHeatPrice, getPaidFurnaceFloorPrice, SHOP_ALLOWED_ATTR_TYPES } from '../data/run_economy_config.js';
 
 const { getAttrMeta, buildBulletCardModel } = BulletCard;
 
@@ -1076,6 +1081,78 @@ function sameRef(a, b) {
     return !!a && !!b && a.source === b.source && a.index === b.index;
 }
 
+function catalystOffer(game, recipe) {
+    if (!recipe || containsTranscendent(recipe)) return null;
+    return SHOP_ALLOWED_ATTR_TYPES.map(key => getRefinementCatalystOffer(recipe, key, game))
+        .filter(offer => offer.eligible)
+        .sort((a, b) => a.cost - b.cost || b.available - a.available)[0] || null;
+}
+
+export function buyFurnaceUpgrade(game, kind, recipe, standaloneIndex = -1) {
+    if (kind === 'heat') {
+        if (game.plinkoFever?.active) return false;
+        const n = game.runPaidPreHeats || 0;
+        const draft = Object.create(game);
+        const plinkoFever = addPlinkoPaidPreHeat(draft, 4);
+        return commitFragmentSpend(game, getPaidPreHeatPrice(n), {
+            runPaidPreHeats: n + 1, plinkoFever, plinkoMutationPity: draft.plinkoMutationPity,
+        });
+    }
+    if (kind === 'floor') {
+        if (game._runFurnaceFloorPaid || game.plinkoFever?.active) return false;
+        const n = game.runPaidFurnaceFloors || 0;
+        return commitFragmentSpend(game, getPaidFurnaceFloorPrice(n), {
+            runPaidFurnaceFloors: n + 1, _runFurnaceFloorPaid: true,
+        });
+    }
+    if (kind !== 'catalyst') return false;
+    const offer = catalystOffer(game, recipe);
+    if (!offer?.canBuy) return false;
+    // The engine debits its argument. Stage its two mastery ledgers on a copy
+    // so the actual balance and all aliases of this round's bullet commit once.
+    const draft = Object.create(game);
+    const product = { ...recipe };
+    const result = catalyzeCondensationWithFragments(draft, product, offer.attrKey);
+    if (!result.ok || containsTranscendent(product)) return false;
+    const patch = { runRefineCount: draft.runRefineCount, runCondenseCount: draft.runCondenseCount };
+    const targets = new Set([recipe]);
+    if (game.ammoVault?.includes(recipe)) patch.ammoVault = game.ammoVault;
+    if (game.ammoQueue?.includes(recipe)) patch.ammoQueue = game.ammoQueue;
+    if (game.workshopState?.recipes?.includes(recipe)) {
+        patch.workshopState = game.workshopState;
+        const queued = game.ammoQueue?.[game.workshopState.recipes.indexOf(recipe)];
+        if (queued) {
+            targets.add(queued);
+            patch.ammoQueue = game.ammoQueue;
+        }
+    }
+    const compare = game.replaceAmmoContext;
+    if (compare?.newRecipes?.includes(recipe) || compare?.chargedRecipes?.includes(recipe)) patch.replaceAmmoContext = compare;
+    if (standaloneIndex >= 0) {
+        const useBase = game.workshopRun?.baseMagazine?.length >= 2;
+        const actual = (useBase ? game.workshopRun.baseMagazine : game.ammoQueue)?.[standaloneIndex];
+        if (!actual || containsTranscendent(actual)) return false;
+        targets.add(actual);
+        if (useBase) patch.workshopRun = game.workshopRun;
+        else patch.ammoQueue = game.ammoQueue;
+    }
+    if (Object.keys(patch).length === 2) return false;
+    const before = [...targets].map(target => [target, target._condensed, target._refinementMastery]);
+    for (const target of targets) {
+        target._condensed = product._condensed;
+        target._refinementMastery = product._refinementMastery;
+    }
+    if (commitFragmentSpend(game, result.cost, patch)) return true;
+    for (const [target, condensed, mastery] of before) {
+        if (condensed) target._condensed = condensed;
+        else delete target._condensed;
+        if (mastery) target._refinementMastery = mastery;
+        else delete target._refinementMastery;
+    }
+    return false;
+}
+
+
 export function closePlinkoFusion(game) {
     const session = activeSessions.get(game);
     if (!session) return;
@@ -1259,6 +1336,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             </div>
             <div class="pf-tally-box" data-pf="tally"></div>
 
+            <div class="pf-fragment-tools" data-pf="supplies">
+                <button type="button" class="forge-spend" data-paid="heat"></button>
+                <button type="button" class="forge-spend" data-paid="floor"></button>
+                <button type="button" class="forge-spend" data-paid="catalyst"></button>
+            </div>
             <div class="pf-footer-actions" data-pf="footer">
                 <button type="button" class="pf-btn-primary" data-pf="action">🔥 投珠熔炼</button>
             </div>
@@ -1619,7 +1701,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     };
 
     const syncBoardFeverState = ({ triggerEffects = false, W = 0, H = 0 } = {}) => {
-        const feverBoard = applyPlinkoFeverToBoard(session.baseBuckets, session.fever);
+        const feverBoard = applyPlinkoFeverToBoard(session.baseBuckets, session.fever, game);
         board.buckets = feverBoard.buckets;
         board.feverActive = feverBoard.active;
         board.feverLiftedIndices = feverBoard.liftedIndices;
@@ -2274,8 +2356,37 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         els.action.disabled = false;
     };
 
+    const supplies = root.querySelector('[data-pf="supplies"]');
+    const renderSupplies = () => {
+        supplies.hidden = session.state !== 'picking' || session.viewMode !== 'fusion';
+        if (supplies.hidden) return;
+        const offer = catalystOffer(game, getRecipeByRef(session.primary));
+        const set = (kind, label, price, disabled) => {
+            const button = supplies.querySelector(`[data-paid="${kind}"]`);
+            button.textContent = price ? `${label} · ${price} 碎片` : label;
+            button.disabled = disabled || !(game.runFragments >= price);
+        };
+        set('heat', '预热 +4 Fever', getPaidPreHeatPrice(game.runPaidPreHeats), session.fever.active);
+        set('floor', game._runFurnaceFloorPaid ? '保底已启用' : '本炉保底 ≥×1',
+            game._runFurnaceFloorPaid ? 0 : getPaidFurnaceFloorPrice(game.runPaidFurnaceFloors),
+            session.fever.active || game._runFurnaceFloorPaid);
+        set('catalyst', offer ? `碎片催化专精 · ${offer.affixName}` : '主弹暂无可催化专精', offer?.cost, !offer);
+    };
+    supplies.addEventListener('click', event => {
+        const btn = event.target.closest('[data-paid]');
+        if (!btn || btn.disabled || supplies.hidden || session.state !== 'picking' || event.detail > 1) return;
+        const primary = session.primary;
+        const index = context.standalone && primary.source === 'mag' ? primary.index : -1;
+        if (!buyFurnaceUpgrade(game, btn.dataset.paid, getRecipeByRef(primary), index)) return;
+        session.fever = createPlinkoFeverState(game.plinkoFever);
+        syncBoardFeverState();
+        game.ui_updateMetaCurrency?.();
+        renderAllDom();
+    });
+
     const renderAllDom = () => {
         session.vault = ensureAmmoVault(game);
+        renderSupplies();
         renderAltarSockets();
         renderTrayBar();
         renderMagnetRow();

@@ -7,6 +7,9 @@
  */
 import { MarbleDefinition } from '../entities.js';
 import { CONFIG } from '../config.js';
+import { getEffectiveSelectionReq } from '../game_phase.js';
+import { containsTranscendent } from '../data/stage_shop_catalog.js';
+import { commitFragmentSpend, getExtraGrindPrice, SHOP_ALLOWED_ATTR_TYPES } from '../data/run_economy_config.js';
 import { setWorkshopOrigin, workshopAllowsRegrind } from '../workshop_regrind.js';
 import { workshop_regrind_system } from './workshop_regrind_runtime.js';
 import { workshop_regrind_hud } from './workshop_regrind_hud.js';
@@ -133,7 +136,36 @@ function partitionExcessRecipesForMagazine(recipes, cap = 3) {
     return { equipped, overflow };
 }
 
+function isPaidMaterial(pack) {
+    return ['marble_shop_purchase', 'grind_material_pack', 'run_shop_purchase'].includes(pack?.source);
+}
+
+export function workshopSupplySummary(game) {
+    const buffs = game._runPreCombatBuffs;
+    const parts = [`弹匣 ${getEffectiveSelectionReq(game)} 发`];
+    if (buffs?.damageMultBonus) parts.push(`锋刃 +${Math.round(buffs.damageMultBonus * 100)}%`);
+    if (buffs?.shieldGrant) parts.push(`铁壁 +${buffs.shieldGrant}`);
+    return parts.join(' · ');
+}
+
 export const workshop_system = {
+    workshop_buyExtraGrind() {
+        const paid = this.runShopPaidExtraGrindsThisRound || 0;
+        const price = getExtraGrindPrice(paid);
+        if (paid >= 2 || !(this.runFragments >= price)) return false;
+        const roll = () => SHOP_ALLOWED_ATTR_TYPES[Math.floor(Math.random() * SHOP_ALLOWED_ATTR_TYPES.length)];
+        // Resolve an additional fixed pack before the free dispatch, without replacing it.
+        const round = this.round || 1;
+        const reward = { id: `extra-grind:${round}:${paid}`, round, type: 'marble_pack', packId: 'mixed',
+            source: 'grind_material_pack', sourceLabel: '加炉再磨', preservePackSize: true,
+            marbleTypes: ['white', roll(), roll()] };
+        const ok = commitFragmentSpend(this, price, {
+            pendingRoundStartRewards: [...(this.pendingRoundStartRewards || []), reward],
+            runShopPaidExtraGrindsThisRound: paid + 1,
+        });
+        if (ok) this.ui_updateMetaCurrency?.();
+        return ok;
+    },
     ...workshop_regrind_system,
     ...workshop_regrind_hud,
     ...workshop_presentation_system,
@@ -162,7 +194,12 @@ export const workshop_system = {
         const normalizerOptions = { round: this.round || 1, width: this.width || 400 };
         const restoredPending = Array.isArray(pending)
             ? pending
-                .map(pack => workshopNormalizePack(pack, normalizerOptions))
+                .filter(pack => !isPaidMaterial(pack) || !containsTranscendent(pack))
+                .map(pack => {
+                    const normalized = workshopNormalizePack(pack, normalizerOptions);
+                    if (isPaidMaterial(pack) && pack.marbleTypes?.length) normalized.marbleTypes = pack.marbleTypes.slice();
+                    return normalized;
+                })
                 .filter(pack => pack && pack.id)
             : [];
         const restoredActive = workshopNormalizePersistedState(active, normalizerOptions);
@@ -243,6 +280,8 @@ export const workshop_system = {
 
     workshop_startPack(pack, options = {}) {
         if (!pack || !Array.isArray(pack.marbleTypes) || pack.marbleTypes.length === 0) return false;
+        const fixedPurchase = isPaidMaterial(pack);
+        if (fixedPurchase && containsTranscendent(pack)) return false;
         if (this.workshopState?.active && !options.replaceActive) return false;
         if (this.round > 1 && this.workshopRun?.lastActualRound === this.round
             && workshopAllowsRegrind(this)) return false;
@@ -275,7 +314,7 @@ export const workshop_system = {
                 const collected = Array.isArray(marble.collected) ? marble.collected : [];
                 return this.calc_compileCollectionToRecipe(marble, collected, 0);
             });
-            const magCap = Math.max(1, Number(CONFIG.gameplay?.selectionReq) || 3);
+            const magCap = getEffectiveSelectionReq(this);
             const { equipped, overflow } = partitionExcessRecipesForMagazine(compiled, magCap);
             if (overflow.length > 0) storeBulletsInVault(this, overflow, { silent: false });
             this.ammoQueue = equipped;
@@ -310,7 +349,9 @@ export const workshop_system = {
             )
         );
         let gachaDrawn = null;
-        if (!this._isTutorialRun && !options.restored && !options.skipGacha) {
+        // Paid material is already rolled. The free funnel can replace even a
+        // one-bead targeted pack with a miracle draw, so never re-roll it here.
+        if (!fixedPurchase && !this._isTutorialRun && !options.restored && !options.skipGacha) {
             if (isMaterialPack) {
                 gachaDrawn = rollRelicGatedMarbles(this, sourcePack.marbleTypes.length, Math.random, sourcePack);
             } else {
@@ -329,6 +370,8 @@ export const workshop_system = {
             boundaryChoice: canDefer,
             deferAllowed: canDefer,
         });
+        // Paid packs retain the exact purchase count, including one targeted bead.
+        if (fixedPurchase) this.workshopState.marbleTypes = pack.marbleTypes.slice();
         this._marblePackGrindActive = true;
         this._marblePackGrindKey = pack.id;
         this._roundStartCheckpointReady = false;
@@ -636,7 +679,7 @@ export const workshop_system = {
         // Resolving the draft may already have retried this exact emplace action.
         if (this.workshopState !== state) return true;
 
-        const magCap = Math.max(1, Number(CONFIG.gameplay?.selectionReq) || 3);
+        const magCap = getEffectiveSelectionReq(this);
 
         if (this._workshopBattleReturn && chargedRecipes.length === 0) {
             const { equipped, overflow } = partitionExcessRecipesForMagazine(newRecipes, magCap);
@@ -881,7 +924,7 @@ export const workshop_system = {
         const showRuneInfusion = shouldShowRuneInfusion(this);
         let hint = `<div class="workshop-context">
             <span><b>落点</b>${escapeHtml(launchLabel)} · 点盘移动</span>
-            <span><b>投下</b>消耗本包 ${state.marbleTypes.length} 枚</span>
+            <span>${escapeHtml(workshopSupplySummary(this))}</span>
         </div>`;
         const hasOpenRuneSlot = Array.isArray(this.runeGrid) && this.runeGrid.some(r => !r);
         const runeStockCount = Array.isArray(this.runeInventory) ? this.runeInventory.length : 0;
@@ -905,7 +948,7 @@ export const workshop_system = {
         } else if (status === 'settled') {
             const hasOld = state.chargedRecipes.length > 0;
             const totalNew = state.recipes.length;
-            const overflowCount = Math.max(0, totalNew - (CONFIG.gameplay?.selectionReq || 3));
+            const overflowCount = Math.max(0, totalNew - getEffectiveSelectionReq(this));
             hint = hasOld
                 ? escapeHtml('旧弹已经备好。确认后进入新旧配方对比，未入选弹药自动存入库存。')
                 : escapeHtml(overflowCount > 0

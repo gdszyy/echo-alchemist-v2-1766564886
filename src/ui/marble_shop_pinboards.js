@@ -1,5 +1,7 @@
 import { MARBLE_SHOP_RARITIES, MARBLE_SHOP_RARITY_BY_ID, rollMarbleShopRarity } from '../marble_shop_data.js';
-import { MODULE_DEFS } from '../pinboard_modules.js';
+import { MODULE_DEFS, getModuleInstance, getActiveModuleSlotSet, setModulePegState } from '../pinboard_modules.js';
+import { CONFIG } from '../config.js';
+import { commitFragmentSpend, SHOP_ALLOWED_ATTR_TYPES, getPaidPegInfusionPrice } from '../data/run_economy_config.js';
 import * as pinboards from '../pinboard_collection.js';
 
 export const PINBOARD_SHOP_PRICE = Object.freeze({ pack: 15, cleaner: 8 });
@@ -60,6 +62,35 @@ function pinboardFailureMessage(reason) {
     return typeof reason === 'string' && /\p{Script=Han}/u.test(reason) ? reason : '当前无法完成操作，请重试。';
 }
 
+const pegLabels = { normal: '白钉', damage: '增幅', bounce: '弹射', pierce: '穿透', scatter: '散射',
+    pyro: '火焰', cryo: '冰霜', lightning: '闪电', venom: '剧毒' };
+
+function infusionSites(game) {
+    const { layout } = pinboards.getPinboardCollection(game);
+    const active = getActiveModuleSlotSet(game.unlockedModuleSlots ?? CONFIG.gameplay.moduleDefaultSlots, layout.length);
+    return (game.pegs || []).filter(peg => active.has(peg.moduleSlotIdx)
+        && getModuleInstance(layout[peg.moduleSlotIdx]) && Number.isInteger(peg.modulePegIdx)
+        && (peg.shape ?? 'circle') === 'circle' && Object.hasOwn(pegLabels, peg.type));
+}
+
+export function buyPaidPegInfusion(game, peg, attr) {
+    if (game.sys_getRunSavePoint?.() !== 'gathering_idle' || !infusionSites(game).includes(peg)
+        || !SHOP_ALLOWED_ATTR_TYPES.includes(attr)) return false;
+    const level = peg.type === attr ? (peg.level || 1) + 1 : 1;
+    const paid = game.runPaidPegInfusions || 0;
+    const layout = structuredClone(game.currentModuleLayout);
+    const state = { type: attr, level, infusedRuneId: null, fusionSourceLevel: null };
+    setModulePegState(layout[peg.moduleSlotIdx], peg, { ...state, source: 'fragment' });
+    // The live peg and its installed module are serialized separately.
+    const before = Object.fromEntries(Object.keys(state).map(key => [key, peg[key]]));
+    Object.assign(peg, state);
+    const ok = commitFragmentSpend(game, getPaidPegInfusionPrice(paid),
+        { currentModuleLayout: layout, runPaidPegInfusions: paid + 1 });
+    if (!ok) Object.assign(peg, before);
+    else game.ui_updateMetaCurrency?.();
+    return ok;
+}
+
 export function createPinboardShopPage({ element, button, renderShopTab, putStatus, statusMessage }) {
     function finishPinboardAction(game, session, result, receipt, focusId) {
         if (result?.ok) {
@@ -90,15 +121,48 @@ export function createPinboardShopPage({ element, button, renderShopTab, putStat
 
     function renderPinboardShape(game, session, board) {
         const options = pinboards.getPinboardShapeOptions(game, board.uid);
-        const control = element('div', { className: 'marble-shop-board-row' });
+        const control = element('div', { className: 'marble-shop-shape-panel' });
         if (!options.length) {
             control.append(element('small', { text: '此钉盘当前没有可切换的形制。' }));
             return control;
         }
-        const select = element('select', { 'aria-label': '新钉盘形制' });
-        options.forEach(option => select.append(element('option', { value: option.id, text: option.name })));
+        const group = element('div', {
+            className: 'marble-shop-shape-options', role: 'radiogroup', 'aria-label': '新钉盘形制',
+        });
+        let selectedIndex = 0;
+        function choose(index) {
+            selectedIndex = index;
+            choices.forEach((choice, i) => {
+                choice.setAttribute('aria-checked', String(i === index));
+                choice.tabIndex = i === index ? 0 : -1;
+            });
+            choices[index].focus();
+        }
+        const choices = options.map((option, index) => {
+            const choice = button(option.name, () => choose(index));
+            choice.setAttribute('role', 'radio');
+            choice.setAttribute('aria-checked', String(index === selectedIndex));
+            choice.tabIndex = index === selectedIndex ? 0 : -1;
+            choice.value = option.id;
+            choice.addEventListener('keydown', event => {
+                const last = options.length - 1;
+                const next = {
+                    ArrowLeft: index === 0 ? last : index - 1,
+                    ArrowUp: index === 0 ? last : index - 1,
+                    ArrowRight: index === last ? 0 : index + 1,
+                    ArrowDown: index === last ? 0 : index + 1,
+                    Home: 0, End: last,
+                }[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                event.stopPropagation();
+                choose(next);
+            });
+            return choice;
+        });
+        group.append(...choices);
         const change = button('确认切换', () => {
-            const result = pinboards.changePinboardShape(game, board.uid, select.value);
+            const result = pinboards.changePinboardShape(game, board.uid, options[selectedIndex].id);
             if (result.ok) session.shapeUid = null;
             const newBoard = result.module;
             const hasAttribute = state => state?.type && state.type !== 'normal';
@@ -107,7 +171,7 @@ export function createPinboardShopPage({ element, button, renderShopTab, putStat
             finishPinboardAction(game, session, result,
                 `已切换为${pinboardName(newBoard)}。继承 ${inherited} 处属性，其中暂存 ${overflow} 处。`, 'marble-shop-pinboard-inventory');
         });
-        control.append(element('small', { text: `${pinboardName(board)} → 新形制。钉属性随位置继承，放不下的暂存。` }), select, change);
+        control.append(element('small', { text: `${pinboardName(board)} → 新形制。钉属性随位置继承，放不下的暂存。` }), group, change);
         return control;
     }
 
@@ -144,9 +208,10 @@ export function createPinboardShopPage({ element, button, renderShopTab, putStat
             const shape = button('切换形制', () => {
                 session.shapeUid = session.shapeUid === board.uid ? null : board.uid;
                 renderShopTab(game, session);
-                (session.main.querySelector('select') || document.getElementById(shape.id))?.focus();
+                (session.main.querySelector('[role="radio"][aria-checked="true"]') || document.getElementById(shape.id))?.focus();
             }, { disabled: !canEdit });
             shape.id = `marble-shop-shape-${index}`;
+            shape.setAttribute('aria-expanded', String(session.shapeUid === board.uid));
             row.append(label, shape);
             inventory.append(row);
             if (canEdit && session.shapeUid === board.uid) inventory.append(renderPinboardShape(game, session, board));
@@ -233,6 +298,50 @@ export function createPinboardShopPage({ element, button, renderShopTab, putStat
         finishPinboardAction(game, session, result.ok ? result : { ...result, reason: statusMessage(result) }, receipt, focusId);
     }
 
+    function renderInfusion(game, session, canEdit) {
+        const panel = element('div', { className: 'marble-shop-infusion' });
+        panel.append(element('h3', { text: '碎片点金 / 升阶属性钉' }));
+        const sites = infusionSites(game);
+        if (!canEdit || !sites.length) {
+            panel.append(element('small', { text: '在研磨台待投时可为已安装的圆钉点金。' }));
+            return panel;
+        }
+        const price = getPaidPegInfusionPrice(game.runPaidPegInfusions);
+        let target = sites[0];
+        let attr = SHOP_ALLOWED_ATTR_TYPES.includes(target.type) ? target.type : 'damage';
+        const preview = element('small', { 'aria-live': 'polite' });
+        const submit = button(`点金 · ${price} 碎片`, () => {
+            if (price !== getPaidPegInfusionPrice(game.runPaidPegInfusions)) return;
+            if (!buyPaidPegInfusion(game, target, attr)) return putStatus(session, '点金未保存，碎片未扣除。');
+            finishPinboardAction(game, session, { ok: true }, `已点金 · ${pegLabels[attr]} Lv.${target.level}`, submit.id);
+        }, { disabled: (game.runFragments || 0) < price, primary: true });
+        submit.id = 'marble-shop-infuse-peg';
+        const controls = [];
+        const sync = () => {
+            for (const [btn, value] of controls) btn.setAttribute('aria-pressed', String(value === attr || value === target));
+            const next = target.type === attr ? (target.level || 1) + 1 : 1;
+            preview.textContent = `${pegLabels[target.type]} Lv.${target.level || 1} → ${pegLabels[attr]} Lv.${next} · 同属性升阶，换属性从一级开始`;
+        };
+        for (const entries of [sites, SHOP_ALLOWED_ATTR_TYPES]) {
+            const row = element('div', { className: 'marble-shop-infusion-options' });
+            for (const value of entries) {
+                const isPeg = entries === sites;
+                const label = isPeg ? `盘${value.moduleSlotIdx + 1} · 钉${value.modulePegIdx + 1} ${pegLabels[value.type]}` : pegLabels[value];
+                const btn = button(label, () => {
+                    if (isPeg) target = value;
+                    else attr = value;
+                    sync();
+                });
+                controls.push([btn, value]);
+                row.append(btn);
+            }
+            panel.append(row);
+        }
+        sync();
+        panel.append(preview, submit);
+        return panel;
+    }
+
     function renderPinboards(game, session) {
         const section = element('section', { className: 'marble-shop-section', 'aria-labelledby': 'marble-shop-pinboards-title' });
         const view = pinboards.getPinboardCollection(game);
@@ -256,6 +365,7 @@ export function createPinboardShopPage({ element, button, renderShopTab, putStat
         if (!canEdit) section.append(element('small', { text: '钉盘的开券、合成、切换与清洗可在研磨台待投时操作。' }));
         section.append(
             renderPinboardShelf(game, session, view, canEdit),
+            renderInfusion(game, session, canEdit),
             renderPinboardInventory(game, session, view, canEdit),
             renderPinboardCleaner(game, session, view, canEdit, canPurchase),
         );

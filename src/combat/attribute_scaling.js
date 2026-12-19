@@ -66,8 +66,8 @@ export const CONDENSATION_TIERS = Object.freeze([
     Object.freeze({ rank: 4, roman: 'Ⅳ', name: '临界专精', threshold: 50, spend: 20, keepFloor: 20, mult: 1 }),
 ]);
 
-/** [Ver 17.2] 剧毒斐波那契档位权重（每 5 层一档，覆盖 1..50 层） */
-export const VENOM_FIB_BAND_WEIGHTS = Object.freeze([1, 1, 2, 3, 5, 8, 13, 21, 34, 55]);
+/** 剧毒分段权重，每 5 层一档，覆盖 1..50 层。 */
+export const VENOM_FIB_BAND_WEIGHTS = Object.freeze([1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8]);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 内部数值工具（防 NaN / 防负数）
@@ -466,7 +466,7 @@ export function getAttrVfxProfile(attrKey, stacks, condensedRank = 0) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** 溢层化能：超出物理上限的层数按对数折算为伤害倍率（永不爆炸） */
-export function overflowDamageMult(overflowLayers, divisor = 6, perUnit = 0.35) {
+export function overflowDamageMult(overflowLayers, divisor = 6, perUnit = 0.22) {
     const o = nonNeg(overflowLayers);
     if (o <= 0) return 1;
     return round4(1 + nonNeg(perUnit) * Math.log1p(o / Math.max(0.0001, numOr(divisor, 6))));
@@ -517,9 +517,8 @@ export function computeScatterSplit(rawLayers) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * [Ver 17.2 契约 D] 剧毒层数 → 单次命中叠加的毒伤值。
- * 每 5 层一档权重 `[1,1,2,3,5,8,13,21,34,55]`：整档取 `5 × 权重`，余数取 `余数 × 当前档权重`。
- * 校验值：1→1, 5→5, 10→10, 15→20, 20→35, 25→60, 30→100, 35→165, 40→270, 45→440, 50→715。
+ * 剧毒层数 → 单次命中叠加的毒伤值。累计所有分段后再向下取整。
+ * 10 → 12，20 → 35，35 → 95，50 → 200。
  * @param {number} layers
  * @returns {number}
  */
@@ -568,50 +567,50 @@ export const ATTR_TIER_PERKS = Object.freeze({
     pyro: Object.freeze([
         Object.freeze({ tier: 2, name: '余烬引燃', desc: '燃烧温度门槛降至 34，命中必留余烬', burnTempThreshold: 34, pyroMultiplier: 1, explodeThreshold: 200, apexSplashRatio: 0 }),
         Object.freeze({ tier: 3, name: '温压攀升', desc: '燃烧门槛降至 30，火焰持续更久', burnTempThreshold: 30, pyroMultiplier: 1, explodeThreshold: 200, apexSplashRatio: 0 }),
-        Object.freeze({ tier: 4, name: '炽焰增幅', desc: '火焰伤害 ×1.2，燃烧门槛归零', burnTempThreshold: 0, pyroMultiplier: 1.2, explodeThreshold: 200, apexSplashRatio: 0 }),
-        Object.freeze({ tier: 5, name: '白炽临界', desc: '火焰伤害 ×1.5，爆燃门槛 100，附带 35% 溅射', burnTempThreshold: 0, pyroMultiplier: 1.5, explodeThreshold: 100, apexSplashRatio: 0.35 }),
+        Object.freeze({ tier: 4, name: '炽焰增幅', desc: '火焰伤害 ×1.12，燃烧门槛归零', burnTempThreshold: 0, pyroMultiplier: 1.12, explodeThreshold: 200, apexSplashRatio: 0 }),
+        Object.freeze({ tier: 5, name: '白炽临界', desc: '火焰伤害 ×1.25，爆燃门槛 100，附带 35% 溅射', burnTempThreshold: 0, pyroMultiplier: 1.25, explodeThreshold: 100, apexSplashRatio: 0.35 }),
     ]),
     cryo: Object.freeze([
         Object.freeze({ tier: 2, name: '初霜附体', desc: '冻结温度门槛降至 -80', freezeTempThreshold: -80, cryoMultiplier: 1, frozenDmgAmp: 0, apexShatterBonus: 0 }),
         Object.freeze({ tier: 3, name: '深寒侵蚀', desc: '冻结温度门槛降至 -60', freezeTempThreshold: -60, cryoMultiplier: 1, frozenDmgAmp: 0, apexShatterBonus: 0 }),
-        Object.freeze({ tier: 4, name: '极冻晶化', desc: '冰霜伤害 ×1.2，冻结门槛 -40', freezeTempThreshold: -40, cryoMultiplier: 1.2, frozenDmgAmp: 0, apexShatterBonus: 0 }),
-        Object.freeze({ tier: 5, name: '绝对零域', desc: '冰霜伤害 ×1.5，冻结门槛 -20，冻结目标受伤 +30%，碎冰追加 15%', freezeTempThreshold: -20, cryoMultiplier: 1.5, frozenDmgAmp: 0.3, apexShatterBonus: 0.15 }),
+        Object.freeze({ tier: 4, name: '极冻晶化', desc: '冰霜伤害 ×1.12，冻结门槛 -40', freezeTempThreshold: -40, cryoMultiplier: 1.12, frozenDmgAmp: 0, apexShatterBonus: 0 }),
+        Object.freeze({ tier: 5, name: '绝对零域', desc: '冰霜伤害 ×1.25，冻结门槛 -20，冻结目标受伤 +30%，碎冰追加 15%', freezeTempThreshold: -20, cryoMultiplier: 1.25, frozenDmgAmp: 0.3, apexShatterBonus: 0.15 }),
     ]),
     lightning: Object.freeze([
         Object.freeze({ tier: 2, name: '感电传导', desc: '连锁几率 +15%', chainChanceBonus: 0, lightningMultiplier: 1, chainDecayReduction: 0, apexSingleEchoArc: false }),
         Object.freeze({ tier: 3, name: '电弧跃迁', desc: '连锁几率 +30%', chainChanceBonus: 0.15, lightningMultiplier: 1, chainDecayReduction: 0, apexSingleEchoArc: false }),
-        Object.freeze({ tier: 4, name: '雷暴共振', desc: '连锁几率 +30%，闪电伤害 ×1.2', chainChanceBonus: 0.3, lightningMultiplier: 1.2, chainDecayReduction: 0, apexSingleEchoArc: false }),
-        Object.freeze({ tier: 5, name: '万雷归一', desc: '连锁几率 +50%，闪电伤害 ×1.5，连锁衰减 -20%，单体额外 1 道回响电弧', chainChanceBonus: 0.5, lightningMultiplier: 1.5, chainDecayReduction: 0.2, apexSingleEchoArc: true }),
+        Object.freeze({ tier: 4, name: '雷暴共振', desc: '连锁几率 +30%，闪电伤害 ×1.12', chainChanceBonus: 0.3, lightningMultiplier: 1.12, chainDecayReduction: 0, apexSingleEchoArc: false }),
+        Object.freeze({ tier: 5, name: '万雷归一', desc: '连锁几率 +50%，闪电伤害 ×1.25，连锁衰减 -20%，单体额外 1 道回响电弧', chainChanceBonus: 0.5, lightningMultiplier: 1.25, chainDecayReduction: 0.2, apexSingleEchoArc: true }),
     ]),
     bounce: Object.freeze([
-        Object.freeze({ tier: 2, name: '弹性增幅', desc: '弹射伤害 +15%', bounceDmgBonus: 0, bounceDecayReduction: 0, noBounceDecay: false, apexShockwaveEvery3: false }),
-        Object.freeze({ tier: 3, name: '谐振弹道', desc: '弹射伤害 +30%', bounceDmgBonus: 0.15, bounceDecayReduction: 0, noBounceDecay: false, apexShockwaveEvery3: false }),
-        Object.freeze({ tier: 4, name: '无损回弹', desc: '弹射伤害 +30%，弹射衰减 -50% 且不再衰减', bounceDmgBonus: 0.3, bounceDecayReduction: 0.5, noBounceDecay: true, apexShockwaveEvery3: false }),
-        Object.freeze({ tier: 5, name: '冲击共振', desc: '弹射伤害 +50%，完全无衰减，每 3 次弹射释放冲击波', bounceDmgBonus: 0.5, bounceDecayReduction: 1, noBounceDecay: true, apexShockwaveEvery3: true }),
+        Object.freeze({ tier: 2, name: '弹性增幅', desc: '弹射伤害 +0%', bounceDmgBonus: 0, bounceDecayReduction: 0, noBounceDecay: false, apexShockwaveEvery3: false }),
+        Object.freeze({ tier: 3, name: '谐振弹道', desc: '弹射伤害 +10%', bounceDmgBonus: 0.1, bounceDecayReduction: 0, noBounceDecay: false, apexShockwaveEvery3: false }),
+        Object.freeze({ tier: 4, name: '无损回弹', desc: '弹射伤害 +20%，弹射衰减 -50% 且不再衰减', bounceDmgBonus: 0.2, bounceDecayReduction: 0.5, noBounceDecay: true, apexShockwaveEvery3: false }),
+        Object.freeze({ tier: 5, name: '冲击共振', desc: '弹射伤害 +30%，完全无衰减，每 3 次弹射释放冲击波', bounceDmgBonus: 0.3, bounceDecayReduction: 1, noBounceDecay: true, apexShockwaveEvery3: true }),
     ]),
     pierce: Object.freeze([
-        Object.freeze({ tier: 2, name: '破甲穿刺', desc: '穿透伤害 +15%', pierceDmgBonus: 0, pierceDecayReduction: 0, apexEscalationPerHit: 0 }),
-        Object.freeze({ tier: 3, name: '贯穿之势', desc: '穿透伤害 +30%', pierceDmgBonus: 0.15, pierceDecayReduction: 0, apexEscalationPerHit: 0 }),
-        Object.freeze({ tier: 4, name: '裂甲深穿', desc: '穿透伤害 +30%，穿透衰减 -20%', pierceDmgBonus: 0.3, pierceDecayReduction: 0.2, apexEscalationPerHit: 0 }),
-        Object.freeze({ tier: 5, name: '绝对穿透', desc: '穿透伤害 +50%，衰减 -40%，每次穿透额外 +12% 伤害', pierceDmgBonus: 0.5, pierceDecayReduction: 0.4, apexEscalationPerHit: 0.12 }),
+        Object.freeze({ tier: 2, name: '破甲穿刺', desc: '穿透伤害 +0%', pierceDmgBonus: 0, pierceDecayReduction: 0, apexEscalationPerHit: 0 }),
+        Object.freeze({ tier: 3, name: '贯穿之势', desc: '穿透伤害 +10%', pierceDmgBonus: 0.1, pierceDecayReduction: 0, apexEscalationPerHit: 0 }),
+        Object.freeze({ tier: 4, name: '裂甲深穿', desc: '穿透伤害 +20%，穿透衰减 -20%', pierceDmgBonus: 0.2, pierceDecayReduction: 0.2, apexEscalationPerHit: 0 }),
+        Object.freeze({ tier: 5, name: '绝对穿透', desc: '穿透伤害 +32%，衰减 -40%，每次穿透额外 +12% 伤害', pierceDmgBonus: 0.32, pierceDecayReduction: 0.4, apexEscalationPerHit: 0.12 }),
     ]),
     scatter: Object.freeze([
         Object.freeze({ tier: 2, name: '扩散展开', desc: '散射角收束 15%', scatterAngleReduction: 0, scatterMultiplier: 1, apexSplashRatio: 0 }),
         Object.freeze({ tier: 3, name: '集束散射', desc: '散射角收束 15%，弹道更集中', scatterAngleReduction: 0.15, scatterMultiplier: 1, apexSplashRatio: 0 }),
-        Object.freeze({ tier: 4, name: '星簇展开', desc: '散射角收束 20%，散射伤害 ×1.2', scatterAngleReduction: 0.2, scatterMultiplier: 1.2, apexSplashRatio: 0 }),
-        Object.freeze({ tier: 5, name: '星爆临界', desc: '散射角收束 30%，散射伤害 ×1.5，副弹 15% 溅射', scatterAngleReduction: 0.3, scatterMultiplier: 1.5, apexSplashRatio: 0.15 }),
+        Object.freeze({ tier: 4, name: '星簇展开', desc: '散射角收束 20%，散射伤害 ×1.12', scatterAngleReduction: 0.2, scatterMultiplier: 1.12, apexSplashRatio: 0 }),
+        Object.freeze({ tier: 5, name: '星爆临界', desc: '散射角收束 30%，散射伤害 ×1.25，副弹 15% 溅射', scatterAngleReduction: 0.3, scatterMultiplier: 1.25, apexSplashRatio: 0.15 }),
     ]),
     venom: Object.freeze([
-        Object.freeze({ tier: 2, name: '蚀毒附伤', desc: '剧毒持续伤害 ×1.2', dotMultiplier: 1, ignoreShield: false, apexContagionRatio: 0 }),
-        Object.freeze({ tier: 3, name: '剧毒蔓延', desc: '剧毒持续伤害 ×1.2', dotMultiplier: 1.2, ignoreShield: false, apexContagionRatio: 0 }),
-        Object.freeze({ tier: 4, name: '蚀脉穿盾', desc: '剧毒持续伤害 ×1.4，无视护盾', dotMultiplier: 1.4, ignoreShield: true, apexContagionRatio: 0 }),
-        Object.freeze({ tier: 5, name: '瘟毒扩散', desc: '剧毒持续伤害 ×1.7，无视护盾，死亡时 50% 毒伤传染', dotMultiplier: 1.7, ignoreShield: true, apexContagionRatio: 0.5 }),
+        Object.freeze({ tier: 2, name: '蚀毒附伤', desc: '剧毒持续伤害 ×1', dotMultiplier: 1, ignoreShield: false, apexContagionRatio: 0 }),
+        Object.freeze({ tier: 3, name: '剧毒蔓延', desc: '剧毒持续伤害 ×1.12', dotMultiplier: 1.12, ignoreShield: false, apexContagionRatio: 0 }),
+        Object.freeze({ tier: 4, name: '蚀脉穿盾', desc: '剧毒持续伤害 ×1.25，无视护盾', dotMultiplier: 1.25, ignoreShield: true, apexContagionRatio: 0 }),
+        Object.freeze({ tier: 5, name: '瘟毒扩散', desc: '剧毒持续伤害 ×1.4，无视护盾，死亡时 50% 毒伤传染', dotMultiplier: 1.4, ignoreShield: true, apexContagionRatio: 0.5 }),
     ]),
     damage: Object.freeze([
         Object.freeze({ tier: 2, name: '精准打击', desc: '暴击率 +0%', critChanceBonus: 0, highHpBonus: 0, critDmgBonus: 0, shieldIgnoreRatio: 0, apexCurrentHpPct: 0 }),
         Object.freeze({ tier: 3, name: '弱点洞悉', desc: '暴击率 +10%', critChanceBonus: 0.1, highHpBonus: 0, critDmgBonus: 0, shieldIgnoreRatio: 0, apexCurrentHpPct: 0 }),
         Object.freeze({ tier: 4, name: '处决重击', desc: '暴击率 +10%，对高血量目标伤害 +20%', critChanceBonus: 0.1, highHpBonus: 0.2, critDmgBonus: 0, shieldIgnoreRatio: 0, apexCurrentHpPct: 0 }),
-        Object.freeze({ tier: 5, name: '绝对压制', desc: '暴击率 +15%，高血量 +20%，暴击伤害 +35%，无视 20% 护盾，附 2% 当前生命伤害', critChanceBonus: 0.15, highHpBonus: 0.2, critDmgBonus: 0.35, shieldIgnoreRatio: 0.2, apexCurrentHpPct: 0.02 }),
+        Object.freeze({ tier: 5, name: '绝对压制', desc: '暴击率 +15%，高血量 +20%，暴击伤害 +35%，无视 20% 护盾，附 2% 当前生命伤害（首领 1%）', critChanceBonus: 0.15, highHpBonus: 0.2, critDmgBonus: 0.35, shieldIgnoreRatio: 0.2, apexCurrentHpPct: 0.02 }),
     ]),
     multicast: Object.freeze([
         Object.freeze({ tier: 2, name: '连射加速', desc: '连射间隔 ×1.0', intervalScale: 1, lateBurstBonus: 0, apexFinisherShot: false }),
@@ -750,7 +749,7 @@ export function computeAttrScalingProfile(recipe = {}) {
         actualExtraShots: actualTotalShots - 1,
         delayStepFrames: Math.max(5, Math.min(20, Math.round(60 / Math.max(1, actualTotalShots)))),
         overflow: multicastOverflow,
-        damageMult: round4(overflowDamageMult(multicastOverflow, 6, 0.35) * multicastCondensed.mult),
+        damageMult: round4(overflowDamageMult(multicastOverflow, 6, 0.22) * multicastCondensed.mult),
         condensedMult: multicastCondensed.mult,
     };
 
@@ -764,7 +763,7 @@ export function computeAttrScalingProfile(recipe = {}) {
         overflow: pierceOverflow,
         escalationPerHit: pierceOverflow > 0 ? round4(0.06 * Math.log1p(pierceOverflow / 4)) : 0,
         decayReduction: round4(Math.min(0.6, 0.05 * pierceOverflow)),
-        damageMult: round4(overflowDamageMult(pierceOverflow, 6, 0.30) * pierceCondensed.mult),
+        damageMult: round4(overflowDamageMult(pierceOverflow, 6, 0.18) * pierceCondensed.mult),
         condensedMult: pierceCondensed.mult,
     };
 
@@ -777,7 +776,7 @@ export function computeAttrScalingProfile(recipe = {}) {
         effectiveBounces: Math.min(PHYSICAL_ATTR_CAPS.bounce, bounceRaw),
         overflow: bounceOverflow,
         momentumPerBounce: round4(0.03 + 0.01 * Math.min(10, bounceOverflow)),
-        damageMult: round4(overflowDamageMult(bounceOverflow, 8, 0.25) * bounceCondensed.mult),
+        damageMult: round4(overflowDamageMult(bounceOverflow, 8, 0.16) * bounceCondensed.mult),
         condensedMult: bounceCondensed.mult,
     };
 

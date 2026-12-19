@@ -2,7 +2,7 @@
  * tests/sim_v12_balance.mjs — Ver 12.0 数值平衡、概率漏斗与防爆软上限 20 回合蒙特卡洛模拟器
  *
  * 验证内容：
- *  1) 40 球物理摇奖漏斗配比（R1 开局 75–80% 白珠 + 2.5% 奇迹金珠，随回合/遗物平滑演进）
+ *  1) 40 球物理摇奖漏斗配比（R1 开局 70% 白珠 + 2.5% 奇迹金珠，随回合/遗物平滑演进）
  *  2) 初期钉盘稀缺化 + 底部高阶奖励区延后解锁 + 稀缺珍贵同化（属性来源从抽珠平滑过渡到钉盘经营）
  *  3) 4 条构筑路线（普通玩家 / 积极同化 / 高倍率合成 / 元素专精）R1–R20 单发期望伤害 vs 敌人/Boss 血量
  *  4) 防数值爆炸软上限（对比旧版无软上限百倍崩坏 vs V12 软上限平滑曲线 + 闪电链衰减修补）
@@ -22,9 +22,11 @@ import {
     calcEffectivePyroBurnDamage,
     calcLightningChainDecay,
     calcLaserContinuousTickScale,
-    calcPlinkoFusionDampenedGain,
+    calcStarScaledPlinkoGains,
     calcV12HitDamage,
     calcRoundBaseEnemyHp,
+    calcCompoundBossHp,
+    calcBossVolleyScale,
     evaluateSlowMotionGate,
     estimateRecipeExpectedShotDamage,
 } from '../src/combat/damage_calc.js';
@@ -156,6 +158,8 @@ function createStarterBoard(rng) {
 
     for (let i = 0; i < bounceCnt; i++) pegs.push({ type: 'bounce', level: 1, source: 'starter' });
     for (let i = 0; i < damageCnt; i++) pegs.push({ type: 'damage', level: 1, source: 'starter' });
+    const type = sp.randomStarterTypes[Math.floor(rng() * sp.randomStarterTypes.length)];
+    pegs.push({ type, level: 1, source: 'starter' });
 
     while (pegs.length < totalPegs) {
         const roll = rng();
@@ -163,7 +167,7 @@ function createStarterBoard(rng) {
             pegs.push({ type: 'bounce', level: 1, source: 'starter' });
             bounceCnt++;
         } else if (damageCnt < sp.maxInitialCounts.damage
-            && roll < sp.extraRandomChances.bounce + sp.extraRandomChances.damage) {
+            && roll >= sp.extraRandomChances.bounce && roll < sp.extraRandomChances.bounce + sp.extraRandomChances.damage) {
             pegs.push({ type: 'damage', level: 1, source: 'starter' });
             damageCnt++;
         } else {
@@ -280,7 +284,7 @@ function simulateMarbleDropOnBoard(marble, board, round, rng, opts = {}) {
 
 // ==================== 3. 倍率熔炉模拟（含 V12 防爆递减增益） ====================
 
-function simulatePlinkoFuse(primary, donor, rng, { skilledTilt = false, applyV12SoftCap = true } = {}) {
+function simulatePlinkoFuse(primary, donor, rng, { skilledTilt = false, round = 1 } = {}) {
     const out = { ...primary };
     const nextTier = Math.min(3, (primary._fusionTier || 0) + 1);
     const attrKeys = ['pyro', 'cryo', 'lightning', 'venom', 'bounce', 'pierce', 'scatter', 'laser', 'multicast'];
@@ -297,8 +301,7 @@ function simulatePlinkoFuse(primary, donor, rng, { skilledTilt = false, applyV12
         if (r < 0.56) return 0;
         if (r < 0.80) return 1;
         if (r < 0.94) return 2;
-        if (r < 0.985) return 3;
-        return 4;
+        return 3;
     };
 
     const rawGains = {};
@@ -316,12 +319,11 @@ function simulatePlinkoFuse(primary, donor, rng, { skilledTilt = false, applyV12
         if (m > 0) rawGains.damage = (rawGains.damage || 0) + m;
     }
 
-    for (const [k, rawGain] of Object.entries(rawGains)) {
-        const existing = Number(out[k]) || 0;
-        const gain = applyV12SoftCap
-            ? calcPlinkoFusionDampenedGain(k, existing, rawGain, nextTier)
-            : rawGain;
-        out[k] = existing + gain;
+    const result = calcStarScaledPlinkoGains(primary, rawGains, { round, targetTier: nextTier });
+    out._attrInjectProgress = result.injectProgress;
+    out._attrOverflow = result.overflowGains;
+    for (const [k, gain] of Object.entries(result.effectiveGains)) {
+        out[k] = Math.min(50, (Number(out[k]) || 0) + gain);
         if (k === 'laser' && out[k] > 0) out.isLaser = true;
     }
     out._fusionTier = nextTier;
@@ -363,33 +365,7 @@ function estimateLegacyUncappedShotDamage(recipe = {}, targetsInWave = 4) {
     return direct + elem;
 }
 
-// Boss 血量计算（严格对齐 spawn_system.js:2651-2719）
-function calcBossHp(round, isBigBoss, recentRoundDmg) {
-    const b = CONFIG.balance;
-    const f = b.bossHpFormula;
-    const r = round;
-    const expFactor = Math.pow(b.hpExponent || 1.09, Math.max(0, r - 5));
-    const rawBossMult = isBigBoss ? f.bigBossMult : f.miniBossMult;
-    const expectedTurns = isBigBoss ? f.bigBossKillRounds : f.miniBossKillRounds;
-    const dynamicHP = recentRoundDmg * expectedTurns;
-    const t = Math.max(0, Math.min(1, (r - f.earlyRound) / (f.lateRound - f.earlyRound)));
-    const effDynW = f.earlyDynamicWeight + (f.dynamicWeight - f.earlyDynamicWeight) * t;
-    const effTplW = 1 - effDynW;
-    const effFloor = f.earlyFloorMultiplier + (f.floorMultiplier - f.earlyFloorMultiplier) * t;
-
-    let effMult = rawBossMult;
-    if (t < 1 && recentRoundDmg > 0) {
-        const unitHP = (b.enemyBaseHp + r * b.enemyHpPerRound) * expFactor;
-        const implied = (recentRoundDmg * expectedTurns) / unitHP;
-        const multRatio = Math.max(f.bossMultGradientMin, Math.min(1.0, implied / rawBossMult));
-        effMult = rawBossMult * (multRatio + (1.0 - multRatio) * t);
-    }
-    const adjTpl = (b.enemyBaseHp + r * b.enemyHpPerRound) * expFactor * effMult;
-    const mixedHP = adjTpl * effTplW + dynamicHP * effDynW;
-    const playerBoundCap = recentRoundDmg > 0 ? Math.max(60, recentRoundDmg * expectedTurns * 1.25) : Infinity;
-    const floorHP = Math.min(adjTpl * effFloor, playerBoundCap);
-    return Math.max(40, Math.floor(Math.min(Math.max(floorHP, mixedHP), Math.max(adjTpl * 1.2, playerBoundCap))));
-}
+// 首领基准取战斗共用的曲线，单体输出与清场输出分开统计。
 
 // ==================== 4. 四条路线 20 回合蒙特卡洛模拟引擎 ====================
 
@@ -448,6 +424,7 @@ function runSimulation(routeKey, trials = 250) {
         legacyDmgSum: 0,
         enemyHpSum: 0,
         bossHpSum: 0,
+        bossDmgSum: 0,
         assimilatedPegsSum: 0,
         runePegsSum: 0,
         boardAttrShareSum: 0,
@@ -459,7 +436,8 @@ function runSimulation(routeKey, trials = 250) {
         const unlocked = new Set(['white', 'bounce', 'damage']);
         let magazine = [];
         const vault = [];
-        const recentRoundDmgs = [];
+        let previousMagazine = [];
+
 
         for (let r = 1; r <= 20; r++) {
             if (route.unlockSchedule[r]) unlocked.add(route.unlockSchedule[r]);
@@ -519,35 +497,37 @@ function runSimulation(routeKey, trials = 250) {
                 const targetIdx = (magazine[0]._fusionTier || 0) >= 3 && magazine[1] ? 1 : 0;
                 magazine[targetIdx] = simulatePlinkoFuse(magazine[targetIdx], donor, rng, {
                     skilledTilt: route.skilledTilt,
-                    applyV12SoftCap: true,
+                    round: r,
                 });
             }
 
             // 计算本回合弹匣单发期望伤害（含温和平坦遗物加成）
             const flatBonus = route.flatDmgByRound(r);
             let shotSum = 0;
+            let bossDmg = 0;
+            const currentMagazine = [];
             let legacySum = 0;
             for (const rec of magazine) {
                 const effectiveRec = flatBonus > 0 ? { ...rec, damage: (rec.damage || 1) + flatBonus } : rec;
                 shotSum += estimateRecipeExpectedShotDamage(effectiveRec, { targetsInWave: 4 });
+                bossDmg += estimateRecipeExpectedShotDamage(effectiveRec, { targetsInWave: 1 });
+                currentMagazine.push(effectiveRec);
                 legacySum += estimateLegacyUncappedShotDamage(effectiveRec, 4);
             }
             const avgShotDmg = shotSum / Math.max(1, magazine.length);
             const avgLegacyDmg = legacySum / Math.max(1, magazine.length);
-            const roundTotalDmg = avgShotDmg * 3;
-            recentRoundDmgs.push(roundTotalDmg);
-            if (recentRoundDmgs.length > 3) recentRoundDmgs.shift();
-            const recentAvg = recentRoundDmgs.reduce((a, b) => a + b, 0) / recentRoundDmgs.length;
-
             const enemyHp = calcRoundBaseEnemyHp(r);
             const isBossRound = r % 5 === 0;
-            const bossHp = isBossRound ? calcBossHp(r, r >= 20, recentAvg) : 0;
+            const bossHp = isBossRound ? Math.round(calcCompoundBossHp(r, 0)) : 0;
+            if (isBossRound) bossDmg *= calcBossVolleyScale(r, bossHp, previousMagazine);
+            previousMagazine = currentMagazine;
 
             const s = statsByRound[r - 1];
             s.shotDmgSum += avgShotDmg;
             s.legacyDmgSum += avgLegacyDmg;
             s.enemyHpSum += enemyHp;
             s.bossHpSum += bossHp;
+            s.bossDmgSum += bossDmg;
             s.assimilatedPegsSum += board.filter(p => p.source === 'assimilated').length;
             s.runePegsSum += board.filter(p => p.source === 'rune').length;
             s.boardAttrShareSum += (totalFromBall + totalFromBoard) > 0
@@ -570,7 +550,7 @@ function runSimulation(routeKey, trials = 250) {
             enemyHp,
             bossHp,
             shotsPerEnemy: enemyHp / Math.max(0.01, shotDmg),
-            bossKillTurns: bossHp > 0 ? bossHp / Math.max(0.01, shotDmg * 3) : 0,
+            bossKillTurns: bossHp > 0 ? bossHp / Math.max(0.01, s.bossDmgSum / trials) : 0,
             assimilatedPegs: s.assimilatedPegsSum / trials,
             runePegs: s.runePegsSum / trials,
             boardAttrShare: s.boardAttrShareSum / trials,
@@ -582,7 +562,7 @@ function runSimulation(routeKey, trials = 250) {
 // ==================== 5. 执行全量模拟与断言门禁 ====================
 
 console.log('=========================================================================');
-console.log('  Echo Alchemist Ver 12.0 — 20 回合数值平衡与概率漏斗蒙特卡洛验算');
+console.log('  Echo Alchemist Wave 13 — 20 回合数值平衡与概率漏斗蒙特卡洛验算');
 console.log('=========================================================================\n');
 
 // --- A. 摇奖 40 球物理配比验证 ---
@@ -596,20 +576,21 @@ console.log(`  R6  (4解锁) : 总=${r6Comp.totalBalls} | 白=${r6Comp.whiteCoun
 console.log(`  R16 (全解锁): 总=${r16Comp.totalBalls} | 白=${r16Comp.whiteCount} (${(r16Comp.whiteRatio * 100).toFixed(1)}%) · 弹=${r16Comp.counts.bounce} · 伤=${r16Comp.counts.damage} · ✦=${r16Comp.miracleCount}\n`);
 
 assert.equal(r1Comp.totalBalls, 40, 'Chamber must contain 40 balls');
-assert.ok(r1Comp.whiteCount >= 30 && r1Comp.whiteCount <= 32, `R1 white balls must be 30–32, got ${r1Comp.whiteCount}`);
-assert.ok(r1Comp.counts.bounce >= 4 && r1Comp.counts.bounce <= 5, `R1 bounce balls must be 4–5, got ${r1Comp.counts.bounce}`);
-assert.ok(r1Comp.counts.damage >= 2 && r1Comp.counts.damage <= 3, `R1 damage balls must be 2–3, got ${r1Comp.counts.damage}`);
+assert.equal(r1Comp.whiteCount, 28);
+assert.equal(r1Comp.counts.bounce, 6);
+assert.equal(r1Comp.counts.damage, 5);
 assert.equal(r1Comp.miracleCount, 1, 'R1 must have exactly 1 sealed miracle ball (2.5%)');
 assert.ok(r6Comp.counts.laser <= 1, 'High-tier laser ball must be capped at 1');
-assert.ok(r16Comp.whiteCount >= 20, `Even at full unlock, white balls must stay >= 20 (50%), got ${r16Comp.whiteCount}`);
+assert.ok(r16Comp.whiteCount >= 17, `Even at full unlock, white balls must stay >= 17 (42.5%), got ${r16Comp.whiteCount}`);
 
 // --- B. 初期钉盘稀缺 & 同化配置门禁 ---
 const sp = FUNNEL.starterPinboard;
-assert.ok(sp.guaranteedCounts.bounce >= 2 && sp.maxInitialCounts.bounce <= 3, 'Starter bounce pegs must be 2–3');
-assert.ok(sp.guaranteedCounts.damage >= 1 && sp.maxInitialCounts.damage <= 2, 'Starter damage pegs must be 1–2');
-assert.equal(sp.maxInitialCounts.pierce, 0, 'Starter pinboard must not grant free pierce pegs');
-assert.equal(FUNNEL.bottomRewardGates.minZoneRound, 4, 'Bottom high-tier zones must unlock at R4+');
-assert.equal(FUNNEL.bottomRewardGates.unlockRoundByType.laser, 6, 'Bottom laser zone must unlock at R6+');
+assert.deepEqual(sp.guaranteedCounts, { bounce: 3, damage: 2 });
+assert.equal(sp.maxInitialCounts.bounce, 4);
+assert.equal(sp.maxInitialCounts.damage, 3);
+assert.equal(sp.randomStarterTypes.filter(k => sp.maxInitialCounts[k] === 1).length, 4);
+assert.equal(FUNNEL.bottomRewardGates.minZoneRound, 2);
+assert.equal(FUNNEL.bottomRewardGates.unlockRoundByType.laser, 4);
 assert.equal(FUNNEL.assimilation.maxPerBallDrop, 1, 'Each marble drop assimilates at most 1 white peg');
 for (const [attr, ch] of Object.entries(CONFIG.gameplay.assimilationChance)) {
     assert.ok(ch >= 0.08 && ch <= 0.12, `Assimilation chance for ${attr} must be in [0.08, 0.12], got ${ch}`);
@@ -662,9 +643,9 @@ for (const key of Object.keys(ROUTES)) {
     results[key] = runSimulation(key, TRIALS);
 }
 
-const checkpoints = [1, 2, 3, 5, 8, 10, 12, 15, 18, 20];
+const checkpoints = Array.from({ length: 20 }, (_, i) => i + 1);
 console.log(`【4. 四条路线 R1–R20 单发期望伤害 / 击杀发数 / Boss 回合数（每路线 ${TRIALS} 局均值）】`);
-console.log('回合 | 普敌HP | 普通玩家(伤/发数) | 积极同化(伤/发数) | 高倍合成(伤/发数) | 元素专精(伤/发数) | 最高/普通比 | BossHP(普通/合成回合)');
+console.log('回合 | 普敌HP | 普通玩家(伤/发数) | 积极同化(伤/发数) | 高倍合成(伤/发数) | 元素专精(伤/发数) | 最高/普通比 | BossHP / 回合(普通/同化/合成/元素)');
 console.log('-----+--------+-------------------+-------------------+-------------------+-------------------+-------------+-----------------------');
 
 for (const r of checkpoints) {
@@ -675,7 +656,7 @@ for (const r of checkpoints) {
     const maxDmg = Math.max(a.shotDmg, p.shotDmg, e.shotDmg);
     const ratio = maxDmg / Math.max(0.01, n.shotDmg);
     const bossCol = r % 5 === 0
-        ? `${Math.round(n.bossHp)} (${n.bossKillTurns.toFixed(1)}T / ${p.bossKillTurns.toFixed(1)}T)`
+        ? `${n.bossHp} / ${[n, a, p, e].map(row => row.bossKillTurns.toFixed(2)).join("/")}`
         : '—';
     console.log(
         `R${String(r).padEnd(3)} | ${String(Math.round(n.enemyHp)).padStart(6)} | `
@@ -701,8 +682,8 @@ for (const r of [1, 5, 10, 15, 20]) {
 const r1Normal = results.casual_normal[0];
 assert.ok(r1Normal.enemyHp >= 5, `R1 enemy HP must be >= 5 (no 1-HP paper), got ${r1Normal.enemyHp}`);
 assert.ok(
-    r1Normal.shotsPerEnemy >= 0.7 && r1Normal.shotsPerEnemy <= 2.4,
-    `R1 casual shots-to-kill should feel crisp [0.7, 2.4], got ${r1Normal.shotsPerEnemy.toFixed(2)}`
+    r1Normal.shotsPerEnemy >= 0.5 && r1Normal.shotsPerEnemy <= 1.2,
+    `R1 casual shots-to-kill should feel crisp [0.5, 1.2], got ${r1Normal.shotsPerEnemy.toFixed(2)}`
 );
 
 for (let r = 1; r <= 20; r++) {
@@ -713,11 +694,17 @@ for (let r = 1; r <= 20; r++) {
     const ratioE = e.shotDmg / Math.max(0.01, n.shotDmg);
     assert.ok(ratioP <= 4.5, `R${r} high-plinko ratio exploded (${ratioP.toFixed(2)}x > 4.5x)`);
     assert.ok(ratioE <= 4.0, `R${r} elemental ratio exploded (${ratioE.toFixed(2)}x > 4.0x)`);
-    // 防刮痧：各路线普通怪击杀发数不崩坏
-    assert.ok(n.shotsPerEnemy <= 4.5, `R${r} casual route became bullet-sponge (${n.shotsPerEnemy.toFixed(2)} shots/enemy)`);
+    // 四段普通怪基准依次不超过半个基础弹匣、一个基础弹匣、3.5 发和一个满扩容弹匣。
+    const shotBudget = [1.5, 3, 3.5, 5][Math.floor((r - 1) / 5)];
+    for (const [route, rounds] of Object.entries(results)) {
+        const shots = rounds[r - 1].shotsPerEnemy;
+        assert.ok(shots > 0 && shots <= shotBudget, `R${r} ${route}: ${shots.toFixed(2)} shots/enemy, budget ${shotBudget}`);
+    }
     if (r % 5 === 0) {
-        assert.ok(n.bossKillTurns >= 1.2 && n.bossKillTurns <= 5.0, `R${r} casual boss turns out of bounds: ${n.bossKillTurns.toFixed(2)}`);
-        assert.ok(p.bossKillTurns >= 1.0 && p.bossKillTurns <= 4.5, `R${r} plinko boss turns out of bounds: ${p.bossKillTurns.toFixed(2)}`);
+        for (const [route, rounds] of Object.entries(results)) {
+            const turns = rounds[r - 1].bossKillTurns;
+            assert.ok(turns >= 2.5 && turns <= 4.5, `R${r} ${route} boss turns out of bounds: ${turns.toFixed(2)}`);
+        }
     }
 }
 
@@ -733,4 +720,4 @@ assert.ok(
     `R15 natural assimilated pegs should stay precious & meaningful [1.5, 14], got ${asmR15.assimilatedPegs.toFixed(1)}`
 );
 
-console.log('\nPASS: ALL VER 12.0 BALANCE, FUNNEL, SOFT-CAP & SLOW-MOTION GATES VERIFIED.');
+console.log('\nPASS: ALL WAVE 13 BALANCE, FUNNEL, SOFT-CAP & SLOW-MOTION GATES VERIFIED.');

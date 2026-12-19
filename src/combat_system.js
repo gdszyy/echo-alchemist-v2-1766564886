@@ -6635,7 +6635,8 @@ export const combat_system = {
         // 【重锤压制】/ 分阶：按当前血量百分比附加（apex 0.02）
         // [Ver 17.2] 防秒 Boss 封顶：附加量 = min(max(10, 本次伤害 × 0.5), hp × 2%)。
         // 纯 `hp × 2%` 在千万级血量目标（Boss / 沙盒木桩）上会单发附加数千万，绕过全部伤害收敛。
-        const apexCurrentHpPct = Math.max(0, Number(damagePerk.apexCurrentHpPct) || 0);
+        const apexCurrentHpPct = Math.max(0, Number(damagePerk.apexCurrentHpPct) || 0)
+            * (enemy.type === 'boss' || enemy.isBoss ? 0.5 : 1);
         if (apexCurrentHpPct > 0 && enemy.hp > 0) {
             const apexHpExtra = Math.min(Math.max(10 * scatterPairShare, dmg * 0.5), enemy.hp * apexCurrentHpPct * scatterPairShare);
             if (Number.isFinite(apexHpExtra) && apexHpExtra > 0) dmg = dmg + apexHpExtra;
@@ -7855,6 +7856,13 @@ export const combat_system = {
             : null;
 
         applyFiringModifiers(this, finalRecipe, this.ammoQueue, isRoundOpeningShot);
+        const buffs = this._runPreCombatBuffs;
+        if (buffs?.flatDamageBonus || buffs?.damageMultBonus) {
+            const flat = Number.isFinite(buffs.flatDamageBonus) ? Math.max(0, buffs.flatDamageBonus) : 0;
+            const bonus = Number.isFinite(buffs.damageMultBonus) ? Math.max(0, buffs.damageMultBonus) : 0;
+            const base = Number(finalRecipe.damage) || CONFIG.gameplay.baseDamage;
+            finalRecipe.damage = (base + flat) * (1 + bonus);
+        }
         if (this._potionNextShotAttrBoost > 0) this._potionNextShotAttrBoost = 0;
         if (isRoundOpeningShot && hasRelic(this, 'stars_shines')) {
             const ledger = getPinballLedger(this);
@@ -9641,11 +9649,11 @@ export const combat_system = {
             const enemy = opts.enemy || null;
             const steps = Math.max(0, Math.floor(Number(enemy?._rxnEscalation)
                 ?? (Array.isArray(enemy?._rxnIds) ? enemy._rxnIds.length : 0)) || 0);
-            const perStep = Number(CONFIG.balance?.v154Compound?.layers?.rxn?.perStep) || 0.5;
+            const perStep = Number(CONFIG.balance?.v154Compound?.layers?.rxn?.perStep) || 0.25;
             return 1 + perStep * steps;
         }
         if (k === 'od') {
-            const per = Number(CONFIG.balance?.v154Compound?.layers?.od?.perResonance) || 0.35;
+            const per = Number(CONFIG.balance?.v154Compound?.layers?.od?.perResonance) || 0.18;
             return 1 + per * this.combat_getCrystalResonance();
         }
         return 1;
@@ -9713,7 +9721,7 @@ export const combat_system = {
         const cat = Number.isFinite(catRaw) && catRaw > 0 ? catRaw : 1;
         const resCfg = CONFIG.balance?.livingEnemies?.resonance || {};
         const resCap = Math.max(0, Math.floor(Number(resCfg.perTurnCap) || 12));
-        const resPer = Number(CONFIG.balance?.v154Compound?.layers?.od?.perResonance) || 0.35;
+        const resPer = Number(CONFIG.balance?.v154Compound?.layers?.od?.perResonance) || 0.18;
         const resRaw = Math.floor(Number(this.crystalResonance) || 0);
         const od = 1 + resPer * Math.max(0, Math.min(resCap, Number.isFinite(resRaw) ? resRaw : 0));
         const dRaw = Number(this.round ?? this.currentRound ?? this.stageRound);

@@ -46,6 +46,7 @@ import { pxDrawAimPath } from './pixel/launcher_render.js';
 import { canAimCombatShot, compileKnownAmmo, hasUnexpectedEmptyOpening, ignoreRepeatedCombatEntry, recoverEmptyMagazine } from './combat/ammo_magazine.js';
 import { isUsableAmmo, recordAmmo } from './combat/ammo_diagnostics.js';
 import { BURN_TEMPERATURE, getTurnBurnDamage, isFurnaceBoss } from './combat/turn_burn.js';
+import { calcCompoundBossHp, calcBossVolleyScale } from './combat/damage_calc.js';
 import {
     calcDropDistribution,
     generateHeatmapData,
@@ -390,20 +391,20 @@ function drawModuleFootprintOutline(ctx, rect, footprint, color, pulse = 0) {
 
 const DEFAULT_DELAYED_SLOT_ROUNDS = Object.freeze({
     multicast: 1,
-    recall: 3,
-    split: 4,
-    wheel: 5,
-    giant: 5,
+    recall: 2,
+    split: 2,
+    wheel: 3,
+    giant: 4,
     energy_wheel: 5,
     launcher: 4,
-    explosive: 4,
-    overcharge: 5,
+    explosive: 2,
+    overcharge: 3,
     relic: 5,
-    laser: 6,
+    laser: 4,
 });
 
 const DEFAULT_ZONE_CHANCE_BY_ROUND = Object.freeze([
-    { maxRound: 3, chance: 0, maxCount: 0 },
+    { maxRound: 3, chance: 0.12, maxCount: 1 },
     { maxRound: 5, chance: 0.14, maxCount: 1 },
     { maxRound: 9, chance: 0.20, maxCount: 2 },
     { maxRound: 999, chance: 0.24, maxCount: 2 },
@@ -425,7 +426,7 @@ function getV12BottomRewardGates() {
         ? gates.zoneChanceByRound
         : DEFAULT_ZONE_CHANCE_BY_ROUND;
     return {
-        minZoneRound: Math.max(1, Math.floor(Number(gates.minZoneRound ?? 4))),
+        minZoneRound: Math.max(1, Math.floor(Number(gates.minZoneRound ?? 2))),
         unlockRounds,
         zoneChanceByRound,
     };
@@ -529,7 +530,20 @@ export function seedScarceStarterPinboard(game, random = Math.random) {
         && peg.shape !== 'barrier'
         && Number.isInteger(peg.moduleSlotIdx)
         && Number.isInteger(peg.modulePegIdx));
-    if (candidates.length < 3) {
+    const starterCfg = CONFIG?.balance?.v12Funnel?.starterPinboard || {};
+    const guaranteed = starterCfg.guaranteedCounts || {};
+    const maxInit = starterCfg.maxInitialCounts || {};
+    const extraChances = starterCfg.extraRandomChances || {};
+
+    const minBounce = Math.max(0, Math.floor(Number(guaranteed.bounce ?? 3)));
+    const maxBounce = Math.max(minBounce, Math.floor(Number(maxInit.bounce ?? 4)));
+    const minDamage = Math.max(0, Math.floor(Number(guaranteed.damage ?? 2)));
+    const maxDamage = Math.max(minDamage, Math.floor(Number(maxInit.damage ?? 3)));
+    const extraBounceChance = Math.max(0, Number(extraChances.bounce ?? 0.025));
+    const extraDamageChance = Math.max(0, Number(extraChances.damage ?? 0.015));
+    const starterTypes = (starterCfg.randomStarterTypes || []).filter(type => maxInit[type] >= 1);
+    const guaranteedCount = minBounce + minDamage + (starterTypes.length ? 1 : 0);
+    if (candidates.length < guaranteedCount) {
         return { seeded: false, reason: 'not-enough-pegs', results: [] };
     }
 
@@ -545,18 +559,6 @@ export function seedScarceStarterPinboard(game, random = Math.random) {
             });
         }
     }
-
-    const starterCfg = CONFIG?.balance?.v12Funnel?.starterPinboard || {};
-    const guaranteed = starterCfg.guaranteedCounts || {};
-    const maxInit = starterCfg.maxInitialCounts || {};
-    const extraChances = starterCfg.extraRandomChances || {};
-
-    const minBounce = Math.max(0, Math.floor(Number(guaranteed.bounce ?? 2)));
-    const maxBounce = Math.max(minBounce, Math.floor(Number(maxInit.bounce ?? 3)));
-    const minDamage = Math.max(0, Math.floor(Number(guaranteed.damage ?? 1)));
-    const maxDamage = Math.max(minDamage, Math.floor(Number(maxInit.damage ?? 2)));
-    const extraBounceChance = Math.max(0, Number(extraChances.bounce ?? 0.025));
-    const extraDamageChance = Math.max(0, Number(extraChances.damage ?? 0.015));
 
     // Fisher-Yates 随机洗牌挑选稀缺属性钉位点
     const pool = candidates.slice();
@@ -599,6 +601,10 @@ export function seedScarceStarterPinboard(game, random = Math.random) {
         damageCount++;
     }
     // 其余白钉仅按极低概率尝试补至 maxInitialCounts 上限（禁止穿透/散射/元素）
+    if (starterTypes.length) {
+        const index = Math.min(starterTypes.length - 1, Math.floor(Math.max(0, Number(random()) || 0) * starterTypes.length));
+        assignPeg(pool[cursor++], starterTypes[index], true);
+    }
     for (; cursor < pool.length; cursor++) {
         if (bounceCount >= maxBounce && damageCount >= maxDamage) break;
         const roll = Number(random());
@@ -622,12 +628,12 @@ export function seedScarceStarterPinboard(game, random = Math.random) {
     };
     eventBus.emit('pinboard:starter-seeded', {
         results,
-        guaranteedCount: minBounce + minDamage,
+        guaranteedCount,
         randomChances,
         legacy: false,
         v12Scarce: true,
     });
-    return { seeded: true, legacy: false, results, guaranteedCount: minBounce + minDamage, randomChances };
+    return { seeded: true, legacy: false, results, guaranteedCount, randomChances };
 }
 
 function pickBottomRewardType(game, allowedTypes = null) {
@@ -781,9 +787,13 @@ function drawBottomRewardZones(ctx, zones) {
     ctx.restore();
 }
 
+export function getEffectiveSelectionReq(game) {
+    return Math.min(5, (CONFIG.gameplay.selectionReq || 3) + Math.max(0, Math.floor(Number(game?.runMagazineBonusSlots) || 0)));
+}
+
 function buildFallbackMarbleQueue(game) {
     const cfg = CONFIG.gameplay || {};
-    const required = Math.max(1, (cfg.selectionReq || 3));
+    const required = getEffectiveSelectionReq(game);
     const existingPool = Array.isArray(game.marblesPool) ? game.marblesPool : [];
     const selected = Array.isArray(game.selectedMarbles) ? game.selectedMarbles : [];
     const queue = selected
@@ -1990,12 +2000,18 @@ phase_gathering_getRandomPegType() {
             this.ammoQueue = [...carried, ...this.ammoQueue];
             this._carryOverAmmo = null;
         }
-        // 子弹持有上限：基础 3 颗，对应三枚晶石核心充能位
-        const _bulletCap = (CONFIG.gameplay.selectionReq || 3);
+        // 子弹持有上限：基础 3 颗，局内扩容最多 5 颗
+        const _bulletCap = getEffectiveSelectionReq(this);
         if (this.ammoQueue.length > _bulletCap) {
             this.ammoQueue = this.ammoQueue.slice(0, _bulletCap);
         }
         if (!this.ammoQueue.length && !recoverEmptyMagazine(this, 'round-entry')) return false;
+        // 仅成功装填后兑现一次护盾。伤害加成随本轮所有实弹生效。
+        const buffs = this._runPreCombatBuffs;
+        if (buffs && Number.isFinite(buffs.shieldGrant) && buffs.shieldGrant > 0) {
+            this.playerShield = (this.playerShield || 0) + buffs.shieldGrant;
+            buffs.shieldGrant = 0;
+        }
         const mirrorStacks = countRelic(this, 'mirror_magazine');
         if (mirrorStacks && this.ammoQueue.length && this._mirrorMagazineRound !== (this.round || 1)) {
             if (!this.ammoQueue.some(r => r?._isMirrorPhantom)) {
@@ -2260,7 +2276,7 @@ phase_gathering_getRandomPegType() {
 
     phase_gathering_launchMarbleBatch(pos) {
         const rawQueue = Array.isArray(this.marbleQueue) ? this.marbleQueue : [];
-        const cap = Math.max(CONFIG.gameplay.selectionReq || 3, rawQueue.length);
+        const cap = Math.max(getEffectiveSelectionReq(this), rawQueue.length);
         const queue = rawQueue.slice(0, cap);
         if (queue.length === 0) return false;
         this.roundAssimilationCount = 0;
@@ -2837,10 +2853,15 @@ phase_gathering_getRandomPegType() {
     phase_finalizeRound() {
 
         // @section:finalize_guard_snapshot - 幂等闸门与战场快照
-        if (this.gameOver) return false;
+        if (this.gameOver) {
+            this._runPreCombatBuffs = null;
+            return false;
+        }
         const finalizeKey = `${this._runLifecycleEpoch || 0}:${this.round || 1}`;
         if (this._roundFinalizeKey === finalizeKey) return false;
         this._roundFinalizeKey = finalizeKey;
+        this._runPreCombatBuffs = null;
+        this.runShopPotionsBoughtThisRound = 0;
         const nextRound = this.round + 1;
         const march = isCampaign100fMode(this);
         // 1. 统计当前存活敌人数据
@@ -3059,6 +3080,7 @@ phase_gathering_getRandomPegType() {
     },
 
     _phase_triggerGameOverWithCeremony(lastRound, breachedBy = null, victory = false) {
+        this._runPreCombatBuffs = null;
         this._gameover_triggerPhase(lastRound, breachedBy, { victory: !!victory });
     },
 
@@ -3138,7 +3160,13 @@ phase_gathering_getRandomPegType() {
         if (this._pendingBossSpawn) {
             const { bossId, isBigBoss } = this._pendingBossSpawn;
             this._pendingBossSpawn = null;
-            this.spawn_spawnBoss(bossId, isBigBoss);
+            const boss = this.spawn_spawnBoss(bossId, isBigBoss);
+            if (boss && !this._isTutorialRun && !isCampaign100fMode(this)
+                && this.round <= 20 && CONFIG.balance.v154Compound.enabled) {
+                const hp = Math.round(calcCompoundBossHp(this.round, this.cblBuildTier ?? 0));
+                boss.hp = boss.maxHp = boss.displayHp = boss.delayedHp = boss.greenHp = hp;
+                boss._bossVolleyScale = calcBossVolleyScale(this.round, hp, this._lastFiredAmmoSnapshot);
+            }
             // [Boss 调度] 记录本次 Boss 生成回合，用于计算击杀用时
             this._lastBossSpawnRound = this.round;
             if (!this._bossSpawnCount) this._bossSpawnCount = 0;

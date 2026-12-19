@@ -1,14 +1,14 @@
 {
   "version": "v20261208-v174",
-  "generatedAt": "2026-12-19T09:18:36.303Z",
-  "totalFiles": 1623,
-  "totalBytes": 145598954,
-  "coreHash": "29f5c09d7f312d1c",
+  "generatedAt": "2026-12-19T13:38:24.559Z",
+  "totalFiles": 1624,
+  "totalBytes": 145655264,
+  "coreHash": "9a886367c033201d",
   "files": [
     {
       "path": "index.html",
-      "sha256": "ad846fcf240faedb",
-      "bytes": 271981,
+      "sha256": "fa36c910d8d1e092",
+      "bytes": 271600,
       "group": "core"
     },
     {
@@ -235,8 +235,8 @@
     },
     {
       "path": "src/combat_system.js",
-      "sha256": "49b730fe16a073d5",
-      "bytes": 543393,
+      "sha256": "39b9c7e379af5c38",
+      "bytes": 543945,
       "group": "core"
     },
     {
@@ -253,8 +253,8 @@
     },
     {
       "path": "src/combat/ammo_refinement.js",
-      "sha256": "e5b3eaa95e9860d1",
-      "bytes": 109589,
+      "sha256": "efaaf60c6c06f814",
+      "bytes": 111921,
       "group": "core"
     },
     {
@@ -265,8 +265,8 @@
     },
     {
       "path": "src/combat/attribute_scaling.js",
-      "sha256": "ad830141dfbfb715",
-      "bytes": 53035,
+      "sha256": "0ae86a9e6813ff03",
+      "bytes": 52874,
       "group": "core"
     },
     {
@@ -295,8 +295,8 @@
     },
     {
       "path": "src/combat/damage_calc.js",
-      "sha256": "161caa5abf18a8fd",
-      "bytes": 87257,
+      "sha256": "95252d827055d0c9",
+      "bytes": 88389,
       "group": "core"
     },
     {
@@ -355,8 +355,8 @@
     },
     {
       "path": "src/config.js",
-      "sha256": "a734dcbaedc15495",
-      "bytes": 180711,
+      "sha256": "855a5093eaedfdb4",
+      "bytes": 178971,
       "group": "core"
     },
     {
@@ -414,9 +414,15 @@
       "group": "core"
     },
     {
+      "path": "src/data/run_economy_config.js",
+      "sha256": "b24eb0fa91bbe3a4",
+      "bytes": 3757,
+      "group": "core"
+    },
+    {
       "path": "src/data/stage_shop_catalog.js",
-      "sha256": "bb4534c5ff5f680a",
-      "bytes": 30919,
+      "sha256": "4ff8e7665246f009",
+      "bytes": 29330,
       "group": "core"
     },
     {
@@ -433,8 +439,8 @@
     },
     {
       "path": "src/entities/enemy.js",
-      "sha256": "6ff0ab182a03ce90",
-      "bytes": 722450,
+      "sha256": "864025cb42f50dbb",
+      "bytes": 722602,
       "group": "core"
     },
     {
@@ -451,14 +457,14 @@
     },
     {
       "path": "src/game_phase.js",
-      "sha256": "73c60bb3448f15af",
-      "bytes": 300324,
+      "sha256": "a7b141eb69dbea6b",
+      "bytes": 301986,
       "group": "core"
     },
     {
       "path": "src/game_system.js",
-      "sha256": "9221e05267c6595b",
-      "bytes": 352601,
+      "sha256": "c99be01840e7b99f",
+      "bytes": 357539,
       "group": "core"
     },
     {
@@ -469,8 +475,8 @@
     },
     {
       "path": "src/marble_shop_data.js",
-      "sha256": "f397870c76d48c4b",
-      "bytes": 2243,
+      "sha256": "82cb441a218f7234",
+      "bytes": 3205,
       "group": "core"
     },
     {
@@ -847,8 +853,8 @@
     },
     {
       "path": "src/plinko_fusion.js",
-      "sha256": "df37f42441e2631b",
-      "bytes": 98172,
+      "sha256": "83a1da4e1e516f22",
+      "bytes": 99569,
       "group": "core"
     },
     {
@@ -1003,8 +1009,8 @@
     },
     {
       "path": "src/styles/marble_shop.css",
-      "sha256": "5259b0ed829b961b",
-      "bytes": 7371,
+      "sha256": "568e907786488064",
+      "bytes": 11044,
       "group": "core"
     },
     {
@@ -1039,8 +1045,8 @@
     },
     {
       "path": "src/styles/pixel_theme.css",
-      "sha256": "0fc3308938ff2323",
-      "bytes": 73438,
+      "sha256": "0992e23a59838f8b",
+      "bytes": 85142,
       "group": "core"
     },
     {
@@ -1183,8 +1189,8 @@
     },
     {
       "path": "src/ui/game_over.js",
-      "sha256": "448e36d0fd45e8b4",
-      "bytes": 48488,
+      "sha256": "535192e0ed85b45c",
+      "bytes": 47253,
       "group": "core"
     },
     {
@@ -1225,14 +1231,14 @@
     },
     {
       "path": "src/ui/marble_shop_pinboards.js",
-      "sha256": "7fb3fa6414219fdf",
-      "bytes": 15852,
+      "sha256": "048bc52f457275e7",
+      "bytes": 21864,
       "group": "core"
     },
     {
       "path": "src/ui/marble_shop.js",
-      "sha256": "0d57eeec6173b243",
-      "bytes": 19419,
+      "sha256": "8fd5cbf2eced12e6",
+      "bytes": 21374,
       "group": "core"
     },
     {
@@ -1261,8 +1267,8 @@
     },
     {
       "path": "src/ui/plinko_fusion_ui.js",
-      "sha256": "520d747c40149f5c",
-      "bytes": 207347,
+      "sha256": "98286275a871b66b",
+      "bytes": 213224,
       "group": "core"
     },
     {
@@ -1285,14 +1291,14 @@
     },
     {
       "path": "src/ui/run_shop.js",
-      "sha256": "0affbcf69a3fc544",
-      "bytes": 53313,
+      "sha256": "b384411585e81f3f",
+      "bytes": 59304,
       "group": "core"
     },
     {
       "path": "src/ui/rune_anvil_ui.js",
-      "sha256": "045e5b33fd21ada5",
-      "bytes": 123177,
+      "sha256": "acba3e5cfdaa4677",
+      "bytes": 125877,
       "group": "core"
     },
     {
@@ -1315,8 +1321,8 @@
     },
     {
       "path": "src/ui/shop.js",
-      "sha256": "ce7f1301d412d03c",
-      "bytes": 86375,
+      "sha256": "72f1254534b17cee",
+      "bytes": 88138,
       "group": "core"
     },
     {
@@ -1333,14 +1339,14 @@
     },
     {
       "path": "src/ui/workshop_hall_ui.js",
-      "sha256": "d6b29e40f9a04859",
-      "bytes": 133212,
+      "sha256": "2dbd4c5c10acf9c0",
+      "bytes": 135573,
       "group": "core"
     },
     {
       "path": "src/ui/workshop_hud.js",
-      "sha256": "d22d4d8d77aade2a",
-      "bytes": 47990,
+      "sha256": "f71e228d2ac42cb4",
+      "bytes": 50486,
       "group": "core"
     },
     {

@@ -33,7 +33,8 @@ import {
     evaluateCatalystMarblePower,
     feedForgeCatalystMarble,
 } from '../combat/rune_forging.js';
-import { RUNEWORD_DB, STAT_DISPLAY } from '../rune_config.js';
+import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY } from '../rune_config.js';
+import { commitFragmentSpend, getRuneRerollPrice } from '../data/run_economy_config.js';
 import { CONFIG } from '../config.js';
 import { getNewRunewordsOnPlacement } from '../rune_system.js';
 import { ensureAmmoVault } from '../combat/ammo_vault.js';
@@ -1790,6 +1791,31 @@ export function renderAnvilOverforgeRisk(forgeSession) {
  * @param {object} game - Game 实例
  * @param {object} [options] - { onComplete?, onCancel?, workshopMode?, freeWorkshopFuel?, grantSupply?: { fragments?: number, catalyst?: string } }
  */
+function canRerollRune(session) {
+    return session.canClaim && !!session.currentRune && ['forged_ready', 'finalized', 'masterwork'].includes(session.phase);
+}
+
+export function rerollForgedRune(game, session, rng = Math.random) {
+    if (!canRerollRune(session)) return false;
+    const n = session.paidRerolls || 0;
+    const price = getRuneRerollPrice(n);
+    if (!(game.runFragments >= price)) return false;
+    const current = session.currentRune;
+    const pool = RUNE_DB.filter(r => r.rarity === current.rarity && r.id !== current.id);
+    if (!pool.length) return false;
+    const picked = pool[Math.floor(rng() * pool.length)] || pool[0];
+    const currentRune = { id: picked.id, name: picked.name, rarity: picked.rarity, element: picked.element,
+        icon: picked.icon, level: current.level };
+    const offer = { round: game.round, phase: session.phase, currentRune, paidRerolls: n + 1,
+        fuelPaid: session.fuelPaid, fuelCost: session.fuelCost, usedFreeWorkshopFuel: session.usedFreeWorkshopFuel,
+        overforgeTier: session.overforgeTier, totalStrikes: session.totalStrikes, catalysts: session.catalysts.slice() };
+    if (!commitFragmentSpend(game, price, { _paidRuneOffer: offer, ammoVault: game.ammoVault || [] })) return false;
+    session.currentRune = currentRune;
+    session.paidRerolls = n + 1;
+    game.ui_updateRunFragments?.({ delta: -price });
+    return true;
+}
+
 export function openRuneAnvilForge(game, options = {}) {
     if (!game || typeof document === 'undefined') return false;
     if (activeAnvilSessions.has(game)) return true;
@@ -1863,6 +1889,7 @@ export function openRuneAnvilForge(game, options = {}) {
                         <canvas id="rune-anvil-canvas"></canvas>
                     </div>
                     <div class="raf-strike-status" data-raf="tiers" aria-live="polite"></div>
+                    <button type="button" class="forge-spend" data-raf="reroll" hidden></button>
                     <div class="raf-footer" data-raf="footer">
                         <button type="button" class="raf-btn-strike" data-raf="strike"></button>
                         <button type="button" class="raf-btn-claim" data-raf="claim" hidden></button>
@@ -1885,11 +1912,16 @@ export function openRuneAnvilForge(game, options = {}) {
         tiers: root.querySelector('[data-raf="tiers"]'),
         strip: root.querySelector('[data-raf="strip"]'),
         footer: root.querySelector('[data-raf="footer"]'),
+        reroll: root.querySelector('[data-raf="reroll"]'),
         strike: root.querySelector('[data-raf="strike"]'),
         claim: root.querySelector('[data-raf="claim"]'),
     };
 
     const forgeSession = createRuneForgeSession({ maxCatalysts: RUNE_FORGE_MAX_CATALYSTS, game });
+    const savedOffer = game._paidRuneOffer;
+    if (savedOffer?.round === game.round && RUNE_DB.some(r => r.id === savedOffer.currentRune?.id)) {
+        Object.assign(forgeSession, structuredClone(savedOffer), { canClaim: true });
+    }
     // 待消耗记录（在点击点燃锻炉时才真实扣除，准备期可随意放入/卸下无损）
     const stagedItems = []; // { source: 'bead'|'vault', key?: string, vaultIdx?: number, elements: string[] }
     const runeImgCache = new Map();
@@ -2035,6 +2067,10 @@ export function openRuneAnvilForge(game, options = {}) {
     const renderDom = () => {
         const frags = Math.max(0, Math.floor(Number(game.runFragments) || 0));
         if (els.balance) els.balance.textContent = String(frags);
+        const rerollPrice = getRuneRerollPrice(forgeSession.paidRerolls);
+        els.reroll.hidden = !canRerollRune(forgeSession);
+        els.reroll.disabled = frags < rerollPrice;
+        els.reroll.textContent = `碎片重掷符文 · ${rerollPrice} 碎片`;
 
         const isStriking = forgeSession.phase === 'stage1' || forgeSession.phase === 'stage2';
         const isForging = isStriking || forgeSession.phase === 'forged_ready';
@@ -2443,7 +2479,7 @@ export function openRuneAnvilForge(game, options = {}) {
             usedFreeWorkshopFuel: Boolean(forgeSession.usedFreeWorkshopFuel || !uiState.freeFuelAvailable),
             game,
         });
-        Object.assign(forgeSession, fresh);
+        Object.assign(forgeSession, fresh, { paidRerolls: 0 });
         stagedItems.length = 0;
         uiState.shatterTimer = 0;
         uiState.ashPieces = [];
@@ -2491,6 +2527,7 @@ export function openRuneAnvilForge(game, options = {}) {
         }
         const res = claimForgedRune(forgeSession, game);
         if (!res.ok) return;
+        game._paidRuneOffer = null;
         refundArmedCatalyst();
         uiState.didCompleteAnyForge = true;
         uiState.committedWork = true;
@@ -2503,7 +2540,7 @@ export function openRuneAnvilForge(game, options = {}) {
         spawnAnvilSparks(W * 0.5, getForgeLayout(W, H).cy, '#6ee7b7', 24, 210);
         pushFloat(W * 0.5, H * 0.28, `✨ 落袋：${res.output.name}`, '#a7f3d0');
         game.ui_updateRuneGrid?.({ announceUnlocks: false });
-        game.sys_saveRunState?.();
+        game.sys_saveRunState?.({ economyPurchase: ['runeInventory', '_paidRuneOffer', 'runFragments'] });
     };
 
     const confirmOverforge = () => {
@@ -2589,7 +2626,8 @@ export function openRuneAnvilForge(game, options = {}) {
             audio.playAnvilShatter();
             spawnShatterAsh(cx, cy);
             spawnAnvilSparks(cx, cy, '#f87171', 12, 120);
-            game.sys_saveRunState?.();
+            game._paidRuneOffer = null;
+            game.sys_saveRunState?.({ economyPurchase: ['_paidRuneOffer', 'runFragments'] });
         } else if (res.outcome === 'cooled') {
             uiState.flashAlpha = 0.35;
             uiState.flashColor = '#94a3b8';
@@ -2661,6 +2699,11 @@ export function openRuneAnvilForge(game, options = {}) {
         e.stopPropagation();
         doStrike();
     });
+    els.reroll.addEventListener('click', event => {
+        event.stopPropagation();
+        if (event.detail > 1 || !canRerollRune(forgeSession)) return;
+        if (rerollForgedRune(game, forgeSession)) renderDom();
+    });
     els.claim.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -2696,7 +2739,8 @@ export function openRuneAnvilForge(game, options = {}) {
             abandonRuneForge(forgeSession);
             uiState.didCompleteAnyForge = true;
             uiState.committedWork = true;
-            game.sys_saveRunState?.();
+            game._paidRuneOffer = null;
+            game.sys_saveRunState?.({ economyPurchase: ['_paidRuneOffer', 'runFragments'] });
         }
         refundArmedCatalyst();
         audio.playUiClick('cancel');

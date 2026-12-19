@@ -26,6 +26,9 @@
  */
 
 import { audio } from '../audio.js';
+import { CONFIG } from '../config.js';
+import { getExtraGrindPrice } from '../data/run_economy_config.js';
+import { workshopSupplySummary } from './workshop_hud.js';
 import { Z_INDEX } from './kit/tokens.js';
 import { ensureAmmoVault, openAmmoVaultModal } from '../combat/ammo_vault.js';
 import { ensurePlinkoFeverState, resolvePlinkoFeverThreshold } from '../plinko_fusion.js';
@@ -2327,8 +2330,10 @@ export function buildWorkshopHallStations(game, options = {}) {
     const stations = [grindStation, fusionStation, anvilStation];
 
     // 可选第 4 席位：神秘炼金商到访摊位（桌台前缘拱龛内实体互动区）
-    if (options.merchantStation || (physicalAccess && !physicalAccess.merchant_shop.locked)) {
-        const ms = typeof options.merchantStation === 'object' ? options.merchantStation : {};
+    if (CONFIG.gameplay.runShopAlwaysAvailable !== false || options.merchantStation || (physicalAccess && !physicalAccess.merchant_shop.locked)) {
+        const ms = options.merchantStation || {};
+        const affordable = game?.ui_countAffordableRunShopItems?.() ?? (game?.runShopInventory || [])
+            .filter(item => Number.isFinite(item?.price) && item.price <= runFragments).length;
         stations.push({
             id: 'merchant_shop',
             scene: 'merchant',
@@ -2336,13 +2341,13 @@ export function buildWorkshopHallStations(game, options = {}) {
             title: ms.title || '神秘炼金商',
             shortName: ms.shortName || '神秘行商',
             deviceName: ms.deviceName || '旅商秘摊',
-            badge: ms.badge || '限时到访',
+            badge: `可购 ${affordable}`,
             subtitle: ms.stockSummary || ms.subtitle || '奇珍弹珠 · 炼金秘药',
             accent: ms.accent || '#b06ad8',
             tagBg: '#221236',
             tagFg: '#efdcff',
             feverGauge: false,
-            ...(campaign && { seatNote: '免费逛摊 · 不占整备' }),
+            seatNote: `可购 ${affordable} 件`,
             merchantPortraitHtml: ms.merchantPortraitHtml || ms.portraitHtml || '',
             portraitSrc: ms.portraitSrc || '',
             chips: Array.isArray(ms.chips) && ms.chips.length > 0
@@ -2357,6 +2362,7 @@ export function buildWorkshopHallStations(game, options = {}) {
     applyWorkshopStationLocks(stations, options.lockedStations ?? game?.workshopLockedStations ?? null);
     if (physicalAccess) {
         for (const station of stations) {
+            if (station.id === 'merchant_shop' && CONFIG.gameplay.runShopAlwaysAvailable !== false) continue;
             const access = physicalAccess[station.id];
             if (access?.locked) {
                 station.isLocked = true;
@@ -2571,6 +2577,8 @@ export function showAlchemistWorkshopHall(game, options = {}) {
            </button>`
         : '';
 
+    const paidGrinds = game.runShopPaidExtraGrindsThisRound || 0;
+    const grindPrice = getExtraGrindPrice(paidGrinds);
     overlay.innerHTML = `
         <div class="awh-ambient" aria-hidden="true"></div>
         <div class="awh-shell awh-stage is-entering" data-awh-mode="mode-pending" style="--awh-table-aspect:${(AWH_CUTOUT_SIZE.w / AWH_CUTOUT_SIZE.h).toFixed(5)};">
@@ -2604,7 +2612,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                     </div>
                     <span class="awh-frag-pill" role="note" aria-label="局内碎片 ${runFragments}" title="局内碎片 ${runFragments}">
                         <i class="awh-frag-crystal" aria-hidden="true">${awhCrystalSvg()}</i>
-                        <b class="awh-frag-read">${runFragments}</b>
+                        <b class="awh-frag-read alch-lcd">${runFragments}</b>
                     </span>
                 </div>
                 <div class="awh-lower-row">
@@ -2627,7 +2635,12 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                     ${cardsHtml}
                 </div>
             </div>
+            <div class="awh-supply" aria-live="polite">${escapeHtml(workshopSupplySummary(game))}</div>
             <footer class="awh-footer">
+                <button type="button" class="forge-spend" data-awh-extra-grind
+                    ${lockedStationIds.has('grind') || paidGrinds >= 2 || runFragments < grindPrice ? 'disabled' : ''}>
+                    ${paidGrinds >= 2 ? '本轮已加炉 2 次' : `加炉再磨 · ${grindPrice} 碎片`}
+                </button>
                 <button type="button"
                     data-dispatch-skip-combat="true"
                     data-skip-fragments="${skipReward}"
@@ -2700,13 +2713,29 @@ export function showAlchemistWorkshopHall(game, options = {}) {
     cutoutImg?.addEventListener?.('load', syncHallFit);
 
     const stageEl = overlay.querySelector('.awh-shell');
+    const extraGrind = overlay.querySelector('[data-awh-extra-grind]');
+    extraGrind?.addEventListener('click', event => {
+        event.stopPropagation();
+        if (hallState.resolved || hallState.disposed || lockedStationIds.has('grind') || extraGrind.disabled) return;
+        if (!game.workshop_buyExtraGrind?.()) return;
+        const paid = game.runShopPaidExtraGrindsThisRound;
+        const next = getExtraGrindPrice(paid);
+        extraGrind.disabled = paid >= 2 || game.runFragments < next;
+        extraGrind.textContent = paid >= 2 ? '本轮已加炉 2 次' : `加炉再磨 · ${next} 碎片`;
+        overlay.querySelector('.awh-frag-read').textContent = String(game.runFragments);
+        overlay.querySelector('.awh-frag-pill').setAttribute('aria-label', `局内碎片 ${game.runFragments}`);
+        overlay.querySelector('.awh-supply').textContent = `已排入 ${paid} 炉 · ${workshopSupplySummary(game)}`;
+        const note = overlay.querySelector('[data-station="merchant_shop"]:not(:disabled) .awh-lock-hint');
+        if (note && game.ui_countAffordableRunShopItems) note.textContent = `可购 ${game.ui_countAffordableRunShopItems()} 件`;
+    });
     const chooseStation = (choiceId) => {
         if (hallState.resolved || hallState.disposed) return;
         if (!ALLOWED_STATION_IDS.has(choiceId)) return;
         // [Ver 17.0 B3] 锁定席严格拦截：不可选中、不可进入
         if (lockedStationIds.has(choiceId)) return;
         const currentAccess = campaignWorkshop && getCampaignWorkshopLocation(game, options)?.access;
-        if (currentAccess?.[choiceId]?.locked) return;
+        const travelingMerchant = choiceId === 'merchant_shop' && CONFIG.gameplay.runShopAlwaysAvailable !== false;
+        if (!travelingMerchant && currentAccess?.[choiceId]?.locked) return;
         hallState.resolved = true;
         audio.playUiClick?.('confirm');
         closeAlchemistWorkshopHall(game);

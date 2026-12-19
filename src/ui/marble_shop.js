@@ -2,7 +2,7 @@ import {
     MARBLE_SHOP_PRICE, MARBLE_SHOP_RARITIES, MARBLE_SHOP_RARITY_BY_ID,
     isMarbleShopDraw, rollMarbleShopDraw,
 } from '../marble_shop_data.js';
-import { workshopMarbleDisplay } from '../workshop_flow.js';
+import { isTranscendentMarbleType, workshopMarbleDisplay } from '../workshop_flow.js';
 import { getWorkshopAvailability } from '../workshop_regrind.js';
 import { marbleArt } from '../pixel/art_registry.js';
 import { isPixelArtMode } from '../render/art_mode.js';
@@ -219,8 +219,19 @@ function renderMarbles(game, session) {
     return content;
 }
 
+function trapShopTab(event, dialog) {
+    const controls = [...dialog.querySelectorAll('button:enabled, input:enabled, summary, [tabindex="0"]')]
+        .filter(node => node.tabIndex >= 0 && node.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (!dialog.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+    }
+}
+
 function renderShopTab(game, session) {
-    session.balance.textContent = `持有 ${game.runFragments || 0} 局内碎片`;
+    session.balance.textContent = String(game.runFragments || 0);
     for (const [name, tab] of Object.entries(session.tabs)) tab.setAttribute('aria-pressed', name === session.tab ? 'true' : 'false');
     const scrollTop = session.renderedTab === session.tab ? session.main.scrollTop : session.scrollByTab[session.tab] || 0;
     session.main.replaceChildren(session.tab === 'pinboards' ? renderPinboards(game, session) : renderMarbles(game, session));
@@ -247,35 +258,38 @@ export const marble_shop_system = {
             });
         }
         if (this._marbleShopSession || !this._runId || this.gameOver) return false;
-        const dialog = element('dialog', {
-            id: 'marble-shop-dialog',
+        this.input_cancelActiveInteraction?.(null, { reason: 'overlay:marble_shop' });
+        const dialog = element('div', {
+            id: 'marble-shop-dialog', role: 'dialog', 'aria-modal': 'true',
             'aria-labelledby': 'marble-shop-title',
+            // systems.js also checks this marker before allowing battlefield inspection.
+            open: '',
             ...(merchantMode ? { 'data-merchant-mode': 'true' } : {}),
         });
+        const shell = element('div', { className: 'marble-shop-shell alch-riveted-panel' });
         const header = element('header', { className: 'marble-shop-header' });
-        const balance = element('p', { className: 'marble-shop-balance' });
+        const portrait = element('img', {
+            src: OFFICIAL_VESPER_PORTRAIT_SRC, alt: '提灯拾荒商',
+            className: 'marble-shop-merchant-portrait',
+        });
+        portrait.addEventListener('error', () => {
+            portrait.src = renderMerchantPortraitDataUrl(112);
+        }, { once: true });
+        const title = element('h2', {
+            id: 'marble-shop-title', text: merchantMode ? '神秘炼金商' : '弹珠商店',
+        });
+        const balance = element('span', { className: 'alch-lcd is-amber' });
+        const wallet = element('p', { className: 'marble-shop-balance' });
+        wallet.append(element('span', { text: '局内碎片' }), balance);
+        header.append(portrait, title, wallet);
+        if (typeof this.ui_openTruthBook === 'function') {
+            const book = button('图鉴', () => this.ui_openTruthBook({ fromOverlay: true, returnLabel: '返回商店' }));
+            book.id = 'marble-shop-book';
+            header.append(book);
+        }
         const close = button(merchantMode ? '返回工坊' : '返回', () => this.ui_closeMarbleShop());
         close.id = 'marble-shop-back';
-        const title = element('h2', {
-            id: 'marble-shop-title',
-            text: merchantMode ? '🕯️ 神秘炼金商' : '弹珠商店',
-        });
-        if (merchantMode) {
-            const fallbackPortrait = renderMerchantPortraitDataUrl(112);
-            const portrait = element('img', {
-                src: OFFICIAL_VESPER_PORTRAIT_SRC,
-                'data-fallback-src': fallbackPortrait,
-                alt: '神秘炼金商',
-                className: 'marble-shop-merchant-portrait',
-            });
-            portrait.style.objectFit = 'cover';
-            portrait.addEventListener('error', () => {
-                if (portrait.src !== fallbackPortrait) portrait.src = fallbackPortrait;
-            }, { once: true });
-            header.append(close, portrait, title, balance);
-        } else {
-            header.append(close, title, balance);
-        }
+        header.append(close);
         const nav = element('nav', { className: 'marble-shop-tabs', 'aria-label': '商店分类' });
         const main = element('div', { className: 'marble-shop-main' });
         const status = element('p', { className: 'marble-shop-status', role: 'status', 'aria-live': 'polite' });
@@ -301,8 +315,10 @@ export const marble_shop_system = {
                 merchantBar.append(departBtn);
             }
         }
-        if (merchantBar) dialog.append(header, merchantBar, nav, main, status);
-        else dialog.append(header, nav, main, status);
+        shell.append(header);
+        if (merchantBar) shell.append(merchantBar);
+        shell.append(nav, main, status);
+        dialog.append(shell);
         const result = pendingPacks(this).findLast(isMarbleShopDraw) || null;
         const session = {
             dialog, balance, main, status, returnFocus, result, tabs: {}, scrollByTab: {},
@@ -328,8 +344,20 @@ export const marble_shop_system = {
             session.tabs[id].id = `marble-shop-tab-${id}`;
             nav.append(session.tabs[id]);
         }
-        dialog.addEventListener('cancel', event => {
+        for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click']) {
+            dialog.addEventListener(type, event => event.stopPropagation());
+        }
+        session.onKeyDown = event => {
+            if (event.defaultPrevented || this._overlayTruthBookOpen || this._pauseTruthBookOpen) return;
+            if (event.target !== document.body && !dialog.contains(event.target)) return;
+            if (event.key === 'Tab') {
+                trapShopTab(event, dialog);
+                return;
+            }
+            if (event.key !== 'Escape') return;
             event.preventDefault();
+            event.stopPropagation();
+            if (event.repeat) return;
             if (session.confirmCleaner) {
                 session.confirmCleaner = false;
                 renderShopTab(this, session);
@@ -337,10 +365,10 @@ export const marble_shop_system = {
             } else {
                 this.ui_closeMarbleShop();
             }
-        });
+        };
         document.body.append(dialog);
         renderShopTab(this, session);
-        dialog.showModal();
+        document.addEventListener?.('keydown', session.onKeyDown, true);
         session.tabs[session.tab].focus();
         return true;
     },
@@ -350,7 +378,7 @@ export const marble_shop_system = {
         if (!session) return false;
         this._marbleShopSession = null;
         clearTimeout(session.revealTimer);
-        session.dialog.close();
+        document.removeEventListener?.('keydown', session.onKeyDown, true);
         session.dialog.remove();
         this.sys_releasePauseLease(session.pauseToken);
         if (invokeOnClose && typeof session.onClose === 'function') {
@@ -375,12 +403,16 @@ export const marble_shop_system = {
         this._marbleShopBuyInFlight = true;
         try {
             const roll = rollMarbleShopDraw(rng);
+            if (roll.some(item => item.hasTranscendent || item.transcendentForm || isTranscendentMarbleType(item.type))) {
+                return { ok: false, reason: 'invalid_draw' };
+            }
             const id = `marble-shop:${this._runId}:${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${++purchaseSequence}`}`;
             const pack = {
                 id, source: 'marble_shop_purchase', packId: 'mixed', round: this.round, createdAt: Date.now(),
                 marbleTypes: roll.map(item => item.type),
                 marbleRarities: roll.map(item => item.rarity),
             };
+            if (!isMarbleShopDraw(pack)) return { ok: false, reason: 'invalid_draw' };
             let committed;
             try {
                 committed = recoverablePackPurchase(this, { id, type: 'marble_shop_pack_purchase', price: MARBLE_SHOP_PRICE, pack });

@@ -5530,25 +5530,22 @@
     </div>
 
     <!-- [META] 炼金工坊 (商店) UI -->
-    <div id="phase-shop" class="ui-overlay alch-viewport-shell" style="display: none; background: #020617; pointer-events: auto; z-index: 300;">
-        <div class="shop-layout-shell w-full max-w-md h-full min-h-0 overflow-hidden flex flex-col p-6">
-            <div class="shop-topbar alch-shell-header shrink-0 flex justify-between items-center mb-6">
-                <button type="button" onclick="game.phase_switchPhase('meta')" aria-label="返回主菜单" class="shop-back-button text-slate-400 hover:text-white transition-colors">
-                    <span class="text-2xl">⬅️</span>
-                </button>
-                <h2 class="text-2xl font-[Cinzel] text-amber-100 tracking-widest">炼金工坊</h2>
-                <div class="flex items-center gap-2">
-                    <div class="flex items-center bg-slate-900/80 px-3 py-1 rounded-full border border-purple-500/30">
-                        <span class="text-purple-400 mr-1">🔮</span>
-                        <span id="shop-currency-display" class="font-bold text-purple-100 text-xs">0</span>
-                    </div>
-
-                </div>
+    <div id="phase-shop" class="ui-overlay alch-viewport-shell" style="display: none; background: #10131c; pointer-events: auto; z-index: 300;">
+        <div class="shop-layout-shell w-full max-w-md h-full min-h-0 overflow-hidden flex flex-col">
+            <div class="shop-topbar alch-shell-header">
+                <button type="button" onclick="game.phase_switchPhase('meta')" aria-label="返回主菜单" class="shop-back-button">◀</button>
+                <h2>炼金工坊</h2>
             </div>
-            
-            <div id="shop-resource-overview" class="grid grid-cols-4 gap-2 mb-4"></div>
 
-            <div id="shop-category-tabs" class="flex gap-2 mb-6 overflow-x-auto pb-2 no-scrollbar">
+            <div class="shop-coffers">
+                <div class="shop-coffer">
+                    <span id="shop-coffer-label">符文碎片</span>
+                    <span id="shop-currency-display" class="alch-lcd is-amber">0</span>
+                </div>
+                <div id="shop-resource-overview"></div>
+            </div>
+
+            <div id="shop-category-tabs" class="alch-shell-tabs" aria-label="升级分类">
                 <!-- 动态生成分类标签 -->
             </div>
 
@@ -5839,8 +5836,8 @@
         </div>
     </div>
     <!-- Phase: Game Over (每局结束结算页面：外框严禁竖滚，头尾钉死，仅中间统计明细滚动) -->
-    <div id="phase-gameover" class="ui-overlay hidden-phase alch-viewport-shell" style="display: none; z-index: 400; background: #020617; pointer-events: auto; overflow: hidden;">
-        <div id="gameover-content" class="w-full max-w-md mx-auto h-full flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain">
+    <div id="phase-gameover" class="ui-overlay hidden-phase alch-viewport-shell" style="display: none; z-index: 400; background: #10131c; pointer-events: auto; overflow: hidden;">
+        <div id="gameover-content" class="alch-viewport-shell w-full max-w-md mx-auto min-h-0 overflow-y-auto overscroll-contain" role="region" aria-label="本局结算">
             <!-- 内容由 game_over.js 动态渲染 -->
         </div>
     </div>

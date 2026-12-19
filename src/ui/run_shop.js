@@ -11,7 +11,9 @@
  * 绝对零 marble_pack / 抽卡券，彻底移除旧抽卡入口链接。
  */
 
-import { CONFIG } from '../config.js';
+import { CONFIG, RELIC_DB } from '../config.js';
+import { SHOP_ALLOWED_ATTR_TYPES, SHOP_RELIC_PRICE_BY_RARITY, COMBAT_POTION_CATALOG, commitFragmentSpend,
+    getMagazineExpandPrice, getTargetedMarblePrice, getRunShopRefreshPrice, readRunEconomy } from '../data/run_economy_config.js';
 import { hasRelic } from '../relic_passives.js';
 import { audio } from '../audio.js';
 import { pxIconHtml, runShopItemIconSpec } from '../pixel/icon_html.js';
@@ -21,15 +23,16 @@ import { addModuleComponentToInventory } from '../pinboard_modules.js';
 import { showToast } from '../entities.js';
 import { openInfoBubble } from './kit/info_bubble.js';
 import { Z_INDEX, RARITY_TOKENS } from './kit/tokens.js';
-import { getStageShopProfile, generateStageShopInventory, resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
+import { RUN_SHELF_SIZE, containsTranscendent, availableShopRelic, getStageShopProfile, generateStageShopInventory, resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
 import { renderMerchantPortraitDataUrl, OFFICIAL_VESPER_PORTRAIT_SRC } from './merchant_ceremony.js';
 import { getCampaignWorkshopLocation } from '../world_march/facility_workshop_bridge.js';
 import { reconcileSettlementPurchases } from '../world_march/settlement_town_adapter.js';
 
-const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
+const RUN_FRAGMENT_ICON = '<svg width="13" height="16" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 1 15 7 10 19 3 15 1 7Z" fill="#926d33" stroke="#f4d484"/><path d="M8 1 10 8 3 15 1 7Z" fill="#ffe3a1"/></svg>';
 const RUN_SHOP_STYLE_ID = 'alch-run-shop-styles';
 
 const KIND_LABELS = Object.freeze({
+    combat_potion: '药剂', targeted_marble: '定向珠', shop_relic: '遗物', magazine_expand: '扩容',
     board_layout: '阵型',
     pinboard_module: '钉板件',
     slot_unlock: '特殊槽',
@@ -53,16 +56,14 @@ function countAffordable(items, fragments, market = null) {
     return (items || []).filter(it => isMerchantStock(it) && fragments >= marketItemPrice(it, market)).length;
 }
 
-// A visit can span multiple rounds. Only sys_activateRunShopVisit resets this counter.
+// Always-on visits renew each round. Legacy visits keep their counter until the next arrival.
 function hasFreeRefresh(game, marketContext) {
     return (game.runShopRefreshes || 0) === 0 && hasRelic(game, 'fate_reroll_token')
         && (!marketContext || marketContext.market.stock > 0);
 }
 
 function isStarterBoostVisit(game) {
-    const cfg = CONFIG.gameplay || {};
-    const firstRound = cfg.runShopFirstOfferRound || 3;
-    return !!game && !game.runShopStarterBoostClaimed && (game.runShopLastArrivalRound || 0) === firstRound;
+    return !game.runShopStarterBoostClaimed && (game.round ?? game.runShopLastArrivalRound) === 3;
 }
 
 function getRunShopVisitKey(game) {
@@ -73,14 +74,26 @@ function getRunShopVisitKey(game) {
 }
 
 function isMerchantStock(item) {
-    return item && item.kind !== 'marble_pack' && item.kind !== 'module'
+    return item && !containsTranscendent(item) && item.kind !== 'marble_pack' && item.kind !== 'module'
         && item.kind !== 'campaign_market_receipt';
+}
+
+function shelfIcon(item) {
+    const paths = {
+        combat_potion: 'M9 3h6M10 3v6L4 18l2 3h12l2-3-6-9V3M8 14h8',
+        targeted_marble: 'M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M11 12h2',
+        shop_relic: 'M12 2 21 12 12 22 3 12ZM12 7l4 5-4 5-4-5Z',
+        magazine_expand: 'M4 4h16v16H4ZM7 12h10m-5-5v10',
+    };
+    if (!Object.hasOwn(paths, item.kind)) return pxIconHtml(runShopItemIconSpec(item), item.icon || '');
+    return `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f3d795" stroke-width="2"><path d="${paths[item.kind]}"/></svg>`;
 }
 
 function campaignMarketContext(game) {
     if (game?._runShopReason !== 'workshop_merchant') return null;
     const location = getCampaignWorkshopLocation(game);
     const access = location?.access?.merchant_shop;
+    if (access?.locked && CONFIG.gameplay.runShopAlwaysAvailable !== false) return null;
     if (!access?.settlementId) return null;
     const market = location.session.tradeMarkets?.[access.settlementId];
     return market ? { ...location, access, market } : null;
@@ -104,6 +117,10 @@ function marketItemPrice(item, context) {
 }
 
 function ensureInventoryForCurrentVisit(game, count) {
+    if (CONFIG.gameplay.runShopAlwaysAvailable !== false) {
+        count = RUN_SHELF_SIZE;
+        game.sys_updateRunShopScheduleForRound?.();
+    }
     const world = game?.campaignMarchEngine?.session ?? game?.campaignWorldSession;
     if (world) reconcileSettlementPurchases(world, game.runShopInventory);
     const context = campaignMarketContext(game);
@@ -114,12 +131,14 @@ function ensureInventoryForCurrentVisit(game, count) {
             inventory = context.market.shopInventory ? JSON.parse(JSON.stringify(context.market.shopInventory)) : [];
             receipt = marketReceipt(inventory);
         }
-        const isFirstVisit = !receipt;
+        const nextRound = CONFIG.gameplay.runShopAlwaysAvailable !== false && receipt?.round !== game.round;
+        const isFirstVisit = !receipt || nextRound;
         if (!receipt) {
             receipt = { kind: 'campaign_market_receipt', marketId: context.access.settlementId,
                 purchaseIds: [], deliveryCount: context.market.delivered || 0 };
         }
-        let items = (inventory || []).filter(isMerchantStock).slice(0, context.market.stock);
+        receipt.round = game.round;
+        let items = nextRound ? [] : (inventory || []).filter(isMerchantStock).slice(0, context.market.stock);
         if (isFirstVisit || (context.market.delivered || 0) > (receipt.deliveryCount || 0)) {
             const available = Math.min(count, context.market.stock) - items.length;
             if (available > 0) items.push(...generateStageShopInventory(game, available));
@@ -345,6 +364,7 @@ function ensureRunShopStyles() {
             padding: 12px;
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-auto-rows: max-content;
             gap: 10px;
             align-content: start;
         }
@@ -360,9 +380,11 @@ function ensureRunShopStyles() {
             }
             .rs-head-top {
                 gap: 5px;
+                flex-wrap: wrap;
             }
             .rs-title {
                 font-size: 13px;
+                white-space: normal;
             }
             .rs-round-badge {
                 padding: 1px 4px;
@@ -388,14 +410,21 @@ function ensureRunShopStyles() {
         .rs-card-wrap {
             position: relative;
             display: flex;
+            min-width: 0;
             align-items: stretch;
+        }
+        /* The shared pixel theme rounds these faces, including disabled controls. */
+        #run-shop-overlay .rs-shell,
+        #run-shop-overlay .rs-shell :is(.run-shop-item, .rs-info-btn, .rs-btn, .rs-close-x) {
+            border-radius: 0 !important;
         }
         .run-shop-item {
             position: relative;
             flex: 1 1 auto;
             width: 100%;
+            min-width: 0;
             min-height: 92px;
-            padding: 10px;
+            padding: 10px 10px 12px 13px;
             text-align: left;
             color: #f0f3f5;
             background: #141923;
@@ -453,10 +482,13 @@ function ensureRunShopStyles() {
             align-items: center;
             justify-content: space-between;
             gap: 6px;
-            padding-right: 26px;
+            padding-right: 36px;
+            min-height: 26px;
+            flex-wrap: wrap;
         }
         .rs-card-left {
             display: inline-flex;
+            flex-wrap: wrap;
             align-items: center;
             gap: 6px;
             min-width: 0;
@@ -479,6 +511,8 @@ function ensureRunShopStyles() {
             padding: 1px 5px;
             font-size: 12px;
             font-weight: 700;
+            border-radius: 0;
+            opacity: 1;
             border: 1px solid var(--rs-rarity-border);
             color: var(--ea-text-primary);
             white-space: nowrap;
@@ -499,15 +533,17 @@ function ensureRunShopStyles() {
             color: #e6faf1;
         }
         .rs-card-name {
-            font-size: 13px;
+            font-size: 14px;
             font-weight: 900;
             color: #f0e8d4;
             line-height: 1.25;
+            overflow-wrap: anywhere;
         }
         .rs-card-summary {
-            font-size: 11px;
-            color: #cbd3dc;
-            line-height: 1.35;
+            font: 500 13px/1.55 var(--ea-font-ui, "Microsoft YaHei", sans-serif);
+            color: var(--ea-text-secondary, #cbd3dc);
+            white-space: pre-line;
+            overflow-wrap: anywhere;
         }
         .rs-deficit-badge {
             display: inline-block;
@@ -519,26 +555,34 @@ function ensureRunShopStyles() {
             border: 1px solid #9e4b4b;
             color: #fca5a5;
         }
-        .rs-info-btn {
+        #run-shop-overlay .rs-info-btn {
             position: absolute;
-            top: 8px;
-            right: 8px;
-            width: 24px;
-            height: 24px;
+            top: 2px;
+            right: 2px;
+            width: 44px;
+            height: 44px;
             padding: 0;
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            cursor: pointer;
+            z-index: 2;
+            display: grid;
+            place-items: center;
+        }
+        .rs-info-btn > span {
+            width: 28px;
+            height: 28px;
             background: #181d25;
             color: #f3dfaa;
             border: 1px solid #6e5529;
             border-radius: 0 !important;
-            font-size: 12px;
+            font-size: 16px;
             font-weight: 900;
-            cursor: pointer;
-            z-index: 2;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
+            display: grid;
+            place-items: center;
         }
-        .rs-info-btn:hover {
+        .rs-info-btn:hover > span, .rs-info-btn:focus-visible > span {
             border-color: #d4a644;
             background: #291f0d;
         }
@@ -609,6 +653,106 @@ function openItemInfoBubble(item, anchorEl, game = null) {
     return true;
 }
 
+function wallState(game) {
+    // Older runs use the live defense barrier instead of a separate wall HP pool.
+    if (Number.isFinite(game.wallHp)) return { key: 'wallHp', hp: game.wallHp, max: game.wallMaxHp ?? game.maxWallHp ?? 5 };
+    return { key: 'playerShield', hp: game.playerShield || 0, max: (game.ownedRelics || []).filter(id => id === 'guardian_barrier').length >= 2 ? 8 : 5 };
+}
+
+function supplyPatch(game, item) {
+    const round = game.round || 1;
+    if (item.kind === 'combat_potion') {
+        const potion = COMBAT_POTION_CATALOG[item.potionId];
+        if (!potion?.price || item.price !== potion.price(round)) return null;
+        const buffs = readRunEconomy(game)._runPreCombatBuffs;
+        const bought = (game.runShopPotionsBoughtThisRound || 0) + 1;
+        const patch = { runShopPotionsBoughtThisRound: bought, _runPreCombatBuffs: buffs };
+        buffs.potionPurchasesThisRound = bought;
+        buffs.damageMultBonus += potion.damageMultBonus || 0;
+        buffs.shieldGrant += potion.shieldGrant || 0;
+        if (potion.heal) {
+            const wall = wallState(game);
+            if (wall.hp >= wall.max) return null;
+            patch[wall.key] = Math.min(wall.max, wall.hp + potion.heal);
+        }
+        return patch;
+    }
+    if (item.kind === 'magazine_expand') {
+        const slots = game.runMagazineBonusSlots || 0;
+        if (slots >= 2 || item.price !== getMagazineExpandPrice(slots)) return null;
+        return { runMagazineBonusSlots: slots + 1 };
+    }
+    if (item.kind === 'targeted_marble') {
+        const bought = game.runShopTargetedMarblesBoughtThisRound || 0;
+        if (!SHOP_ALLOWED_ATTR_TYPES.includes(item.marbleType) || item.price !== getTargetedMarblePrice(bought)) return null;
+        const pack = { id: `targeted:${round}:${bought}`, name: item.name, source: 'grind_material_pack',
+            packId: 'mixed', preservePackSize: true, marbleTypes: [item.marbleType], round };
+        return { runShopTargetedMarblesBoughtThisRound: bought + 1,
+            pendingWorkshopPacks: [...(game.pendingWorkshopPacks || []), pack] };
+    }
+    if (item.kind === 'shop_relic') {
+        const relic = RELIC_DB.find(r => r.id === item.relicId);
+        if (round < 2 || !availableShopRelic(game, relic) || item.price !== SHOP_RELIC_PRICE_BY_RARITY[relic.rarity]) return null;
+        const patch = { ownedRelics: [...(game.ownedRelics || []), relic.id] };
+        if (relic.effect === 'pink_peg_up') patch.pinkPegCount = (game.pinkPegCount || 0) + 3;
+        if (relic.effect === 'permanent_size_up') patch.marbleSizeBonus = (game.marbleSizeBonus || 0) + (CONFIG.physics.maxMarbleSizeBonus || 1.6);
+        if (relic.effect === 'flat_damage_up') patch.flatDamageBonus = (game.flatDamageBonus || 0) + (relic.flatDamageValue || 3);
+        if (relic.effect === 'early_temp_shield') patch.playerShield = (game.playerShield || 0) + (relic.shieldValue || 5);
+        return patch;
+    }
+    if (item.kind === 'grind_material_pack') {
+        if (!Array.isArray(item.marbleTypes) || !item.marbleTypes.length) return null;
+        const pack = { name: item.name, packDirection: item.packDirection, biasMarble: item.biasMarble,
+            marbleTypes: item.marbleTypes.slice(), preservePackSize: true, round };
+        return { pendingGrindMaterialPacks: [...(game.pendingGrindMaterialPacks || []), pack] };
+    }
+    if (item.kind === 'board_layout') {
+        if (!item.layoutId || game.ownedBoardLayouts?.includes(item.layoutId)) return null;
+        return { boardLayout: item.layoutId, ownedBoardLayouts: [...(game.ownedBoardLayouts || []), item.layoutId] };
+    }
+    if (item.kind === 'slot_expand') {
+        const cfg = CONFIG.gameplay;
+        const slots = game.unlockedModuleSlots || cfg.moduleDefaultSlots || 3;
+        if (slots >= (cfg.moduleCols || 4) * (cfg.moduleRows || 3)) return null;
+        return { unlockedModuleSlots: slots + 1 };
+    }
+    if (item.kind === 'slot_unlock') {
+        const slots = game.unlockedSlots || ['multicast', 'skill_point'];
+        if (!item.slotType || slots.includes(item.slotType)) return null;
+        return { unlockedSlots: [...slots, item.slotType], _lastUnlockedSlotType: item.slotType,
+            slotCount: Math.min(5, Math.max(game.slotCount || 2, Math.min(4, slots.length + 1))) };
+    }
+    if (item.kind === 'slot_count' && !(game.slotCount >= 5)) return { slotCount: (game.slotCount || 2) + 1 };
+    if (item.kind === 'pinboard_module') {
+        const ownedModuleComponents = addModuleComponentToInventory(game.ownedModuleComponents, item.moduleId);
+        if (ownedModuleComponents.length <= (game.ownedModuleComponents?.length || 0)) return null;
+        return { ownedModuleComponents };
+    }
+    if (item.kind === 'skill_unlock' && item.skillId && !game.purchasedSkillIds?.includes(item.skillId)) {
+        return { purchasedSkillIds: [...(game.purchasedSkillIds || []), item.skillId] };
+    }
+    return null;
+}
+
+export function refreshRunShelf(game) {
+    const market = campaignMarketContext(game);
+    if (market && (market.access.locked || market.market.stock < 1)) return false;
+    const refreshes = game.runShopRefreshes || 0;
+    const price = hasFreeRefresh(game, market) ? 0 : getRunShopRefreshPrice(refreshes);
+    if ((game.runFragments || 0) < price) return false;
+    const count = market ? Math.min(market.market.stock, RUN_SHELF_SIZE) : RUN_SHELF_SIZE;
+    const inventory = generateStageShopInventory(game, count);
+    let sequence = game._runShopItemSequence || 0;
+    const visit = getRunShopVisitKey(game);
+    for (const item of inventory) item.itemId = `shop-${visit}-${++sequence}`;
+    const receipt = marketReceipt(game.runShopInventory);
+    if (receipt && market) inventory.push(receipt);
+    if (!commitFragmentSpend(game, price, { runShopInventory: inventory, runShopRefreshes: refreshes + 1,
+        _runShopInventoryGeneratedForRound: visit, _runShopItemSequence: sequence })) return false;
+    if (market) reconcileSettlementPurchases(market.session, inventory);
+    return true;
+}
+
 export const run_shop = {
     ...workshop_system,
     /**
@@ -621,7 +765,7 @@ export const run_shop = {
         const requestedReason = options.reason || this._runShopReason || 'manual';
         this._runShopReason = requestedReason;
         const location = requestedReason === 'workshop_merchant' ? getCampaignWorkshopLocation(this) : null;
-        if (location?.access.merchant_shop.locked) {
+        if (location?.access.merchant_shop.locked && CONFIG.gameplay.runShopAlwaysAvailable === false) {
             window.showToast?.('此处没有可交易的城镇补给');
             return false;
         }
@@ -686,7 +830,7 @@ export const run_shop = {
 
         const fragments = this.runFragments || 0;
         const marketContext = campaignMarketContext(this);
-        const affordableCount = countAffordable(this.runShopInventory, fragments, marketContext);
+        const affordableCount = this.ui_countAffordableRunShopItems();
         const profile = getStageShopProfile(this.round || 1, this.chapter);
 
         let overlay = document.getElementById('run-shop-offer-overlay');
@@ -739,8 +883,10 @@ export const run_shop = {
         if (skipBtn) {
             skipBtn.addEventListener('click', () => {
                 if (settled) return;
+            if (CONFIG.gameplay.runShopAlwaysAvailable === false) {
                 this.runShopInventory = [];
                 this._runShopInventoryGeneratedForRound = 0;
+            }
                 closeOffer();
                 if (typeof onClose === 'function') onClose();
             });
@@ -756,10 +902,17 @@ export const run_shop = {
         (skipBtn || openBtn || overlay).focus?.();
     },
 
+    ui_countAffordableRunShopItems() {
+        const market = campaignMarketContext(this);
+        const wall = wallState(this);
+        const items = (this.runShopInventory || []).filter(item => item?.potionId !== 'vital_salve' || wall.hp < wall.max);
+        return countAffordable(items, this.runFragments || 0, market);
+    },
+
     ui_hasAffordableRunShopItem() {
         const cfg = CONFIG.gameplay || {};
         ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
-        return countAffordable(this.runShopInventory, this.runFragments || 0, campaignMarketContext(this)) > 0;
+        return this.ui_countAffordableRunShopItems() > 0;
     },
 
     ui_hideRunShop(options = {}) {
@@ -815,23 +968,26 @@ export const run_shop = {
         const fragments = this.runFragments || 0;
         const refreshes = this.runShopRefreshes || 0;
         const freeRefresh = hasFreeRefresh(this, marketContext);
-        const refreshCost = freeRefresh ? 0 : (cfg.runShopRefreshCost || 5);
+        const refreshCost = freeRefresh ? 0 : getRunShopRefreshPrice(refreshes);
         const portraitFallbackUrl = renderMerchantPortraitDataUrl(84);
 
         const itemsHtml = inventory.map((it, i) => {
             if (!isMerchantStock(it)) return '';
             const price = marketItemPrice(it, marketContext);
             it = { ...it, price };
-            const canAfford = fragments >= it.price;
+            const wall = wallState(this);
+            const full = it.potionId === 'vital_salve' && wall.hp >= wall.max;
+            const canAfford = !full && fragments >= it.price;
             const rarityTok = RARITY_TOKENS[it.rarity] || RARITY_TOKENS.common;
             const rarityLabel = it.rarityLabel || rarityTok.label;
             const kindLabel = KIND_LABELS[it.kind] || '奇珍';
-            const summaryText = (it.summary || it.desc || '').slice(0, 18);
+            // 部分商品的 summary 是目录短签，完整机制和消耗条件在 desc 中。
+            const effectText = it.desc || it.summary || '';
             const isFree = (it.price || 0) <= 0;
             const priceLabel = isFree ? '免费' : `${it.price} 局内碎片`;
             const priceHtml = isFree ? '免费' : `${it.price} ${RUN_FRAGMENT_ICON}`;
             const deficit = Math.max(0, it.price - fragments);
-            const deficitLabel = canAfford ? '' : `还差 ${deficit} 碎片`;
+            const deficitLabel = full ? '防线已满' : canAfford ? '' : `还差 ${deficit} 碎片`;
             // 稀有度色由 CSS 变量承载：买不起态的 dashed 只改线型，不覆盖颜色
             const borderStyle = `--rs-rarity-border:${rarityTok.border};`;
             const nameStyle = it.rarity && it.rarity !== 'common' ? ` style="color:${rarityTok.hi};"` : '';
@@ -840,12 +996,12 @@ export const run_shop = {
             const packIconHtml = it.kind === 'grind_material_pack'
                 ? (() => {
                     const art = resolveMarblePackArtSpec(it);
-                    return `<img src="${art.imgSrc}" alt="${escapeHtml(it.name)}" width="24" height="30" style="width:24px;height:30px;object-fit:cover;border-radius:4px;border:1px solid ${art.border};image-rendering:pixelated;" />`;
+                    return `<img src="${art.imgSrc}" alt="${escapeHtml(it.name)}" width="24" height="30" style="width:24px;height:30px;object-fit:cover;border-radius:0;border:1px solid ${art.border};image-rendering:pixelated;" />`;
                 })()
-                : pxIconHtml(runShopItemIconSpec(it), it.icon);
+                : shelfIcon(it);
 
             return `<div class="rs-card-wrap">
-                <button type="button" data-item-id="${escapeHtml(it.itemId)}" data-item-idx="${i}" class="run-shop-item${canAfford ? '' : ' is-unaffordable'}" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${escapeHtml(`${rarityLabel}·${canAfford ? `购买 ${it.name}` : `还差 ${deficit} 碎片`}`)}" aria-label="${escapeHtml(`${rarityLabel}·${it.name}，${priceLabel}${deficitLabel ? `，${deficitLabel}` : ''}`)}" style="${borderStyle}">
+                <button type="button" data-item-id="${escapeHtml(it.itemId)}" data-item-idx="${i}" class="run-shop-item${canAfford ? '' : ' is-unaffordable'}" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${escapeHtml(`${rarityLabel}·${canAfford ? `购买 ${it.name}` : deficitLabel}`)}" aria-describedby="rs-effect-${i}" aria-label="${escapeHtml(`${rarityLabel}·${it.name}，${priceLabel}${deficitLabel ? `，${deficitLabel}` : ''}`)}" style="${borderStyle}">
                     <span class="rs-card-stack">
                         <span class="rs-card-top">
                             <span class="rs-card-left">
@@ -856,16 +1012,16 @@ export const run_shop = {
                             <span class="rs-price-tag${isFree ? ' is-free' : ''}">${priceHtml}</span>
                         </span>
                         <span class="rs-card-name"${nameStyle}>${escapeHtml(it.name)}</span>
-                        <span class="rs-card-summary">${escapeHtml(summaryText)}</span>
+                        <span class="rs-card-summary" id="rs-effect-${i}">${escapeHtml(effectText)}</span>
                         ${deficitLabel ? `<span class="rs-deficit-badge">${escapeHtml(deficitLabel)}</span>` : ''}
                     </span>
                 </button>
-                <button type="button" class="rs-info-btn" data-info-idx="${i}" aria-label="${escapeHtml(`查看 ${it.name} 详情`)}" title="查看详情">ⓘ</button>
+                <button type="button" class="rs-info-btn" data-info-idx="${i}" aria-label="${escapeHtml(`查看 ${it.name} 详情`)}" title="查看详情"><span aria-hidden="true">ⓘ</span></button>
             </div>`;
         }).join('');
 
         const canRefresh = fragments >= refreshCost && (!marketContext || marketContext.market.stock > 0);
-        let refreshText = freeRefresh ? '免费刷新（0 碎片）' : `刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})`;
+        let refreshText = freeRefresh ? '免费刷新（0 碎片）' : `刷新货架 · ${refreshCost} 碎片`;
         if (marketContext && marketContext.market.stock <= 0) refreshText = '本次库存已售罄';
         else if (!canRefresh) refreshText += ` · 差 ${refreshCost - fragments}`;
 
@@ -883,7 +1039,7 @@ export const run_shop = {
                         <div class="rs-lore">${escapeHtml(profile.loreQuote)}</div>
                     </div>
                     <div class="rs-head-right">
-                        <div class="rs-shard-box">持有 ${fragments} ${RUN_FRAGMENT_ICON}</div>
+                        <div class="rs-shard-box">持有 <span class="alch-lcd">${fragments}</span> ${RUN_FRAGMENT_ICON}</div>
                         <button id="run-shop-close-x" type="button" class="rs-close-x" aria-label="关闭商摊">✕</button>
                     </div>
                 </header>
@@ -928,17 +1084,11 @@ export const run_shop = {
                     if (window.showToast) window.showToast('碎片不足');
                     return;
                 }
-                const count = marketContext ? Math.min(marketContext.market.stock, cfg.runShopItemsPerOffer || 6)
-                    : (cfg.runShopItemsPerOffer || 6);
-                const receipt = marketReceipt(this.runShopInventory);
-                this.runShopInventory = generateStageShopInventory(this, count);
-                if (receipt) this.runShopInventory.push(receipt);
-                this._runShopInventoryGeneratedForRound = getRunShopVisitKey(this);
-                ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
-                this.runFragments = (this.runFragments || 0) - refreshCost;
-                this.runShopRefreshes = refreshes + 1;
+                if (!refreshRunShelf(this)) {
+                    try { showToast('刷新未保存，碎片未扣除'); } catch (_) {}
+                    return;
+                }
                 audio.playShopPurchase?.('refresh');
-                if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
                 this.ui_updateMetaCurrency?.();
                 this.ui_renderRunShop();
             });
@@ -978,6 +1128,7 @@ export const run_shop = {
     },
 
     _ui_buyRunShopResource(item, index, inventory) {
+        if (!isMerchantStock(item)) return false;
         const starter = item.kind === 'starter_boost';
         if (starter && !isStarterBoostVisit(this)) return false;
         const cfg = CONFIG.gameplay || {};
@@ -1073,73 +1224,23 @@ export const run_shop = {
         if (it.kind === 'starter_boost' || it.kind === 'rune') {
             return this._ui_buyRunShopResource({ ...it, price }, idx, inventory);
         }
-        this._runShopPurchaseInFlight = it.itemId || `index:${idx}`;
-        it._sold = true;
-        const cfg = CONFIG.gameplay || {};
-
-        if (it.kind === 'board_layout') {
-            this.boardLayout = it.layoutId;
-            if (!Array.isArray(this.ownedBoardLayouts)) this.ownedBoardLayouts = [];
-            if (!this.ownedBoardLayouts.includes(it.layoutId)) {
-                this.ownedBoardLayouts.push(it.layoutId);
-            }
-            if (this.phase === 'gathering') {
-                this.phase_gathering_initPachinko?.(false);
-            }
-            showToast(`已切换阵型：${it.name}`);
-        } else if (it.kind === 'slot_expand') {
-            const totalSlots = (cfg.moduleCols || 4) * (cfg.moduleRows || 3);
-            this.unlockedModuleSlots = Math.min(totalSlots, (this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3) + 1);
-            if (this.phase === 'gathering') {
-                this.phase_gathering_initPachinko?.(false);
-                this.ui_showModuleEditorEntry?.();
-            }
-            if (window.showToast) window.showToast(`钉板槽位 +1（当前 ${this.unlockedModuleSlots}/${totalSlots}）`);
-        } else if (it.kind === 'slot_unlock') {
-            if (!Array.isArray(this.unlockedSlots)) this.unlockedSlots = ['multicast', 'skill_point'];
-            if (!this.unlockedSlots.includes(it.slotType)) {
-                this.unlockedSlots.push(it.slotType);
-            }
-            this._lastUnlockedSlotType = it.slotType;
-            this.slotCount = Math.min(5, Math.max(this.slotCount || 2, Math.min(4, this.unlockedSlots.length)));
-            if (window.showToast) window.showToast(`已解锁特殊槽: ${it.name}（下轮必现）`);
-        } else if (it.kind === 'slot_count') {
-            this.slotCount = Math.min(5, (this.slotCount || 2) + 1);
-            if (window.showToast) window.showToast(`特殊槽数量 +1（当前 ${this.slotCount}/5）`);
-        } else if (it.kind === 'pinboard_module') {
-            this.ownedModuleComponents = addModuleComponentToInventory(this.ownedModuleComponents, it.moduleId);
-            if (this.phase === 'gathering') {
-                this.ui_showModuleEditorEntry?.();
-            }
-            showToast(`获得${it.name}！可在研磨台「调整钉盘」装配`);
-        } else if (it.kind === 'grind_material_pack') {
-            if (!Array.isArray(this.pendingGrindMaterialPacks)) this.pendingGrindMaterialPacks = [];
-            this.pendingGrindMaterialPacks.push({
-                name: it.name,
-                packDirection: it.packDirection,
-                biasMarble: it.biasMarble,
-                marbleTypes: Array.isArray(it.marbleTypes) ? it.marbleTypes.slice() : ['white', 'white', 'damage', 'damage'],
-                preservePackSize: true,
-                round: this.round || 1,
-            });
-            showToast(`已购「${it.name}」（${(it.marbleTypes || []).length} 枚，含 50% 纯净弹），下次分馏研磨投入`);
-        } else if (it.kind === 'skill_unlock') {
-            if (!Array.isArray(this.purchasedSkillIds)) this.purchasedSkillIds = [];
-            if (!this.purchasedSkillIds.includes(it.skillId)) this.purchasedSkillIds.push(it.skillId);
-            if (typeof this.combat_recomputeActiveSkills === 'function') this.combat_recomputeActiveSkills();
-            if (window.showToast) window.showToast(`习得技能: ${it.name}`);
+        const patch = supplyPatch(this, it);
+        if (!patch) return false;
+        patch.runShopInventory = withMarketPurchase(inventory.filter((_, i) => i !== idx), it.itemId);
+        if (!commitFragmentSpend(this, price, patch)) {
+            window.showToast?.('购买未保存，碎片未扣除');
+            return false;
         }
-
-        this.runFragments -= price;
+        if (marketContext) reconcileSettlementPurchases(marketContext.session, this.runShopInventory);
+        if (it.kind === 'shop_relic' || it.kind === 'skill_unlock') this.combat_recomputeActiveSkills?.();
+        if (it.kind === 'targeted_marble') this.workshop_publishAvailability?.();
+        if (this.phase === 'gathering') {
+            if (it.kind === 'board_layout' || it.kind === 'slot_expand') this.phase_gathering_initPachinko?.(false);
+            if (it.kind === 'pinboard_module' || it.kind === 'slot_expand') this.ui_showModuleEditorEntry?.();
+        }
         audio.playShopPurchase?.(it.kind);
-        inventory.splice(idx, 1);
-        if (marketContext) {
-            this.runShopInventory = withMarketPurchase(inventory, it.itemId);
-            reconcileSettlementPurchases(marketContext.session, this.runShopInventory);
-        }
-        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        window.showToast?.(`已购入「${it.name}」`);
         this.ui_updateMetaCurrency?.();
-        this._runShopPurchaseInFlight = null;
         this.ui_renderRunShop();
         return true;
     },
@@ -1174,7 +1275,7 @@ export const run_shop = {
         if (state.isActive) {
             const remaining = state.remainingRounds || 1;
             if (titleEl) titleEl.textContent = '拾荒商已到访';
-            if (detailEl) detailEl.textContent = remaining <= 1 ? '本回合结束后离开' : `至第 ${state.activeUntilRound} 回合结束`;
+            if (detailEl) detailEl.textContent = CONFIG.gameplay.runShopAlwaysAvailable !== false ? `每轮补货 · ${this.runFragments || 0} 碎片` : remaining <= 1 ? '本回合结束后离开' : `至第 ${state.activeUntilRound} 回合结束`;
             if (btn) {
                 btn.style.display = 'inline-flex';
                 btn.disabled = false;

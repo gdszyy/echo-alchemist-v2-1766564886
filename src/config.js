@@ -587,20 +587,19 @@ const CONFIG = {
         // [镜像同步] 中轴线特殊钉子：弹珠撞击后在对称位置复制弹珠的概率
         mirrorAxisCloneChance: 0.35,
         // 敌人血量 = (baseHp + 当前回合数 * hpPerRound) * 指数因子 * 难度系数
-        // [v12.0] 校准 R1–R20 血量曲线：消除 R1 1–3 血纸片怪，保证开局轻快不刮痧且与慢动作下限对齐
-        enemyBaseHp: 6,        // [v12.0] 基础血量 6（保证 0.5x 编队副怪在 R1 也有 5 血而非 1–2 血纸片）
-        enemyHpPerRound: 4,    // 线性斜率：每回合 +4
-        // [v12.0] 平滑前 8 回合普通敌人血量上限（R1=5 血不纸片也不刮痧；R3=12 血进入高血慢动作区）
+        // 前 8 轮按上限起步，此后使用指数基线，R10 / R15 / R20 约为 92 / 190 / 365。
+        enemyBaseHp: 17,
+        enemyHpPerRound: 4.3,
         // Boss 与试炼场显式模板不经过该表。
         openingEnemyHpCaps: {
             1: 5,
             2: 8,
-            3: 12,
-            4: 17,
-            5: 23,
-            6: 29,
-            7: 36,
-            8: 44,
+            3: 13,
+            4: 19,
+            5: 27,
+            6: 36,
+            7: 47,
+            8: 60,
         },
         // [v12.0] 前 3 回合普通敌最低血量参考下限（防止低倍率变体跌回 1–2 血纸片）
         minEnemyHpByRound: {
@@ -608,8 +607,7 @@ const CONFIG = {
             2: 6,
             3: 8,
         },
-        // [v12.0] 指数膨胀系数 1.055（经 20 回合蒙特卡洛验算：R9–R20 平滑爬升至 ~192 HP，匹配 V12 防爆软上限）
-        hpExponent: 1.055,
+        hpExponent: 1.088,
 
         // ==================== [v12.0] 概率漏斗、钉盘稀缺、同化与防爆软上限单一事实源 ====================
         v12Funnel: {
@@ -619,13 +617,13 @@ const CONFIG = {
                 totalBalls: 40,
                 miracleBallCount: 1,       // 未解锁稀有属性存在时，恰好投放 1 颗封印奇迹金珠（2.5%）
                 miracleChance: 0.025,
-                // R1 开局默认配比（白31 · 弹5 · 伤3 · ✦1 = 40，白珠占 77.5%）
+                // R1 白28 · 弹6 · 伤5 · 奇迹1。
                 starterQuotas: {
-                    bounce: 5,
-                    damage: 3,
+                    bounce: 6,
+                    damage: 5,
                 },
-                bounceQuotaByRound: { early: 5, mid: 4, late: 4 },
-                damageQuotaByRound: { early: 3, mid: 3, late: 2 },
+                bounceQuotaByRound: { early: 6, mid: 4, late: 4 },
+                damageQuotaByRound: { early: 5, mid: 3, late: 2 },
                 // 已解锁的非开局属性稀缺名额（每类仅给极少数名额，避免泛滥）
                 unlockedCategoryQuotas: {
                     rareCore: {
@@ -634,7 +632,7 @@ const CONFIG = {
                         lateRoundThreshold: 8,  // R8+ 才可放宽到每类最多 2 颗
                         lateCount: 2,
                         maxPerType: 2,
-                        totalCapEarly: 4,       // R1–R7 稀缺核心珠合计上限 4 颗
+                        totalCapEarly: 6,
                         totalCapLate: 8,        // R8+ 稀缺核心珠合计上限 8 颗
                     },
                     highSpecial: {
@@ -648,51 +646,46 @@ const CONFIG = {
                 },
                 // 白珠保底数量（随回合平滑演进，即使全解锁白珠仍占 >= 50%）
                 minWhiteByRound: [
-                    { maxRound: 4, minWhite: 28 },
-                    { maxRound: 9, minWhite: 25 },
-                    { maxRound: 14, minWhite: 22 },
-                    { maxRound: 999, minWhite: 20 },
+                    { maxRound: 4, minWhite: 22 },
+                    { maxRound: 9, minWhite: 20 },
+                    { maxRound: 14, minWhite: 18 },
+                    { maxRound: 999, minWhite: 17 },
                 ],
             },
             // 2. 初期钉盘稀缺参数（供 pinboard_modules.js / game_phase.js 消费）
             starterPinboard: {
-                guaranteedCounts: {
-                    bounce: 2,      // 开局保底 2 颗弹性钉
-                    damage: 1,      // 开局保底 1 颗增伤钉
-                },
+                guaranteedCounts: { bounce: 3, damage: 2 },
+                randomStarterTypes: ['pyro', 'cryo', 'pierce', 'scatter'],
                 maxInitialCounts: {
-                    bounce: 3,      // 开局全盘弹性钉上限 3 颗
-                    damage: 2,      // 开局全盘增伤钉上限 2 颗
-                    pierce: 0,      // 严禁开局白送穿透钉
-                    scatter: 0,     // 严禁开局白送散射钉
-                    elemental: 0,   // 严禁开局白送火/冰/电/毒/激光钉
+                    bounce: 4, damage: 3,
+                    pyro: 1, cryo: 1, pierce: 1, scatter: 1, elemental: 1,
                 },
                 extraRandomChances: {
                     bounce: 0.025,  // 其余白钉极低概率再刷至多 1 颗弹性钉（受 maxInitialCounts 封顶）
                     damage: 0.015,  // 其余白钉极低概率再刷至多 1 颗增伤钉（受 maxInitialCounts 封顶）
                 },
                 forbiddenStarterTypes: [
-                    'pierce', 'scatter', 'pyro', 'cryo', 'lightning', 'venom',
+                    'lightning', 'venom',
                     'laser', 'explosive', 'echo', 'overcharge', 'wind', 'flying_sword',
                 ],
             },
             // 3. 底部高阶特殊奖励区与特殊槽延后解锁门槛（供 game_phase.js 消费）
             bottomRewardGates: {
-                minZoneRound: 4,    // R1–R3 不刷底部高阶奖励槽（爆破/超载/激光）
+                minZoneRound: 2,
                 unlockRoundByType: {
-                    explosive: 4,
-                    overcharge: 5,
-                    laser: 6,
+                    explosive: 2,
+                    overcharge: 3,
+                    laser: 4,
                 },
                 specialSlotMinRound: {
                     multicast: 1,   // R1–R2 仅开放基础连射槽
-                    recall: 3,
-                    split: 4,
-                    wheel: 5,
-                    giant: 5,
+                    recall: 2,
+                    split: 2,
+                    wheel: 3,
+                    giant: 4,
                 },
                 zoneChanceByRound: [
-                    { maxRound: 3, chance: 0, maxCount: 0 },
+                    { maxRound: 3, chance: 0.12, maxCount: 1 },
                     { maxRound: 5, chance: 0.14, maxCount: 1 },
                     { maxRound: 9, chance: 0.20, maxCount: 2 },
                     { maxRound: 999, chance: 0.24, maxCount: 2 },
@@ -714,7 +707,7 @@ const CONFIG = {
             // 5. 防数值爆炸软上限与递减收益参数（供 damage_calc.js / combat_system.js / plinko_fusion.js 消费）
             softCaps: {
                 // 单发基础伤害对数软上限（<=12 原值，>12 平滑递减）
-                damage: { knee: 12, scale: 16 },
+                damage: { knee: 14, scale: 14 },
                 // 弹射逐次衰减（前 2 次弹射 100%，第 3 次起每次保留 86%，保底 35%）
                 bounceDecay: { freeBounces: 2, decayPerBounce: 0.14, minRetention: 0.35 },
                 // 穿透逐次衰减（与 combat_system.js 对齐）
@@ -729,9 +722,9 @@ const CONFIG = {
                     bounceScale: 4.0,
                     pierceKnee: 2,
                     pierceScale: 3.0,
-                    totalMultKnee: 10.0,
-                    totalMultScale: 12.0,
-                    minShotDamageScale: 0.18,
+                    totalMultKnee: 6.5,
+                    totalMultScale: 8.5,
+                    minShotDamageScale: 0.14,
                 },
                 // 五大元素高叠层递减收益
                 elements: {
@@ -743,12 +736,12 @@ const CONFIG = {
                 },
                 // 倍率熔炉高阶叠层递减（T1 全额，T2 85%，T3 70%，高存量平滑压缩）
                 plinkoFusion: {
-                    tierRetention: [1.0, 1.0, 0.85, 0.70],
+                    tierRetention: [1.0, 0.92, 0.78, 0.62],
                     existingAttrKnee: 6,
                     existingDamageKnee: 10,
                     existingDecayPerLayer: 0.08,
                     minExistingEfficiency: 0.45,
-                    maxSingleAttrGainPerFusion: 8,
+                    maxSingleAttrGainPerFusion: 6,
                 },
             },
             // 6. 大额伤害慢动作严格门槛（供 combat_system.js / game_system.js / damage_calc.js 消费）
@@ -1233,49 +1226,50 @@ const CONFIG = {
         // 回滚开关：enabled=false → 层倍率恒 1、HP_c≡calcRoundBaseEnemyHp、Boss 倍数恒 boss.mult（V15.3 逐位行为）。
         v154Compound: {
             enabled: true,
-            gateStartDepth: 5,        // d ≤ 5 全层 1.00（R1–R5 与 V15.3 逐位一致）
+            gateStartDepth: 3,
             rampRho: 20,
             rampRefDepth: 100,
             endlessSoftCap: 1.25,
             rampPow: 1.5,
             layers: {
                 // pin：上游 game.pinboardResonanceSnapshot（01 §5.3 p95 曲线，节点间对数线性）
-                pin: { capMax: 5.0, upcKnots: [[5, 1], [6, 1.11], [15, 1.45], [30, 1.95], [60, 3.05], [100, 3.75], [150, 4.0]] },
-                // cat：上游 game.skillCatalystMult（02 §4.4 深度参考值，阶梯：≤9 → 1.0，≤19 → 2.5，R20+ → 3.6）
-                cat: { capMax: 5.0, upcSteps: [[9, 1], [19, 2.5], [null, 3.6]] },
-                // rxn：上游 1 + 0.5 × enemy._rxnEscalation；Upc = 1 + perStep × maxSteps = 5.0
-                rxn: { capMax: 5.0, perStep: 0.5, maxSteps: 8 },
-                // od：上游 1 + 0.35 × game.crystalResonance；Upc = 1 + perResonance × resonanceCap = 5.2
-                od: { capMax: 5.0, perResonance: 0.35, resonanceCap: 12 },
-                vuln: { capMax: 2.5, floor: 1.35, perMatchedAttr: 0.25 },
+                pin: { capMax: 2.6, upcKnots: [[5, 1], [6, 1.11], [15, 1.45], [30, 1.95], [60, 3.05], [100, 3.75], [150, 4.0]] },
+                cat: { capMax: 2.4, upcSteps: [[5, 1.15], [12, 1.65], [19, 2.05], [null, 2.4]] },
+                rxn: { capMax: 2.6, perStep: 0.25, maxSteps: 8 },
+                od: { capMax: 2.4, perResonance: 0.18, resonanceCap: 12 },
+                vuln: { capMax: 1.9, floor: 1.25, perMatchedAttr: 0.18 },
             },
             // §B.2.5 构筑档阶梯：fill 上界 / 下界 / Boss 击杀回合目标（τ0 无目标 → H≡1，永不比旧版更难）
             buildTiers: [
                 { maxFill: 0.25, minFill: 0.00, targetTurns: null },
-                { maxFill: 0.50, minFill: 0.25, targetTurns: 3.2 },
-                { maxFill: 0.75, minFill: 0.50, targetTurns: 2.6 },
-                { maxFill: 1.01, minFill: 0.75, targetTurns: 2.0 },
+                { maxFill: 0.50, minFill: 0.25, targetTurns: 3.5 },
+                { maxFill: 0.75, minFill: 0.50, targetTurns: 3.2 },
+                { maxFill: 1.01, minFill: 0.75, targetTurns: 3.0 },
             ],
             tierStepPerWave: 1,
             tierDowngradeWaves: 3,
             legacyTurnFloor: 0.98,
             // [d, H(τ0), H(τ1), H(τ2), H(τ3)]，节点间对数线性；τ0 列恒 1
             hpKnots: [
-                [5, 1, 1, 1, 1], [6, 1, 1, 1, 1], [8, 1, 1, 1, 1], [10, 1, 1, 1, 1],
-                [12, 1, 1.249, 1.361, 1.381], [15, 1, 1.5, 2.2, 2.756], [20, 1, 1.862, 3.148, 4.068],
+                [5, 1, 1, 1, 1], [8, 1, 1, 1, 1], [10, 1, 1, 1.01, 1.02],
+                [15, 1, 1.01, 1.02, 1.03], [20, 1, 1.02, 1.03, 1.04],
                 [25, 1, 2.286, 4.179, 6.03], [30, 1, 2.774, 5.756, 9.152], [40, 1, 2.74, 6.536, 11.986],
                 [50, 1, 1.957, 5.451, 11.008], [60, 1, 1.399, 4.41, 9.573], [80, 1, 1, 1.87, 4.312],
                 [100, 1, 1, 1, 1.898],
             ],
-            // DECISION-1：Boss 血量倍数曲线（只加 Boss 血量，不动杂兵 / 守门 / 1M 口径）
+            // 首领血量按深度和构筑档插值，标准战斗入场时单独校准弹匣输出。
             boss: {
-                mult: 8.5,                                  // τ0 与 d ≤ 5 恒为此值 → R1–R5 逐位不变
-                targets: { 1: 3.0, 2: 2.5, 3: 2.0 },        // 各档 Boss 击杀回合目标（在表 B-3 代表填充率上反解）
+                mult: 8.5,                                  // 关闭复利或未越过开局门槛时使用的旧倍率
+                targets: { 1: 3.5, 2: 3.2, 3: 3.0 },
+                // 用上一轮的单体火力校准，首战预留第五轮换弹的成长空间。
+                openingMinVolleys: 3.8,
+                minVolleys: 3.4,
+                maxVolleys: 4.25,
                 // [d, BM(τ0), BM(τ1), BM(τ2), BM(τ3)]，节点间对数线性
                 multKnots: [
-                    [5, 8.5, 8.5, 8.5, 8.5], [6, 8.5, 5.531, 4.789, 9.211], [8, 8.5, 6.265, 5.622, 11.467],
-                    [10, 8.5, 8.738, 8.417, 18.829], [12, 8.5, 9.981, 9.308, 22.267], [15, 8.5, 14.48, 10.912, 23.433],
-                    [20, 8.5, 14.627, 10.549, 20.636], [25, 8.5, 15.379, 11.178, 18.075], [30, 8.5, 16.992, 11.742, 15.791],
+                    [5, 3.4, 3.4, 3.4, 3.4], [10, 4.6, 4.6, 4.6, 4.6],
+                    [15, 5.8, 5.8, 5.8, 5.8], [20, 7.1, 7.1, 7.1, 7.1],
+                    [25, 8.5, 15.379, 11.178, 18.075], [30, 8.5, 16.992, 11.742, 15.791],
                     [40, 8.5, 18.743, 12.618, 12.587], [50, 8.5, 21.327, 13.299, 13.765], [60, 8.5, 23.67, 13.844, 14.983],
                     [80, 8.5, 13.811, 14.324, 14.66], [100, 8.5, 5.749, 11.569, 14.145],
                 ],
@@ -1393,7 +1387,7 @@ const CONFIG = {
         deviceTiltBaseAngle: 60,
 	        initWindPegs: 0,
 	        initSwordPegs: 0,
-	        baseDamage: 1,
+	        baseDamage: 2,
         potionAlchemyFailRefundRatio: 0.35,
         greedyWheelChance: 0.70,
         greedyWheelIntervalFrames: 24,
@@ -1454,9 +1448,10 @@ const CONFIG = {
         bottomRewardOnlyTypes: ['explosive', 'laser', 'overcharge'],
         bottomRewardZoneWeights: { explosive: 2, laser: 1, overcharge: 1 },
         // ==================== [v2 局内商店 + 符文碎片经济] ====================
-        runShopFirstOfferRound: 3,     // 第一次商人固定在第 3 回合到访
+        runShopFirstOfferRound: 1,
         runShopRandomWaitMin: 3,       // 后续商人离开后，等待 3..当前回合数的随机回合数
-        runShopVisitDurationRounds: 1, // 每次商人到访仅本回合开放（R3 / R8 / R13... 每 5 回合一次，绝不连出）
+        runShopVisitDurationRounds: 999,
+        runShopAlwaysAvailable: true,
         runShopStarterBoostShield: 2,  // 首访免费临时援助：本局护盾层数
         runShopStarterBoostFlatDamage: 1, // 首访免费临时援助：临时基础伤害
         runShopStarterBoostDamageRounds: 2, // 首访免费临时援助：基础伤害持续回合
@@ -1464,20 +1459,21 @@ const CONFIG = {
         runShopInterval: 0,            // 旧版固定周期入口已停用，由随机到访日程控制
         runShopOfferAfterBoss: false,  // 旧版 Boss 后强制入口已停用
         runShopMinFragmentsToOffer: 0, // 随机到访不再要求玩家预先持有碎片
-        runShopSkipRelicBonus: 18,     // [v9] 放弃遗物补偿局内碎片（原 12）
-        runShopRefreshCost: 5,         // [v9] 刷新商店消耗碎片（原 10）
+        runShopSkipRelicBonus: 16,
+        runShopRefreshCost: 6,
+        runShopRefreshCostStep: 6,
         runShopItemsPerOffer: 5,       // 每次刷新提供的商品数
         runShopRunesRatio: 0.6,        // 商品中符文占比
         runShopMixedMarblePackPrice: 12, // [v9] 杂色三珠包价格（原 18）
         runResourcePackFragments: 48,  // 兼容旧资源包；普通弹珠倾向遗物按半包发局内碎片
         runShopEndOfRunFragmentSettle: 1.0, // [v9] 局末未消费碎片 100% 结转（原 30%）
-        enemyDropFragmentChance: 0.75, // [v9] 普通敌人击杀掉落碎片概率（原 30%）
+        enemyDropFragmentChance: 0.68,
         enemyDropFragmentBaseAmount: 1,
         enemyDropFragmentRoundBonus: 0.01, // 每回合 +1%
         enemyDropFragmentChanceCap: 0.95,  // 普通敌人掉落概率上限
-        eliteFragmentDrop: 8,           // [v9] 精英敌人击杀必掉 8 碎片（原 3）
+        eliteFragmentDrop: 10,
         eliteFragmentDropChance: 1.0,
-        bossFragmentDrop: 25,           // [v9] Boss 击杀必掉 25 碎片（原 8）
+        bossFragmentDrop: 30,
         maxSkillPoints: 3,  // 技能点上限
         maxEquippedSkills: 3,  // [v10.0] 精简为 3 槽高辨识度主动技（战术强化 / 流派奥义 / 战术王牌）
         skillChargeFirstShotBonus: 0,   // 局外雷光充能按已购等级重放

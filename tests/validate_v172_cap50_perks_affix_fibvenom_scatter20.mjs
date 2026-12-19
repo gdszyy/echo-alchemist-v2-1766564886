@@ -513,16 +513,16 @@ check('C7 resolveBulletRefinementAffixes mirrors the mastery ledger for the comb
 console.log('\n[Check D] 剧毒斐波那契折算 / 每回合按伤害值衰减 / 冻结暂停');
 
 check('D1 calcVenomFibonacciDamage matches the contracted 1..50 table and caps at 50 layers', () => {
-    assert.deepEqual([...AS.VENOM_FIB_BAND_WEIGHTS], [1, 1, 2, 3, 5, 8, 13, 21, 34, 55]);
-    const table = [[0, 0], [1, 1], [5, 5], [10, 10], [15, 20], [20, 35], [25, 60], [30, 100], [35, 165], [40, 270], [45, 440], [50, 715]];
+    assert.deepEqual([...AS.VENOM_FIB_BAND_WEIGHTS], [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8]);
+    const table = [[0, 0], [1, 1], [5, 5], [10, 12], [15, 22], [20, 35], [25, 50], [30, 70], [35, 95], [40, 125], [45, 160], [50, 200]];
     for (const [layers, expected] of table) {
         assert.equal(AS.calcVenomFibonacciDamage(layers), expected, `layers=${layers}`);
     }
-    assert.equal(AS.calcVenomFibonacciDamage(60), 715, 'layers above 50 clamp to the 50-layer value');
+    assert.equal(AS.calcVenomFibonacciDamage(60), 200, 'layers above 50 clamp to the 50-layer value');
     assert.equal(AS.calcVenomFibonacciDamage(-3), 0);
 });
 
-check('D2 the venom curve is monotonic and super-linear (the band weights really are Fibonacci)', () => {
+check('D2 the venom curve is monotonic and super-linear (damped five-layer bands)', () => {
     let prev = 0;
     for (let l = 0; l <= 50; l += 1) {
         const v = AS.calcVenomFibonacciDamage(l);
@@ -532,8 +532,8 @@ check('D2 the venom curve is monotonic and super-linear (the band weights really
     const at10 = AS.calcVenomFibonacciDamage(10);
     const at20 = AS.calcVenomFibonacciDamage(20);
     const at30 = AS.calcVenomFibonacciDamage(30);
-    assert.ok(at20 / at10 >= 3, '20 layers must be at least 3x the 10-layer venom');
-    assert.ok(at30 / at20 >= 2.5, '30 layers must be at least 2.5x the 20-layer venom');
+    assert.equal(at20 / at10, 35 / 12);
+    assert.equal(at30 / at20, 2);
 });
 
 check('D3 calcVenomTurnDecay drops 25% of the damage value, floor 0, and reduction slows it to 5%', () => {
@@ -564,7 +564,7 @@ check('D4 enemy.applyVenom converts layers through Fibonacci into venomDamage an
     assert.equal(e.venomStacks, 40);
     const e2 = makeEnemy();
     e2.applyVenom(50);
-    assert.equal(e2.venomDamage, 715);
+    assert.equal(e2.venomDamage, 200);
 });
 
 check('D5 a real turn settles the damage pool and decays by value: 100 -> 75, overheated double tick, freeze pauses', () => {
@@ -603,18 +603,18 @@ check('D5 a real turn settles the damage pool and decays by value: 100 -> 75, ov
     assert.equal(frozen.venomDamage, 100, 'and the pool must not decay while frozen');
 });
 
-check('D5a 50 actual venom layers produce principal 715, then real turns settle 715 and 536', () => {
+check('D5a 50 actual venom layers produce principal 200, then real turns settle 200 and 150', () => {
     const host = makePhaseHost();
     const enemy = makeEnemy();
     enemy.applyVenom(50);
-    assert.equal(enemy.venomDamage, 715);
-    const turns = [715, 536].map((expected, index) => {
+    assert.equal(enemy.venomDamage, 200);
+    const turns = [200, 150].map((expected, index) => {
         enemy.hasActedThisTurn = false;
         host.turn = index + 1;
         const hp = enemy.hp;
         host.phase_enemy_processTurn(enemy);
         assert.equal(hp - enemy.hp, expected);
-        const principal = index === 0 ? 536 : 402;
+        const principal = index === 0 ? 150 : 112;
         assert.equal(enemy.venomDamage, principal);
         assert.equal(enemy.venomStacks, principal);
         return { tickDamage: expected, remainingPrincipal: principal };
@@ -751,7 +751,7 @@ check('E5 real spawn_spawnBullet emits the exact 20%/layer volley (2/2/2/5/6/11)
     assert.equal(fifty.filter((p) => p.config._scatterRole === 'full').length, 10);
     assert.equal(fifty.some((p) => p.config._scatterRole === 'partial'), false);
     for (const p of fifty.filter((x) => x.config._scatterRole === 'full')) {
-        assert.equal(p.config.damage, 15, 'apex scatter perk applies the x1.5 scatter multiplier to every child');
+        assert.equal(p.config.damage, Math.floor(config.damage * 1.25), 'apex scatter perk applies the x1.25 scatter multiplier to every child');
     }
 });
 

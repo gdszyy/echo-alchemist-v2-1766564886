@@ -92,6 +92,41 @@ const checks = [
         assert.ok(reset, 'Missing .pause-volume-slider appearance reset');
         assert.match(css, /@media[^{]*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{/);
     }],
+    ['G-DIEG-W12-1', () => {
+        forbid(read('src/ui/marble_shop.js'), /\bdialog\s*\.\s*showModal\s*\(/, 'marble_shop.js');
+        forbid(read('src/ui/marble_shop_pinboards.js'), /<select\b/i, 'marble_shop_pinboards.js');
+    }],
+    ['G-DIEG-W12-2', () => {
+        const shop = section('phase-shop');
+        const headerEnd = shop.search(/\bid=["']shop-items-container["']/);
+        assert.ok(headerEnd > 0, 'Missing shop list boundary');
+        const header = shop.slice(0, headerEnd);
+        assert.match(header, /\bshop-topbar\b/);
+        assert.match(header, /\bshop-currency-display\b/);
+        const plastic = /\brounded-(?:lg|full)\b|bg-slate-(?:900\/70|950\/60)/;
+        forbid(header, plastic, '#phase-shop header');
+        forbid(method('src/ui/shop.js', 'ui_renderShop'), plastic, 'ui_renderShop');
+    }],
+    ['G-DIEG-W12-3', () => {
+        const file = 'src/ui/game_over.js';
+        const report = method(file, '_gameover_render');
+        const footer = method(file, '_gameover_renderButtons');
+        forbid(read(file), /\bbg-slate-400\b/, 'game_over.js');
+        const bands = ['alch-shell-header', 'alch-scroll-list', '_gameover_renderButtons(']
+            .map(token => report.indexOf(token));
+        assert.ok(bands[0] >= 0 && bands[0] < bands[1] && bands[1] < bands[2], 'Missing ordered report bands');
+        const header = report.slice(bands[0], bands[1]);
+        for (const name of ['alch-lcd', 'alch-riveted-panel']) {
+            assert.equal(header.split(name).length - 1, 3, 'Expected three KPI ' + name + ' elements');
+        }
+        const actions = [...footer.matchAll(/<section\b[^>]*\balch-shell-footer\b[^>]*>([\s\S]*?)<\/section>/g)];
+        for (const action of ['playAgain', 'goToShop', 'goHome', 'retrySettlement']) {
+            assert.ok(actions.some(([, body]) => body.includes('game.gameover_' + action + '(')),
+                action + ' must be inside the pinned footer');
+        }
+        const css = read('src/styles/pixel_theme.css');
+        assert.match(css, /#phase-gameover\s+#gameover-content:not\(\.cross-era-active\)\s*\{[^}]*grid-template:\s*auto minmax\(0,\s*1fr\) auto[^}]*overflow:\s*hidden/);
+    }],
 ];
 
 let passed = 0;
@@ -105,4 +140,4 @@ for (const [id, run] of checks) {
         process.exitCode = 1;
     }
 }
-console.log('G-DIEG Wave 11: ' + passed + '/' + checks.length + ' passed');
+console.log('G-DIEG Waves 11–12: ' + passed + '/' + checks.length + ' passed');

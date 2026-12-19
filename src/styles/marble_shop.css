@@ -8,30 +8,33 @@
     --shop-muted: var(--ea-text-muted);
     position: fixed;
     inset: 0;
+    z-index: 2210;
+    display: flex;
+    justify-content: center;
+    height: 100dvh;
     box-sizing: border-box;
-    width: min(620px, calc(100% - 24px));
-    max-width: none;
-    height: min(700px, calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom))));
-    max-height: none;
-    margin: auto;
-    padding: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     overflow: hidden;
+    overscroll-behavior: contain;
+    pointer-events: auto;
     color: var(--shop-text);
-    background: var(--ea-stone-face);
-    border: 1px solid var(--ea-iron-edge);
-    border-radius: 6px;
-    box-shadow: var(--ea-stone-shadow), 0 12px 44px rgb(0 0 0 / 65%);
-    font: 600 1rem/1.5 var(--ea-font-ui);
+    background: rgb(6 8 13 / 91%);
+    font: 600 15px/1.5 var(--ea-font-ui);
     text-align: start;
 }
 
-#marble-shop-dialog[open] {
+#marble-shop-dialog .marble-shop-shell {
+    --panel-edge: #a6823c;
+    --panel-metal: #10131c;
     display: flex;
     flex-direction: column;
-}
-
-#marble-shop-dialog::backdrop {
-    background: rgb(10 8 13 / 86%);
+    width: min(640px, 100%);
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 4px;
+    overflow: hidden;
+    border-radius: 0;
+    box-shadow: inset 2px 2px #3a4251, inset -2px -2px #07090e, 5px 0 #08090c !important;
 }
 
 #marble-shop-dialog h2,
@@ -44,8 +47,12 @@
 }
 
 #marble-shop-dialog h2 {
-    font-size: 1.3rem;
+    flex: 1;
+    min-width: 0;
+    font-size: clamp(16px, 4.6vw, 21px);
     font-weight: 700;
+    line-height: 1.25;
+    color: #f3dfaa;
 }
 
 #marble-shop-dialog h3,
@@ -54,32 +61,59 @@
     font-weight: 650;
 }
 
-.marble-shop-header {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
+#marble-shop-dialog .marble-shop-header {
+    display: flex;
     align-items: center;
-    gap: 2px 12px;
-    padding: 8px 16px;
+    flex: none;
+    min-height: 70px;
+    gap: clamp(6px, 1.7vw, 12px);
+    padding: 10px 12px;
+    border-bottom: 3px double #795f30;
 }
-
+#marble-shop-dialog .marble-shop-merchant-portrait {
+    width: 48px;
+    height: 52px;
+    flex: none;
+    object-fit: cover;
+    border: 2px solid #b88e48;
+    box-shadow: 0 2px #06080d;
+}
 .marble-shop-balance {
-    color: var(--ea-warning, var(--shop-amber));
-}
-
-.marble-shop-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    padding: 8px 16px;
-    border-bottom: 1px solid #947443;
-    box-shadow: 0 3px 8px rgb(0 0 0 / 28%);
+    justify-items: end;
+    gap: 2px;
+    font-size: 12px;
+    color: #ebd39a;
 }
-
+#marble-shop-dialog .marble-shop-balance .alch-lcd {
+    min-width: 64px;
+    text-align: right;
+    color: #fde047;
+    font: 18px/1 "Alchemy Seven", monospace !important;
+    box-shadow: inset 2px 2px #010405, 0 1px #70562e !important;
+}
+#marble-shop-dialog .marble-shop-merchant-actions {
+    padding: 6px 10px;
+}
+#marble-shop-dialog .marble-shop-merchant-actions button { min-height: 44px; }
+.marble-shop-tabs {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    margin: 0 6px;
+    padding: 6px 4px;
+    border-bottom: 1px solid #947443;
+    background: #090c12;
+}
 .marble-shop-main {
-    flex: 1;
+    flex: 1 1 0;
     min-height: 0;
     padding: 16px;
-    overflow: hidden auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-color: #947443 #0b0d14;
+    scrollbar-width: thin;
     overscroll-behavior-y: contain;
     touch-action: pan-y;
 }
@@ -95,28 +129,28 @@
     justify-self: start;
 }
 
-#marble-shop-dialog button,
-#marble-shop-dialog select {
+#marble-shop-dialog button {
+    box-sizing: border-box;
     min-height: 46px;
     min-width: 46px;
     max-width: 100%;
     padding: 6px 12px;
-    border: 1px solid var(--shop-stroke);
+    border: 2px solid var(--ea-iron-edge);
     color: var(--shop-text);
-    background: var(--ea-iron-face);
-    background-color: var(--shop-panel);
-    border-radius: 5px;
-    box-shadow: var(--ea-iron-shadow);
+    background: var(--ea-iron-face) var(--shop-panel);
+    border-radius: 0;
+    box-shadow: inset 0 2px #495366, inset 0 -3px #0a0d12 !important;
     font: inherit;
     cursor: pointer;
 }
-
-#marble-shop-dialog button[aria-pressed='true'] {
-    color: var(--ea-text-primary) !important;
-    border: 2px solid var(--ea-border-selected) !important;
-    background: var(--ea-stone-face) !important;
-    border-image: none !important;
-    box-shadow: var(--ea-iron-shadow), 0 0 10px rgb(239 199 90 / 23%);
+#marble-shop-dialog .marble-shop-header button { padding: 4px 8px; font-size: 14px; }
+#marble-shop-dialog button:enabled:hover { border-color: #c7a363; }
+#marble-shop-dialog button[aria-pressed='true'],
+#marble-shop-dialog button[role='radio'][aria-checked='true'] {
+    color: #ffebaf !important;
+    border-color: #e6bd6b !important;
+    background: linear-gradient(#473418, #291f12) !important;
+    box-shadow: inset 0 2px #644b23, inset 0 -3px #d4a644 !important;
 }
 #marble-shop-dialog .marble-shop-primary {
     min-height: 48px;
@@ -133,18 +167,18 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
     text-shadow: none !important;
 }
 #marble-shop-dialog button:disabled {
-    background: var(--ea-iron-face) !important;
-    color: var(--ea-text-secondary) !important;
-    border: 1px solid var(--ea-iron-edge) !important;
+    background: #161b24 !important;
+    color: #cbd3dc !important;
+    border: 2px dashed #657289 !important;
     border-image: none !important;
-    box-shadow: var(--ea-iron-shadow);
+    box-shadow: inset 0 2px #0b0e15 !important;
     opacity: 1 !important;
     filter: none !important;
-    cursor: default;
+    cursor: not-allowed;
 }
 
-#marble-shop-dialog :is(button, select, summary, input, .marble-shop-result-panel):focus-visible {
-    outline: 2px dashed var(--alch-focus);
+#marble-shop-dialog :is(button, summary, input, .marble-shop-result-panel):focus-visible {
+    outline: 2px solid var(--ea-border-selected);
     outline-offset: 2px;
 }
 
@@ -157,7 +191,7 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
 .marble-shop-odds {
     padding: 0 10px 10px;
     border: 1px solid var(--ea-iron-edge);
-    border-radius: 5px;
+    border-radius: 0;
     background: var(--ea-surface-1, var(--shop-ink));
     box-shadow: var(--ea-inset-shadow);
 }
@@ -165,6 +199,7 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
 .marble-shop-odds summary {
     min-height: 46px;
     padding: 10px 0;
+    color: #f3dfaa;
     cursor: pointer;
 }
 
@@ -184,28 +219,57 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
     list-style: none;
 }
 
-.marble-shop-balance {
-    justify-self: end;
+.marble-shop-shape-panel {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid #725832;
+    background: #0a0d12;
+}
+.marble-shop-shape-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+}
+#marble-shop-dialog .marble-shop-shape-options button {
+    min-height: 44px;
+    padding-inline: 6px;
+    font-size: 14px;
 }
 
 .marble-shop-orb {
     display: block;
-    width: 24px;
-    height: 24px;
+    width: 36px;
+    height: 36px;
+    justify-self: center;
+    object-fit: contain;
     image-rendering: pixelated;
 }
 
+.marble-shop-result li:not([data-rarity]) {
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    color: #d9c59c;
+    background: linear-gradient(135deg, #2c3443 8px, transparent 8px), var(--ea-stone-face);
+}
 .marble-shop-orb-sealed {
     display: grid;
     place-items: center;
+    width: 48px;
+    height: 48px;
+    border: 3px double #a6823c;
+    background: #0b0f16;
+    box-shadow: inset 0 4px #050709, 0 2px #485263 !important;
 }
 
 .marble-shop-orb-sealed::before {
     content: '';
     width: 16px;
     height: 16px;
-    border: 1px solid var(--shop-stroke);
-    background: var(--ea-surface-1, var(--shop-ink));
+    border: 2px solid #d6ad64;
+    background: linear-gradient(135deg, #ce9b43 50%, #734918 50%);
+    box-shadow: 0 0 0 4px #171a20, 0 0 0 5px #694b25 !important;
     transform: rotate(45deg);
 }
 
@@ -216,7 +280,7 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
     gap: 4px;
     padding: 8px;
     border: 1px solid var(--shop-rarity, var(--shop-stroke));
-    border-radius: 5px;
+    border-radius: 0;
     background: var(--ea-stone-face);
     box-shadow: var(--ea-stone-shadow);
     font-size: .83rem;
@@ -237,7 +301,9 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
 }
 
 .marble-shop-status {
-    padding: 8px 16px;
+    flex: none;
+    padding: 10px 16px;
+    font-size: 14px;
     color: var(--ea-warning, var(--shop-amber));
     background: var(--ea-stone-face);
     border-top: 1px solid var(--shop-stroke);
@@ -281,13 +347,67 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
 .marble-shop-board-choice input {
     width: 20px;
     height: 20px;
+    flex: none;
+    appearance: none;
+    background: #080b11;
+    border: 2px solid #7b8699;
+    border-radius: 0;
+}
+.marble-shop-board-choice input:checked {
+    background: #efc75a;
+    border-color: #ffe4a3;
+    box-shadow: inset 0 0 0 3px #2d200a !important;
+}
+.marble-shop-board-choice input:disabled {
+    border-style: dashed;
+    opacity: 1;
+}
+@media (forced-colors: active) {
+    .marble-shop-board-choice input { appearance: auto; }
 }
 
 @media (max-width: 430px) {
+    #marble-shop-dialog .marble-shop-header {
+        padding-inline: 8px;
+    }
+    #marble-shop-dialog .marble-shop-header button {
+        padding-inline: 4px;
+        font-size: 13px;
+    }
     .marble-shop-main {
         padding: 12px;
     }
     .marble-shop-result li {
         padding: 6px;
     }
+}
+
+#marble-shop-dialog .marble-shop-infusion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+    background: var(--ea-well, #0a0d12);
+    border: 2px solid #685430;
+    border-radius: 0;
+}
+#marble-shop-dialog .marble-shop-infusion-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(104px, 100%), 1fr));
+    gap: 4px;
+    max-height: 144px;
+    overflow-y: auto;
+}
+#marble-shop-dialog .marble-shop-infusion-options button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 3px;
+    white-space: normal;
+    font-size: 12px;
+    border-radius: 0;
+}
+#marble-shop-dialog .marble-shop-infusion-options button[aria-pressed="true"] {
+    border-color: var(--ea-border-selected) !important;
+    color: #ffeab7 !important;
+    background: #382912 !important;
 }

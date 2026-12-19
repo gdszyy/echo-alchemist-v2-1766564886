@@ -1715,6 +1715,71 @@ export function resolveBulletRefinementAffixes(recipe) {
     return out;
 }
 
+function writeCondensationMastery(product, key, nextRank, affix, spend, round) {
+    const prevBag = product._condensed && typeof product._condensed === 'object' ? product._condensed : {};
+    const prevTotal = Math.floor(Number(prevBag[key]?.totalCondensed) || 0);
+    const totalSpent = prevTotal + spend;
+    const nextEntry = {
+        rank: nextRank,
+        level: nextRank,
+        mult: 1,
+        affixId: affix.affixId,
+        affixName: affix.affixName,
+        totalCondensed: totalSpent,
+        lastRound: round,
+    };
+    product._condensed = { ...prevBag, [key]: nextEntry };
+
+    const prevMasteryBag = product._refinementMastery && typeof product._refinementMastery === 'object'
+        ? product._refinementMastery
+        : {};
+    const masteryEntry = {
+        level: nextRank,
+        affixId: affix.affixId,
+        affixName: affix.affixName,
+        desc: affix.desc,
+        params: { ...affix.params },
+        totalSpent,
+        lastRound: round,
+    };
+    product._refinementMastery = { ...prevMasteryBag, [key]: masteryEntry };
+    return { nextEntry, masteryEntry };
+}
+
+const FRAGMENT_CATALYST_COSTS = Object.freeze([0, 35, 60, 95, 135]);
+
+export function getRefinementCatalystOffer(recipe, attrKey, game) {
+    if (!isRefinableBulletObject(recipe) || recipe._isMirrorPhantom || !STACKABLE_ATTR_KEYS.includes(attrKey)) {
+        return { eligible: false, canBuy: false, affordable: false, cost: 0, rank: 0, reason: '无效弹药或属性' };
+    }
+    const progress = getCondensationProgress(recipe, attrKey);
+    const { rank, nextRank, maxed, available, threshold, nextAffixName } = progress;
+    const cost = maxed ? 0 : FRAGMENT_CATALYST_COSTS[nextRank];
+    const minLayers = rank > 0 ? 0 : Math.ceil(threshold / 2);
+    const eligible = !maxed && available >= minLayers && !!nextAffixName;
+    const affordable = Number.isFinite(game?.runFragments) && game.runFragments >= cost;
+    const reason = maxed ? '专精已满级' : !eligible ? `至少需要 ${minLayers} 层` : !affordable ? '碎片不足' : '';
+    return {
+        attrKey, currentRank: rank, nextRank, rank: nextRank, affixName: nextAffixName,
+        available, minLayers, threshold, cost, eligible, affordable, canBuy: eligible && affordable, reason,
+    };
+}
+
+export function catalyzeCondensationWithFragments(game, recipe, attrKey) {
+    const offer = getRefinementCatalystOffer(recipe, attrKey, game);
+    const { cost, rank, affixName, reason } = offer;
+    if (!offer.canBuy) {
+        return { ok: false, cost, remainingFragments: game?.runFragments ?? 0, rank: offer.currentRank ?? 0, affixName, reason };
+    }
+    // 碎片代替层数消耗。仅写入专精双账本，不进入超凡炼化或消耗稳定剂。
+    const round = Math.max(1, Math.floor(Number(game.round) || 1));
+    writeCondensationMastery(recipe, attrKey, rank, getMasteryAffix(attrKey, rank), 0, round);
+    game.runFragments -= cost;
+    game.runRefineCount = (Number(game.runRefineCount) || 0) + 1;
+    game.runCondenseCount = (Number(game.runCondenseCount) || 0) + 1;
+    return { ok: true, cost, remainingFragments: game.runFragments, rank, affixName, reason: '' };
+}
+
 /** 纯函数预览：不修改原配方，返回专精后的产物与前后对照 */
 export function previewCondensation(recipe, attrKey, opts = {}) {
     if (!isRefinableBulletObject(recipe)) return null;
@@ -1747,33 +1812,7 @@ export function previewCondensation(recipe, attrKey, opts = {}) {
     product._attrOverflow = { ...overflowBag, [key]: plan.overflowAfter };
 
     const round = Math.max(1, Math.floor(Number(opts?.round ?? opts?.game?.round) || 1));
-    const prevBag = product._condensed && typeof product._condensed === 'object' ? product._condensed : {};
-    const prevTotal = Math.floor(Number(prevBag[key]?.totalCondensed) || 0);
-    const totalSpent = prevTotal + spend;
-    const nextEntry = {
-        rank: nextRank,
-        level: nextRank,
-        mult: 1,
-        affixId: affix.affixId,
-        affixName: affix.affixName,
-        totalCondensed: totalSpent,
-        lastRound: round,
-    };
-    product._condensed = { ...prevBag, [key]: nextEntry };
-
-    const prevMasteryBag = product._refinementMastery && typeof product._refinementMastery === 'object'
-        ? product._refinementMastery
-        : {};
-    const masteryEntry = {
-        level: nextRank,
-        affixId: affix.affixId,
-        affixName: affix.affixName,
-        desc: affix.desc,
-        params: { ...affix.params },
-        totalSpent,
-        lastRound: round,
-    };
-    product._refinementMastery = { ...prevMasteryBag, [key]: masteryEntry };
+    const { nextEntry, masteryEntry } = writeCondensationMastery(product, key, nextRank, affix, spend, round);
 
     clampSingleLayerSpecials(product);
 

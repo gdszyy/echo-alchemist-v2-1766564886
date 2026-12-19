@@ -24,6 +24,7 @@ import { eventBus } from '../event_bus.js';
 import { getRelicIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A7] 位图遗物图标
 import { createModuleInstance, getActiveModuleSlots } from '../pinboard_modules.js';
 import { drawRelicChoices, relicImpactText, relicUnavailableReason, persistRelicOffer } from '../relic_choices.js';
+import { commitFragmentSpend, getRelicRerollPrice } from '../data/run_economy_config.js';
 import { buildMirrorMagazinePhantomShot, countRelic } from '../relic_passives.js';
 import { applyRelicEcho } from '../relic_echo.js';
 import { openInfoBubble, closeInfoBubble } from './kit/info_bubble.js';
@@ -281,11 +282,13 @@ function _isRelicUnavailableInShop(game, relic, options = {}) {
 }
 
 function _drawRelicChoicesForOverlay(game, options = {}, random = Math.random) {
-    if (options.source === 'run_start' && !game._isTutorialRun) {
+    if (!options.paidReroll && options.source === 'run_start' && !game._isTutorialRun) {
         return drawRelicChoices(game, options, random);
     }
-    const pool = RELIC_DB.filter(r => !_isRelicUnavailableInShop(game, r, options));
-    if (pool.length === 0) return drawRelicChoices(game, options, random);
+    const pool = RELIC_DB.filter(r => !_isRelicUnavailableInShop(game, r, options)
+        && (!options.paidReroll || (!(game.ownedRelics || []).includes(r.id)
+            && !game._relicOverlaySession?.choiceIds?.includes(r.id))));
+    if (pool.length === 0) return options.paidReroll ? [] : drawRelicChoices(game, options, random);
     const unlockedSet = new Set([
         ...(Array.isArray(game.unlockedMarbleTypes) ? game.unlockedMarbleTypes : []),
         ...(Array.isArray(game.unlockedMarbles) ? game.unlockedMarbles : []),
@@ -334,6 +337,23 @@ function _grantRelicResourcePack(game) {
  * 通过 bind(this) 组合模式作为实例方法注入到 Game 实例
  */
 export const shop_system = {
+    ui_paidRelicReroll(sessionId) {
+        const session = this._relicOverlaySession;
+        const options = this._lastRelicSelectionOptions;
+        if (!session?.active || session.settled || session.id !== sessionId || !options || options.showAllRelics) return false;
+        const n = session.paidRerolls || 0;
+        const price = getRelicRerollPrice(n);
+        if (!(this.runFragments >= price)) return false;
+        const choices = _drawRelicChoicesForOverlay(this, { ...options, paidReroll: true });
+        if (!choices.length) return false;
+        const offer = { ...this.relicOverlayReturnState, choiceIds: choices.map(r => r.id), paidRerolls: n + 1 };
+        if (!commitFragmentSpend(this, price, { relicOverlayReturnState: offer })) return false;
+        session.paidRerolls = n + 1;
+        this.ui_updateMetaCurrency?.();
+        this.ui_showRelicSelection({ ...options, isReroll: true, paidChoices: choices });
+        return true;
+    },
+
 
     /**
      * 显示遗物选择界面 (支持稀有度权重 + 防重复)
@@ -363,6 +383,7 @@ export const shop_system = {
             previousFocus: document.activeElement || null,
             pauseToken: null,
             choiceIds: [],
+            paidRerolls: restoredOffer?.paidRerolls || 0,
         };
         if (!session.pauseToken && typeof this.sys_acquirePauseLease === 'function') {
             session.pauseToken = this.sys_acquirePauseLease(session.id);
@@ -383,7 +404,7 @@ export const shop_system = {
             ? restoredOffer.choiceIds.map(id => RELIC_DB.find(r => r.id === id)).filter(Boolean) : [];
         const choices = showAllRelics
             ? RELIC_DB.slice().sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id, 'zh-Hans-CN'))
-            : cached.length ? cached : _drawRelicChoicesForOverlay(this, options);
+            : options.paidChoices || (cached.length ? cached : _drawRelicChoicesForOverlay(this, options));
         session.choiceIds = choices.map(relic => relic.id);
         if (!showAllRelics && !isReroll && !restoredOffer?.selectionCounted) {
             this.relicSelectionCount = (this.relicSelectionCount || 0) + 1;
@@ -392,6 +413,7 @@ export const shop_system = {
             ...session.returnState, rewardId: session.rewardId,
             choiceIds: session.choiceIds.slice(), selectionCounted: true,
             rerollUsed: !!this.relicRerollUsed,
+            paidRerolls: session.paidRerolls,
         };
         if (!showAllRelics) persistRelicOffer(this, session);
         _ensureShopRelicStyles();
@@ -702,15 +724,18 @@ export const shop_system = {
             }
             if (rerollBtn) {
                 const hasRerollRelic = (this.ownedRelics || []).includes('relic_reroll_seal');
-                const canReroll = !showAllRelics && hasRerollRelic && !this.relicRerollUsed;
-                rerollBtn.className = '';
-                rerollBtn.style.display = canReroll ? 'inline-flex' : 'none';
-                rerollBtn.setAttribute('aria-hidden', String(!canReroll));
-                rerollBtn.textContent = '刷新候选';
-                rerollBtn.onclick = () => {
-                    closeInfoBubble();
-                    this.ui_rerollRelicSelection();
-                };
+            const free = hasRerollRelic && !this.relicRerollUsed;
+            const price = getRelicRerollPrice(session.paidRerolls);
+            rerollBtn.className = 'forge-spend';
+            rerollBtn.style.display = showAllRelics ? 'none' : 'inline-flex';
+            rerollBtn.setAttribute('aria-hidden', String(showAllRelics));
+            rerollBtn.disabled = showAllRelics || (!free && !(this.runFragments >= price));
+            rerollBtn.textContent = free ? '刷新候选 · 免费' : `碎片重掷遗物 · ${price} 碎片`;
+            rerollBtn.onclick = () => {
+                closeInfoBubble();
+                if (free) this.ui_rerollRelicSelection();
+                else if (!this.ui_paidRelicReroll(session.id)) showToast('未能刷新候选，碎片未扣除');
+            };
             }
             updateConfirmBtnState();
             overlay.style.display = 'flex';
@@ -1172,6 +1197,14 @@ export const shop_system = {
         _ensureShopRelicStyles();
         closeInfoBubble();
         const shopPanel = document.getElementById('phase-shop');
+        const cofferLabel = document.getElementById('shop-coffer-label');
+        const levelPips = (level, maxLevel) => {
+            // Repeatable debug purchases have no meaningful finite pip track.
+            if (maxLevel > 10) return '';
+            const pips = Array.from({ length: maxLevel }, (_, i) =>
+                i < level ? '<i class="is-filled"></i>' : '<i></i>');
+            return `<span class="shop-level-pips" aria-hidden="true">${pips.join('')}</span>`;
+        };
         if (isCampaign100fMode(this)) {
             const account = getCampaignMetaState(this);
             const tabs = document.getElementById('shop-category-tabs');
@@ -1182,15 +1215,16 @@ export const shop_system = {
             const gate = getMetaProgressionDisclosure(this);
             if (!gate.metaProgression) {
                 shopPanel?.setAttribute('data-meta-gate-state', gate.metaGateState);
-                for (const el of [tabs, items, currency, resources, preview]) {
+                for (const el of [tabs, items, cofferLabel, currency, resources, preview]) {
                     if (el) el.textContent = '';
                 }
                 if (this.phase === 'shop') this.phase_switchPhase('meta');
                 return;
             }
             shopPanel?.removeAttribute?.('data-meta-gate-state');
-            if (currency) currency.textContent = String(account.metaPhaseImprints);
-            if (resources) resources.textContent = `相位印记 ${account.metaPhaseImprints} · 随身晶萃 ${this.runVolatileAlphaExtract || 0}`;
+            if (cofferLabel) cofferLabel.textContent = '相位印记';
+            if (currency) currency.textContent = account.metaPhaseImprints.toLocaleString();
+            if (resources) resources.innerHTML = `<div class="shop-coffer"><span>随身晶萃</span><span class="alch-lcd">${(this.runVolatileAlphaExtract || 0).toLocaleString()}</span></div>`;
             if (preview) preview.textContent = '';
             if (tabs) {
                 tabs.innerHTML = '<button type="button" role="tab" aria-selected="true">相位烙印工坊</button>';
@@ -1201,12 +1235,15 @@ export const shop_system = {
                     const level = Math.min(talent.maxLevel, Math.max(0, Math.floor(Number(account.ownedLevels[talent.id]) || 0)));
                     const cost = talent.costs[level];
                     const card = document.createElement('div');
-                    card.className = 'shop-upgrade-card flex flex-col gap-2';
+                    card.className = 'shop-upgrade-card alch-riveted-panel flex flex-col gap-2';
                     const title = document.createElement('div');
-                    title.textContent = `${talent.name} · ${talent.category} · ${level}/${talent.maxLevel}`;
+                    title.className = 'shop-talent-heading';
+                    title.innerHTML = `<strong>${talent.name} · ${talent.category}</strong>
+                        <span class="shop-rank">${level}/${talent.maxLevel}${levelPips(level, talent.maxLevel)}</span>`;
                     const button = document.createElement('button');
                     button.type = 'button';
-                    button.textContent = level >= talent.maxLevel ? '已满级' : `刻录 · ${cost} 相位印记`;
+                    button.textContent = level >= talent.maxLevel ? '满阶' : `刻录 · ${cost} 相位印记`;
+                    if (level >= talent.maxLevel) button.className = 'shop-wax-seal';
                     button.disabled = level >= talent.maxLevel || account.metaPhaseImprints < cost;
                     button.addEventListener('click', () => this.meta_buyUpgrade(talent.id));
                     card.appendChild(title);
@@ -1234,23 +1271,23 @@ export const shop_system = {
         if (resourceOverview) {
             // [v9 里程碑2] 将 8 种截断货币收敛为清晰的「双货币总览」（符文碎片 + 炼金精华），仅当旧档持有元素符文时附带展示
             resourceOverview.innerHTML = '';
-            resourceOverview.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
             const primaryIds = ['rune_fragments', 'alchemy_essence'];
             primaryIds.forEach(id => {
                 const res = META_SHOP_CONFIG.resources?.[id];
                 if (!res) return;
+                if (id === 'rune_fragments' && currencyDisplay) {
+                    if (cofferLabel) cofferLabel.textContent = res.name;
+                    return;
+                }
                 const amount = (typeof this.meta_getResourceCount === 'function')
                     ? this.meta_getResourceCount(res.id)
                     : 0;
                 const item = document.createElement('div');
-                item.className = 'rounded-lg border border-slate-700/60 bg-slate-900/70 px-3 py-2 min-w-0 flex items-center justify-between gap-2';
+                item.className = 'shop-coffer';
                 item.title = `${res.name}: ${amount.toLocaleString()}`;
                 item.innerHTML = `
-                    <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="text-base shrink-0">${res.icon}</span>
-                        <span class="text-xs text-slate-300 font-medium whitespace-nowrap">${res.name}</span>
-                    </div>
-                    <div class="text-sm font-bold text-amber-300 tabular-nums">${amount.toLocaleString()}</div>
+                    <span>${res.name}</span>
+                    <span class="alch-lcd">${amount.toLocaleString()}</span>
                 `;
                 resourceOverview.appendChild(item);
             });
@@ -1259,8 +1296,8 @@ export const shop_system = {
                 .reduce((count, resource) => count + ((typeof this.meta_getResourceCount === 'function') ? this.meta_getResourceCount(resource.id) : 0), 0);
             if (legacyTotal > 0) {
                 const legacyBadge = document.createElement('div');
-                legacyBadge.className = 'col-span-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1 text-[11px] text-slate-400 flex justify-between';
-                legacyBadge.innerHTML = `<span>旧档元素符文（可优先抵扣）</span><span class="text-slate-200 font-mono">${legacyTotal}</span>`;
+                legacyBadge.className = 'shop-coffer shop-legacy';
+                legacyBadge.innerHTML = `<span>旧档元素符文（可优先抵扣）</span><span class="alch-lcd">${legacyTotal.toLocaleString()}</span>`;
                 resourceOverview.appendChild(legacyBadge);
             }
         }
@@ -1313,12 +1350,9 @@ export const shop_system = {
                 const cat = META_SHOP_CONFIG.categories[catId];
                 const isActive = this.meta_currentShopCategory === catId;
                 const btn = document.createElement('button');
-                btn.className = 'px-4 py-2 text-xs font-bold whitespace-nowrap transition-all';
+                btn.type = 'button';
                 btn.setAttribute('aria-pressed', String(isActive));
-                btn.style.cssText = isActive
-                    ? 'min-height:44px;background:var(--ea-surface-3);color:var(--ea-text-primary);border:2px solid var(--ea-border-selected);'
-                    : 'min-height:44px;background:var(--ea-surface-1);color:var(--ea-text-secondary);border:2px solid var(--ea-border-default);';
-                btn.innerHTML = `${cat.icon} ${cat.name}`;
+                btn.textContent = cat.name;
                 btn.onclick = () => {
                     closeInfoBubble();
                     this.meta_currentShopCategory = catId;
@@ -1365,7 +1399,7 @@ export const shop_system = {
                 const canAfford = playerHas >= effectiveCost;
 
                 const card = document.createElement('div');
-                card.className = 'shop-upgrade-card flex flex-col gap-2 relative overflow-hidden group';
+                card.className = 'shop-upgrade-card alch-riveted-panel flex flex-col gap-2 relative overflow-hidden group';
                 card.style.opacity = '1';
                 card.tabIndex = 0;
                 const levelText = isTemporary
@@ -1404,11 +1438,10 @@ export const shop_system = {
                 rightTopGroup.className = 'flex items-center gap-1.5 shrink-0';
 
                 const levelBadge = document.createElement('div');
-                levelBadge.className = 'px-2 py-0.5 text-[11px] font-mono';
-                levelBadge.style.cssText = `background:#0a0d12;border:1px solid ${isMax ? '#d4a644' : '#3c4657'};border-radius:0px;color:${isMax ? '#f3dfaa' : '#cbd3dc'};`;
-                levelBadge.innerText = isDebugRelicPicker
+                levelBadge.className = 'shop-rank';
+                levelBadge.innerHTML = isDebugRelicPicker
                     ? (debugStartRelicIds.length > 0 ? `已选 ${debugStartRelicIds.length}` : '未选')
-                    : levelText;
+                    : levelText + (isTemporary ? '' : levelPips(level, upgrade.maxLevel));
 
                 const infoBtn = document.createElement('button');
                 infoBtn.type = 'button';
@@ -1466,7 +1499,9 @@ export const shop_system = {
                     button.setAttribute('aria-label', `${upgrade.name}暂不可购买，${upgrade.unavailableReason}`);
                     bottomRow.appendChild(button);
                 } else if (isMax) {
-                    bottomRow.innerHTML = `<div class="text-[11px] font-bold" style="color:#f3dfaa;">${isTemporary ? '已购 · 下一局生效' : levelText}</div>`;
+                    bottomRow.innerHTML = isTemporary
+                        ? '<span class="text-xs font-bold">已购 · 下一局生效</span>'
+                        : '<span class="shop-wax-seal">满阶</span>';
                 } else {
                     const costGroup = document.createElement('div');
                     costGroup.className = 'flex items-center gap-1';

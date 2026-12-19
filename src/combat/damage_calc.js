@@ -99,7 +99,7 @@ export function softCapHyperbolic(value, knee = 0.6, maxCap = 1.5) {
  */
 export function calcEffectiveBaseDamage(rawDamage, softCapsOverride = null) {
     const sc = _readSoftCaps(softCapsOverride).damage || {};
-    return softCapLog(rawDamage, sc.knee ?? 12, sc.scale ?? 16);
+    return softCapLog(rawDamage, sc.knee ?? 14, sc.scale ?? 14);
 }
 
 /**
@@ -141,8 +141,8 @@ export function calcShotSynergyDampener(recipe = {}, softCapsOverride = null) {
 
     const rawVolume = rawMulticastMult * rawScatterMult * rawKinematicHits;
     const softVolume = softMulticastMult * softScatterMult * softKinematicHits;
-    const effectiveVolume = softCapLog(softVolume, c.totalMultKnee ?? 10.0, c.totalMultScale ?? 12.0);
-    const minScale = Math.max(0.05, Math.min(1, c.minShotDamageScale ?? 0.18));
+    const effectiveVolume = softCapLog(softVolume, c.totalMultKnee ?? 6.5, c.totalMultScale ?? 8.5);
+    const minScale = Math.max(0.05, Math.min(1, c.minShotDamageScale ?? 0.14));
     const shotDamageScale = rawVolume <= 1
         ? 1.0
         : Math.max(minScale, Math.min(1.0, effectiveVolume / rawVolume));
@@ -221,15 +221,15 @@ export function calcPlinkoFusionDampenedGain(attrKey, existingLayers = 0, rawGai
     const gain = Math.max(0, Number(rawGain) || 0);
     if (gain <= 0) return 0;
     const pf = _readSoftCaps(softCapsOverride).plinkoFusion || {};
-    const tierArr = Array.isArray(pf.tierRetention) ? pf.tierRetention : [1.0, 1.0, 0.85, 0.70];
-    const tierIdx = Math.max(0, Math.min(tierArr.length - 1, Math.floor(Number(targetTier) || 1)));
+    const tierArr = Array.isArray(pf.tierRetention) ? pf.tierRetention : [1.0, 0.92, 0.78, 0.62];
+    const tierIdx = Math.max(0, Math.min(tierArr.length - 1, Math.floor(Number(targetTier) || 0)));
     const tierMult = tierArr[tierIdx] ?? 1.0;
     const knee = attrKey === 'damage' ? (pf.existingDamageKnee ?? 10) : (pf.existingAttrKnee ?? 6);
     const excessExisting = Math.max(0, (Number(existingLayers) || 0) - knee);
     const decayPerLayer = pf.existingDecayPerLayer ?? 0.08;
     const minEff = pf.minExistingEfficiency ?? 0.45;
     const existingMult = Math.max(minEff, 1 / (1 + excessExisting * decayPerLayer));
-    const cap = Math.max(1, Math.floor(pf.maxSingleAttrGainPerFusion ?? 8));
+    const cap = Math.max(1, Math.floor(pf.maxSingleAttrGainPerFusion ?? 6));
     return Math.min(cap, Math.max(1, Math.round(gain * tierMult * existingMult)));
 }
 
@@ -295,7 +295,9 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
     const dimensionEfficienciesBefore = getRecipeStarEfficiencies(simRecipe, round);
     const queues = [];
     for (const [key, val] of Object.entries(rawGains || {})) {
-        const count = Math.max(0, Math.floor(Number(val) || 0));
+        const count = options.targetTier == null
+            ? Math.max(0, Math.floor(Number(val) || 0))
+            : calcPlinkoFusionDampenedGain(key, simRecipe[key], val, options.targetTier, options.softCaps);
         if (count > 0) queues.push({ key, remaining: count });
     }
 
@@ -312,7 +314,7 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
         }
     }
 
-    const maxSingleAttrGain = Math.max(1, Number(_readSoftCaps(options?.softCaps)?.fusion?.maxSingleAttrGainPerFusion) || 8);
+    const maxSingleAttrGain = Math.max(1, Number(_readSoftCaps(options?.softCaps)?.plinkoFusion?.maxSingleAttrGainPerFusion) || 6);
     const bucket = {};
     const effectiveGains = {};
     for (const stepAttr of steps) {
@@ -420,9 +422,9 @@ export function calcRoundBaseEnemyHp(round = 1, balanceOverride = null) {
     const r = Math.max(1, Math.floor(Number(round) || 1));
     const cap = b.openingEnemyHpCaps && b.openingEnemyHpCaps[r];
     if (Number.isFinite(cap) && cap > 0) return Math.floor(cap);
-    const baseHp = b.enemyBaseHp ?? 6;
-    const perRound = b.enemyHpPerRound ?? 4;
-    const exp = b.hpExponent ?? 1.055;
+    const baseHp = b.enemyBaseHp ?? 17;
+    const perRound = b.enemyHpPerRound ?? 4.3;
+    const exp = b.hpExponent ?? 1.088;
     const expFactor = Math.pow(exp, Math.max(0, r - 5));
     return Math.max(1, Math.floor((baseHp + r * perRound) * expFactor));
 }
@@ -440,17 +442,18 @@ export function calcCampaignRoundBaseEnemyHp(round = 1, campaignMode = 'standard
     if (r <= 20) return calcRoundBaseEnemyHp(r, balanceOverride);
 
     const b = balanceOverride || (CONFIG && CONFIG.balance) || {};
-    const baseHp = b.enemyBaseHp ?? 6;
-    const perRound = b.enemyHpPerRound ?? 4;
+    const baseHp = b.enemyBaseHp ?? 17;
+    const perRound = b.enemyHpPerRound ?? 4.3;
     // Piecewise continuous exponent compounding from R20 upward
+    // R20 基准提高后，分段放缓，保留百层战役的终点血量预算。
     const brackets = [
-        { from: 21, to: 40, exp: 1.046 },
-        { from: 41, to: 60, exp: 1.038 },
-        { from: 61, to: 80, exp: 1.032 },
-        { from: 81, to: 100, exp: 1.028 },
+        { from: 21, to: 40, exp: 1.039 },
+        { from: 41, to: 60, exp: 1.032 },
+        { from: 61, to: 80, exp: 1.026 },
+        { from: 81, to: 100, exp: 1.022 },
         { from: 101, to: 99999, exp: 1.025 },
     ];
-    let expFactor = Math.pow(b.hpExponent ?? 1.055, 15); // R20 = 5 + 15 rounds
+    let expFactor = Math.pow(b.hpExponent ?? 1.088, 15); // R20 = 5 + 15 rounds
     for (const seg of brackets) {
         if (r < seg.from) break;
         const steps = Math.min(r, seg.to) - seg.from + 1;
@@ -634,7 +637,7 @@ export function calcCompoundLayerMult(key, depth = 1, upstreamMult = 1, configOv
 export function calcCompoundVulnMult(depth = 1, exposed = false, matchedAttrs = 0, configOverride = null) {
     const cfg = _compoundConfig(configOverride);
     const layer = cfg && cfg.layers && cfg.layers.vuln;
-    const floor = _compoundNum(layer && layer.floor, 1.35);
+    const floor = _compoundNum(layer && layer.floor, 1.25);
     if (exposed !== true) return 1;
     if (!_compoundEnabled(cfg)) return floor;
     const m = Math.max(0, Math.min(2, _compoundNum(matchedAttrs, 0)));
@@ -672,7 +675,7 @@ export function calcCompoundRoundEnemyHp(depth = 1, tau = 3, configOverride = nu
 }
 
 /**
- * DECISION-1：Boss 血量倍数曲线 BM(d, τ)。τ0 与 d ≤ 5 恒 boss.mult（R1–R5 逐位不变）。
+ * 首领倍率按深度与构筑档查表，未启用复利时保留旧倍率。
  */
 export function calcCompoundBossMult(depth = 1, tau = 3, configOverride = null) {
     const cfg = _compoundConfig(configOverride);
@@ -681,7 +684,7 @@ export function calcCompoundBossMult(depth = 1, tau = 3, configOverride = null) 
     if (!_compoundEnabled(cfg) || !boss) return legacy;
     const dd = _compoundNum(depth, 1);
     const t = _compoundTauIndex(tau);
-    if (t === 0) return legacy;
+    if (dd <= _compoundNum(cfg.gateStartDepth, 0)) return legacy;
     const out = _compoundInterpLogLinear(boss.multKnots, dd, t + 1, legacy);
     return Number.isFinite(out) && out > 0 ? out : legacy;
 }
@@ -695,6 +698,22 @@ export function calcBossHpMult(depth = 1, tau = 3, configOverride = null) {
 export function calcCompoundBossHp(depth = 1, tau = 3, configOverride = null) {
     const cfg = _compoundConfig(configOverride);
     return calcCompoundBossMult(depth, tau, cfg) * calcCompoundRoundEnemyHp(depth, tau, cfg);
+}
+
+// 固定首领生命值。仅在入场时用上一匣单体火力校准一次，换弹和破绽的收益不会被实时抵消。
+// 不用清场总伤替代单体火力，否则群攻流会被重复惩罚。
+export function calcBossVolleyScale(round, hp, previousMagazine) {
+    const boss = CONFIG.balance.v154Compound.boss;
+    let volley = 0;
+    for (const shot of previousMagazine || []) {
+        if (shot && !shot._isMirrorPhantom && !shot._workshopTemporary) {
+            volley += estimateRecipeExpectedShotDamage(shot, { targetsInWave: 1 });
+        }
+    }
+    if (!Number.isFinite(volley) || volley <= 0 || !(hp > 0)) return 1;
+    const min = round === 5 ? boss.openingMinVolleys : boss.minVolleys;
+    const effectiveHp = Math.max(min * volley, Math.min(hp, boss.maxVolleys * volley));
+    return Math.max(0.2, Math.min(3, hp / effectiveHp));
 }
 
 /**

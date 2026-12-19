@@ -55,10 +55,10 @@ for (let i = 0; i < 10; i++) {
 }
 assert.deepEqual(getBossOrder(true, null, 'campaign_100f'), expectedOrder);
 
-// 4. 商人非每回合刷出（duration = 1，R2/R4/R6 未激活时为 false）
-assert.equal(CONFIG.gameplay.runShopVisitDurationRounds, 1, '每次商人到访仅限本回合');
+// 4. [v13] 常驻商人配置校验：开启 runShopAlwaysAvailable 时全程常驻；显式传 schedule.isActive === false 才关闭
+assert.equal(CONFIG.gameplay.runShopAlwaysAvailable, true, 'v13 应开启常驻商人');
 for (const r of [1, 2, 4, 5, 6, 7, 9, 10]) {
-    assert.equal(isMerchantVisitingThisRound({ round: r }), false, `R${r} 未激活商店时严禁出商人`);
+    assert.equal(isMerchantVisitingThisRound({ round: r, sys_getRunShopScheduleState: () => ({ isActive: false }) }), false, `R${r} 显式关闭商店时不应出商人`);
 }
 assert.equal(isMerchantVisitingThisRound({ round: 3, sys_getRunShopScheduleState: () => ({ isActive: true }) }), true);
 

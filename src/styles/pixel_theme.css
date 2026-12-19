@@ -1282,6 +1282,285 @@ dialog.ammo-fusion-sheet footer button:disabled {
 #phase-gameover .ea-plate-readonly .ea-plate-chips { flex-wrap: wrap; }
 #phase-gameover .ea-plate-readonly .ea-plate-chip { white-space: normal; }
 
+/* Meta workshop — the tabs pan horizontally, only the stock list pans vertically. */
+#phase-shop .shop-layout-shell {
+    margin-inline: auto;
+    padding: 10px 12px;
+    gap: 8px;
+    color: #f0f3f5;
+    background: #10131c;
+}
+#phase-shop .shop-layout-shell .shop-topbar {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    margin: 0;
+    background: transparent;
+}
+#phase-shop .shop-topbar h2 {
+    text-align: center;
+    color: #f3dfaa;
+    font: 800 20px/1.3 "Microsoft YaHei", sans-serif;
+    letter-spacing: 0.1em;
+}
+#phase-shop .shop-layout-shell button {
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 0 !important;
+}
+#phase-shop .shop-coffers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    flex: none;
+}
+#phase-shop #shop-resource-overview { display: contents; }
+#phase-shop .shop-coffer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px;
+    background: linear-gradient(#22262e, #141923);
+    border: 1px solid #80612f;
+    box-shadow: inset 0 1px #494334, inset 0 -2px #07060c;
+    font-size: 12px;
+}
+#phase-shop .shop-coffer > span:first-child::before {
+    content: "◆";
+    margin-right: 4px;
+    color: #d4a644;
+}
+#phase-shop .shop-legacy { grid-column: 1 / -1; }
+#phase-shop .shop-coffer .alch-lcd {
+    max-width: 100%;
+    font-size: 14px !important;
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+#phase-shop .shop-layout-shell #shop-category-tabs {
+    gap: 3px;
+    margin: 0;
+    touch-action: pan-x;
+}
+#phase-shop #shop-category-tabs > button,
+#phase-shop .shop-layout-shell .shop-back-button {
+    flex: 1 0 auto;
+    padding: 4px 6px;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 700;
+    background: linear-gradient(#282b31, #17181e) !important;
+    color: #f3dfaa !important;
+    border: 1px solid #80612f !important;
+    border-image: none !important;
+    box-shadow: inset 0 1px #544e41, inset 0 -3px #07060c;
+}
+#phase-shop #shop-category-tabs > button:is([aria-pressed="true"], [aria-selected="true"]) {
+    color: #161108 !important;
+    background: linear-gradient(#f3dfaa, #d4a644) !important;
+    border-color: #f3dfaa !important;
+    box-shadow: inset 0 1px #fff3cd, inset 0 -3px #80511d;
+    text-shadow: none !important;
+}
+#phase-shop .shop-layout-shell #shop-upgrade-preview {
+    flex: none;
+    overflow: visible;
+    max-height: none;
+    margin: 0 !important;
+}
+#phase-shop #shop-upgrade-preview:empty { display: none !important; }
+#phase-shop #shop-items-container {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden auto;
+    touch-action: pan-y;
+    padding: 0 2px 6px;
+}
+#phase-shop #shop-items-container .shop-upgrade-card {
+    padding: 12px 14px !important;
+    background: var(--panel-face, #141923) !important;
+    box-shadow: inset 2px 2px #303949, inset -2px -2px #080b11, 0 3px #06080c !important;
+    opacity: 1 !important;
+}
+#phase-shop #shop-items-container .shop-upgrade-card.previewing { border-color: #d4a644 !important; }
+#phase-shop #shop-items-container .shop-upgrade-card button {
+    min-height: 44px;
+    border-radius: 0 !important;
+    border-image: none !important;
+    border-style: solid !important;
+}
+#phase-shop .shop-talent-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#phase-shop .shop-rank {
+    display: grid;
+    justify-items: end;
+    gap: 4px;
+    font-size: 12px;
+    color: #f3dfaa;
+    font-variant-numeric: tabular-nums;
+}
+#phase-shop .shop-level-pips { display: flex; gap: 2px; }
+#phase-shop .shop-level-pips i { width: 6px; height: 9px; border: 1px solid #80612f; background: #07060c; }
+#phase-shop .shop-level-pips i.is-filled { background: #d4a644; box-shadow: inset 0 2px #f3dfaa; }
+#phase-shop #shop-items-container .shop-upgrade-card .shop-wax-seal {
+    margin-left: auto;
+    padding: 4px 14px;
+    color: #ffe6a6 !important;
+    background: linear-gradient(#732f29, #461917) !important;
+    border: 2px solid #d4a644 !important;
+    box-shadow: inset 0 0 0 2px #421613, inset 0 0 0 3px #ac7241 !important;
+    font-weight: 800;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    opacity: 1 !important;
+}
+
+/* Observatory. Keep the separately mounted cross-era cutscene in its own layout. */
+/* Override the pixel theme overlay inset. Each report owns its safe area. */
+#phase-gameover.ui-overlay.alch-viewport-shell:has(> #gameover-content.alch-viewport-shell) {
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 0 !important;
+    overflow: hidden;
+}
+#phase-gameover #gameover-content:not(.cross-era-active) {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    box-sizing: border-box;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    transform: none !important;
+    min-height: 0;
+    overflow: hidden !important;
+    background: #10131c;
+    color: #f0f3f5;
+}
+#phase-gameover #gameover-content > .alch-scroll-list {
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 12px;
+    background: #10131c;
+}
+#phase-gameover .gameover-instruments { border-bottom: 2px solid #544326; }
+#phase-gameover .gameover-kpis,
+#phase-gameover .gameover-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+}
+#phase-gameover .gameover-kpis { margin: 8px 10px; }
+#phase-gameover .gameover-kpis .alch-riveted-panel {
+    display: grid;
+    gap: 4px;
+    padding: 9px 6px;
+    text-align: center;
+    color: #cbd3dc;
+    font-size: 12px;
+}
+#phase-gameover #gameover-content .alch-lcd {
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px;
+    font-size: 14px !important;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+#phase-gameover #gameover-content .alch-lcd.is-long { font-size: 12px !important; }
+#phase-gameover .gameover-instruments .alch-shell-tabs { padding: 0 10px 8px; }
+#phase-gameover .gameover-instruments [data-go-tab] { flex: 1 0 auto; padding-inline: 6px; white-space: nowrap; }
+#phase-gameover #gameover-content :is([data-go-tab], .gameover-buttons button) {
+    min-height: 44px;
+    border-radius: 0 !important;
+    border-image: none !important;
+    font-weight: 700;
+}
+#phase-gameover #gameover-content > .gameover-buttons {
+    display: grid;
+    margin: 0;
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom)) !important;
+    border-top: 2px solid #80612f;
+    box-shadow: inset 0 1px #3c4657;
+    font-size: 14px;
+}
+#phase-gameover .gameover-section { margin: 12px 0; }
+#phase-gameover .gameover-timeline { padding: 14px; }
+#phase-gameover .gameover-timeline-row { flex-wrap: nowrap; }
+#phase-gameover .gameover-connector {
+    flex: 1 1 12px;
+    min-width: 2px;
+    max-width: 24px;
+    height: 2px;
+    background: #80612f;
+    margin-bottom: 25px;
+}
+#phase-gameover .gameover-node-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    transform: rotate(45deg);
+    border: 1px solid #d4a644;
+    background: #a6823c;
+    box-shadow: inset 0 0 0 2px #10131c;
+}
+#phase-gameover .gameover-node-dot.is-start { background: #ffe5a0; }
+#phase-gameover .gameover-node-dot.is-breached { background: #ff9380; border-color: #ff9380; }
+#phase-gameover .gameover-node-dot.is-cleared { background: #72e3b4; border-color: #72e3b4; }
+#phase-gameover .gameover-converter {
+    margin-bottom: 12px;
+    padding: 14px;
+    --panel-edge: #80612f;
+    font-size: 12px;
+    color: #cbd3dc;
+}
+#phase-gameover .gameover-converter-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #3c4657;
+}
+#phase-gameover .gameover-converter h2 { font-weight: 800; color: #f3dfaa; font-size: 14px; }
+#phase-gameover .gameover-conversion {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    margin-top: 10px;
+}
+#phase-gameover .gameover-conversion > div { display: grid; gap: 5px; overflow-wrap: anywhere; }
+#phase-gameover .gameover-refinery strong { color: #f3dfaa; }
+#phase-gameover .gameover-refinery .alch-tube { margin: 6px 10px 6px 0; height: 12px; }
+#phase-gameover .gameover-refinery .alch-tube::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -14px;
+    transform: translateY(-50%);
+    border: 6px solid transparent;
+    border-left: 8px solid #d4a644;
+}
+#phase-gameover .gameover-refinery .alch-tube-fill { --tube-liquid: linear-gradient(90deg, #d4a644, #4ec796); }
+#phase-gameover .gameover-converter p { margin-top: 10px; text-align: right; }
+@media (max-height: 540px) {
+    #phase-gameover .gameover-header { padding-block: 3px; }
+    #phase-gameover .gameover-kpis { margin-block: 3px; }
+    #phase-gameover .gameover-kpis .alch-riveted-panel { padding-block: 3px; }
+    #phase-gameover #gameover-content > .gameover-buttons { padding-block: 4px !important; }
+}
+
 /* 弹珠贴图保持近邻采样，微图标和雷达线使用矢量抗锯齿。 */
 .ea-attr-icon {
     display: inline-block;
@@ -1782,4 +2061,54 @@ body.pc-mode.is-selecting #game-container {
     #phase-rune-launcher #launcher-shard-display { max-width: 124px; font-size: 11px; }
     #phase-rune-launcher #alchemy-transcendent-codex-btn { padding: 4px 6px !important; }
     #phase-rune-launcher .rune-workbench-tabs :is(#rune-tab-launcher,#rune-tab-codex,#rune-tab-potion) { font-size: 13px !important; }
+}
+
+/* Workshop spending controls share the same brass edge and pressed iron face. */
+:is(#normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #phase-relic, #rune-anvil-forge-overlay) button.forge-spend {
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 8px !important;
+    border: 2px solid #b68c42 !important;
+    border-radius: 0 !important;
+    background: linear-gradient(#36332d, #171a21 65%) !important;
+    color: #ffe7af !important;
+    box-shadow: inset 0 2px #534532, inset 0 -2px #090c11 !important;
+    font: 800 13px/1.35 var(--ea-font-ui, "Microsoft YaHei", sans-serif) !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+}
+:is(#normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #phase-relic, #rune-anvil-forge-overlay) button.forge-spend:disabled {
+    opacity: 1 !important;
+    background: #141923 !important;
+    border: 2px dashed #536071 !important;
+    color: #c5ccd5 !important;
+}
+button.forge-spend:focus-visible { outline: 2px solid var(--ea-border-selected); outline-offset: -4px; }
+#plinko-fusion-overlay .pf-fragment-tools {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    flex: none;
+    min-width: 0;
+}
+#plinko-fusion-overlay .pf-fragment-tools[hidden],
+#rune-anvil-forge-overlay button.forge-spend[hidden] { display: none !important; }
+#normal-workshop-dispatch-overlay .awh-supply {
+    position: relative;
+    z-index: 6;
+    flex: none;
+    color: #f4dfae;
+    text-align: center;
+    font: 700 13px/1.6 var(--ea-font-ui, sans-serif);
+    background: #10131c;
+    border-top: 1px solid #796039;
+}
+#normal-workshop-dispatch-overlay .awh-footer { gap: 6px; }
+#normal-workshop-dispatch-overlay .awh-footer .forge-spend { flex: 0 1 164px; }
+#normal-workshop-dispatch-overlay .awh-footer button.awh-skip-combat-btn { min-width: 0; flex: 0 1 216px; }
+@media (max-width: 540px) {
+    #phase-relic #relic-action-bar #relic-reroll-btn { flex: 0 1 42%; min-width: 0; }
+    #plinko-fusion-overlay .pf-fragment-tools button.forge-spend { padding: 3px !important; font-size: 12px !important; }
 }

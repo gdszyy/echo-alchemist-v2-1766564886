@@ -144,8 +144,8 @@ assert.deepEqual(purchaseGame.saveData.temporaryUpgrades, { init_wind_peg: 1 });
 // Switching from standard to campaign resets shared shop effects before compiling a real projectile.
 const standardGame = { campaignMode: 'standard_20f', saveData: { upgrades: { base_damage_up: 5 } } };
 ui_system.meta_applyUpgrades.call(standardGame);
-assert.equal(CONFIG.gameplay.baseDamage, 6);
-assert.equal(calc_utils.calc_compileCollectionToRecipe.call({}, { type: 'white' }, [], 0).damage, 6);
+assert.equal(CONFIG.gameplay.baseDamage, 7);
+assert.equal(calc_utils.calc_compileCollectionToRecipe.call({}, { type: 'white' }, [], 0).damage, 7);
 const isolatedGame = campaign({
     saveData: {}, campaignMeta: { metaPhaseImprints: 0, ownedLevels: {} },
     campaignWorldSession: { engine: { width: 0, height: 0, grid: [] }, alphaNetworkRef: { refAlphaCells: 1 } },
@@ -153,11 +153,11 @@ const isolatedGame = campaign({
 const modifiers = ui_system.meta_applyUpgrades.call(isolatedGame);
 const recipe = calc_utils.calc_compileCollectionToRecipe.call({}, { type: 'white' }, [], 0);
 const projectile = new Projectile(0, 0, { x: 0, y: -1 }, recipe);
-assert.equal(CONFIG.gameplay.baseDamage, 1);
-assert.equal(projectile.launchDamage, 1, 'the campaign projectile must use the factory base damage');
+assert.equal(CONFIG.gameplay.baseDamage, 2);
+assert.equal(projectile.launchDamage, 2, 'the campaign projectile must use the factory base damage');
 assert.equal(modifiers.talents.base_damage_up.effectiveValue, 0);
 ui_system.meta_applyUpgrades.call(standardGame);
-assert.equal(CONFIG.gameplay.baseDamage, 6, 'standard upgrades can still be reapplied');
+assert.equal(CONFIG.gameplay.baseDamage, 7, 'standard upgrades can still be reapplied');
 ui_system.meta_applyUpgrades.call({ saveData: { upgrades: {} } });
 
 // Emit the real event through the listener registered by Game._setupEventListeners.

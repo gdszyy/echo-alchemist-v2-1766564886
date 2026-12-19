@@ -193,7 +193,7 @@ test('fate_reroll_token: actual shop button is free once per visit, then paid an
     const game = actor([], {
         ...run_shop, _runShopSession: { id: 12, active: true },
         runShopInventory: [{ kind: 'rune', name: '符文', price: 12 }],
-        saves: [], sys_saveRunState() { this.saves.push([this.runShopRefreshes, this.runFragments]); },
+        saves: [], sys_saveRunState() { this.saves.push([this.runShopRefreshes, this.runFragments]); return true; },
     });
     const originalDocument = globalThis.document;
     t.after(() => {
@@ -232,7 +232,7 @@ test('fate_reroll_token: actual shop button is free once per visit, then paid an
     assert.deepEqual(game.saves, [[1, 0]]);
     assert.ok(game.runShopInventory.length > 0);
     assert.match(render(), /aria-disabled="true"/);
-    game.runFragments = cost;
+    game.runFragments = cost * 2;
     assert.doesNotMatch(render(), /免费刷新/);
     click();
     assert.deepEqual(game.saves, [[1, 0], [2, 0]]);
@@ -276,14 +276,14 @@ test('pink_slime and gigantism_relic use actual peg contacts and stack in grind 
         { type: 'white' }, [{ type: 'damage', level: 9 }], 0, { _totalPegHits: hits, _pinkPegHits: pink }).damage;
     pickup(game, 'gigantism_relic');
     assert.ok(game.marbleSizeBonus > 0);
-    assert.equal(grind(9, 0), 10);
-    assert.equal(grind(10, 0), 12);
+    assert.equal(grind(9, 0), 11);
+    assert.equal(grind(10, 0), 14);
     pickup(game, 'pink_slime');
     assert.equal(game.pinkPegCount, 3);
-    assert.equal(grind(9, 3), 13);
+    assert.equal(grind(9, 3), 14);
     pickup(game, 'pink_slime');
     assert.equal(game.pinkPegCount, 6);
-    assert.equal(grind(10, 3), 18);
+    assert.equal(grind(10, 3), 20);
 });
 
 // Keep real damage resolution and deterministic targets; no rendering or global audio.

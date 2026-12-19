@@ -26,7 +26,8 @@ import {
     SpecialSlot,
 } from './entities.js';
 import { CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
-import { getBossRewardPackRarity } from './data/stage_shop_catalog.js';
+import { getBossRewardPackRarity, generateStageShopInventory, containsTranscendent } from './data/stage_shop_catalog.js';
+import { readRunEconomy, roundEconomy } from './data/run_economy_config.js';
 import { ecaEmit, ensureNarrativeProgress } from './campaign/eca_companion.js';
 import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
 import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
@@ -1015,6 +1016,7 @@ export const game_system = {
         this.sys_queueRoundStartReward({ type: 'relic', source: 'run_start', round: this.round });
         // 开局直接给一次待加工弹珠包，作为本局第一次研磨入口；精华奖励不再参与主循环。
         this.sys_queueRoundStartReward({ type: 'marble_pack', packId: 'mixed', source: 'run_start', round: this.round });
+        if (CONFIG.gameplay.runShopAlwaysAvailable !== false) this.sys_updateRunShopScheduleForRound();
         this._roundStartCheckpointReady = true;
         this.sys_saveRunState();
         this.sys_startRoundStartResolver();
@@ -1181,6 +1183,8 @@ export const game_system = {
         this.currentRows = CONFIG.gameplay.rows;
         // 钉盘形态遗物状态重置
         this.boardLayout = 'default';
+        this.ownedBoardLayouts = [];
+        this._lastUnlockedSlotType = null;
 
         // @section:reset_rune_skill_state - 符文技能状态重置
         // Task 1: 数据结构升级 - 局内重置时清空符文库存和网格
@@ -1296,6 +1300,8 @@ export const game_system = {
 
         // ==================== [v2 局内商店 + 符文碎片经济] ====================
         this.runFragments = 0;          // 局内当前持有符文碎片
+        Object.assign(this, readRunEconomy());
+        this.plinkoFever = null;
         this.runShopInventory = [];     // 当前刷新结果
         this.runShopRefreshes = 0;      // 已刷新次数
         this._runShopOpenedRound = -1;  // 防止同回合重复打开
@@ -2893,6 +2899,7 @@ export const game_system = {
     },
 
     sys_initRunShopSchedule() {
+        Object.assign(this, readRunEconomy());
         const firstRound = (CONFIG.gameplay && CONFIG.gameplay.runShopFirstOfferRound) || 3;
         this.runShopNextOfferRound = firstRound;
         this.runShopActiveUntilRound = 0;
@@ -2931,6 +2938,18 @@ export const game_system = {
     sys_updateRunShopScheduleForRound() {
         const cfg = CONFIG.gameplay || {};
         const round = this.round || 1;
+        if (cfg.runShopAlwaysAvailable !== false && round >= 1) {
+            if (this.runShopLastArrivalRound !== round) {
+                Object.assign(this, roundEconomy());
+                this.runShopLastArrivalRound = round;
+                this._runShopOpenedRound = -1;
+                this.runShopInventory = generateStageShopInventory(this);
+                this._runShopInventoryGeneratedForRound = round;
+            }
+            this.runShopNextOfferRound = null;
+            this.runShopActiveUntilRound = round;
+            return;
+        }
         const firstRound = cfg.runShopFirstOfferRound || 3;
         if ((this.campaignMode === 'campaign_100f' || this.campaignMode === 'endless_101+')
             && round >= 8 && round % 10 === 8 && !this.sys_isRunShopActive()
@@ -2966,12 +2985,16 @@ export const game_system = {
 
     sys_isRunShopActive() {
         const round = this.round || 1;
+        if (CONFIG.gameplay?.runShopAlwaysAvailable !== false && round >= 1) return true;
         return !!(this.runShopActiveUntilRound && round <= this.runShopActiveUntilRound);
     },
 
     sys_getRunShopScheduleState() {
         const cfg = CONFIG.gameplay || {};
         const round = this.round || 1;
+        if (cfg.runShopAlwaysAvailable !== false && round >= 1) {
+            return { hidden: false, isActive: true, round, remainingRounds: 1, activeUntilRound: round, progress: 1 };
+        }
         const duration = Math.max(1, cfg.runShopVisitDurationRounds || 2);
         if (this.sys_isRunShopActive()) {
             const remaining = Math.max(1, this.runShopActiveUntilRound - round + 1);
@@ -5057,6 +5080,41 @@ export const game_system = {
         }
         const resumePoint = this.sys_getRunSavePoint(options);
         if (!resumePoint || (resumeWorkshopCombat && resumePoint !== 'combat_idle')) {
+            // Modal purchases patch only their durable fields. Never snapshot live combat
+            // or advance the resume boundary while a reward animation owns the screen.
+            if (Array.isArray(options.economyPurchase)) {
+                const summary = this.sys_getRunStateSummary({ discardInvalid: false });
+                if (!summary.valid || summary.round !== this.round || !this._runId
+                    || summary.state.runId !== this._runId) return false;
+                // Fold in earlier journaled rune/pack purchases before replacing the
+                // balance. Otherwise a reload could debit the earlier purchase twice.
+                const journal = localStorage.getItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+                const replay = journal && workshopApplyPurchaseJournal(summary.state, JSON.parse(journal));
+                if (journal && !replay.ok) return false;
+                const economy = readRunEconomy(this);
+                const updated = { ...(replay?.state || summary.state), ...economy };
+                const allowed = new Set(['runFragments', 'runShopInventory', '_runShopInventoryGeneratedForRound',
+                    '_runShopItemSequence', 'runShopLastArrivalRound', 'ownedRelics', 'flatDamageBonus', 'playerShield',
+                    'wallHp', 'wallMaxHp', 'pinkPegCount', 'marbleSizeBonus', 'pendingWorkshopPacks',
+                    'boardLayout', 'ownedBoardLayouts', 'unlockedModuleSlots', 'unlockedSlots', 'slotCount',
+                    '_lastUnlockedSlotType', 'purchasedSkillIds', 'ownedModuleComponents',
+                    'pendingGrindMaterialPacks', 'relicOverlayReturnState', 'plinkoFever', 'ammoVault', 'ammoQueue',
+                    'currentModuleLayout', 'pendingRoundStartRewards', 'runeInventory', 'plinkoMutationPity',
+                    'workshopRun', 'workshopState', 'replaceAmmoContext', 'runRefineCount', 'runCondenseCount']);
+                for (const key of options.economyPurchase) {
+                    if (allowed.has(key)) updated[key] = this[key];
+                    else if (!Object.hasOwn(economy, key)) return false;
+                }
+                updated.runShopLastArrivalRound = this.runShopLastArrivalRound;
+                updated._runShopItemSequence = this._runShopItemSequence || 0;
+                if (!this.sys_validateRunStatePayload(updated).valid) return false;
+                localStorage.setItem('echo_alchemist_run_state', JSON.stringify(updated));
+                if (journal) {
+                    // Receipt IDs on the checkpoint also protect against a failed cleanup.
+                    try { localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY); } catch { /* already applied */ }
+                }
+                return true;
+            }
             if (!resumeWorkshopCombat && typeof runeLoadoutBefore === 'string') {
                 try {
                     if (this._sys_saveLauncherAtCombatCheckpoint(options)) return true;
@@ -5422,6 +5480,8 @@ export const game_system = {
                 // 钉盘形态
                 currentRows: this.currentRows || 0,
                 boardLayout: this.boardLayout || 'default',
+                ownedBoardLayouts: this.ownedBoardLayouts || [],
+                _lastUnlockedSlotType: this._lastUnlockedSlotType || null,
                 unlockedModuleTypes: (this.unlockedModuleTypes || []).slice(),
                 unlockedModuleSlots: this.unlockedModuleSlots || CONFIG.gameplay.moduleDefaultSlots || 3,
                 currentModuleLayout: this.currentModuleLayout ? JSON.parse(JSON.stringify(this.currentModuleLayout)) : null,
@@ -5439,7 +5499,9 @@ export const game_system = {
                 // 局内商店经济
                 runFragments: this.runFragments || 0,
                 runShopInventory: this.runShopInventory ? JSON.parse(JSON.stringify(this.runShopInventory)) : [],
-                runShopRefreshes: this.runShopRefreshes || 0,
+                ...readRunEconomy(this),
+                plinkoFever: this.plinkoFever || null,
+                wallHp: this.wallHp, wallMaxHp: this.wallMaxHp,
                 _runShopOpenedRound: this._runShopOpenedRound || -1,
                 runShopNextOfferRound: this.runShopNextOfferRound || null,
                 runShopActiveUntilRound: this.runShopActiveUntilRound || 0,
@@ -5837,6 +5899,8 @@ export const game_system = {
             // --- 恢复钉盘形态 ---
             this.currentRows = state.currentRows || 0;
             this.boardLayout = state.boardLayout || 'default';
+            this.ownedBoardLayouts = Array.isArray(state.ownedBoardLayouts) ? state.ownedBoardLayouts : [];
+            this._lastUnlockedSlotType = state._lastUnlockedSlotType || null;
             this.unlockedModuleTypes = Array.isArray(state.unlockedModuleTypes)
                 ? state.unlockedModuleTypes.slice()
                 : [];
@@ -5874,7 +5938,8 @@ export const game_system = {
             this.ownedModuleComponents = collectModuleLayoutOverflow(this.currentModuleLayout, this.ownedModuleComponents);
             this.pendingFusions = (state.pendingFusions || []).map(f => ({ ...f }));
             this.campaignMode = state.campaignMode || 'standard_20f';
-            this.pendingGrindMaterialPacks = Array.isArray(state.pendingGrindMaterialPacks) ? JSON.parse(JSON.stringify(state.pendingGrindMaterialPacks)) : [];
+            this.pendingGrindMaterialPacks = Array.isArray(state.pendingGrindMaterialPacks)
+                ? state.pendingGrindMaterialPacks.filter(pack => !containsTranscendent(pack)) : [];
             if (state.narrativeProgress && typeof state.narrativeProgress === 'object') {
                 this.saveData = this.saveData || {};
                 this.saveData.narrativeProgress = state.narrativeProgress;
@@ -5886,8 +5951,13 @@ export const game_system = {
                 this.meta_applyUpgrades();
             }
             this.runFragments = state.runFragments || 0;
-            this.runShopInventory = state.runShopInventory ? JSON.parse(JSON.stringify(state.runShopInventory)) : [];
-            this.runShopRefreshes = state.runShopRefreshes || 0;
+            this.runShopInventory = (state.runShopInventory || []).filter(item => !containsTranscendent(item));
+            Object.assign(this, readRunEconomy(state));
+            this.plinkoFever = state.plinkoFever || null;
+            this._plinkoFeverEpoch = this._runLifecycleEpoch;
+            this.plinkoMutationPity = Math.floor(this.plinkoFever?.persistentFever || 0);
+            if (Number.isFinite(state.wallHp)) this.wallHp = state.wallHp;
+            if (Number.isFinite(state.wallMaxHp)) this.wallMaxHp = state.wallMaxHp;
             this._runShopOpenedRound = state._runShopOpenedRound || -1;
             this.runShopNextOfferRound = Object.prototype.hasOwnProperty.call(state, 'runShopNextOfferRound')
                 ? state.runShopNextOfferRound

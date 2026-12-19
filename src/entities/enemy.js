@@ -381,11 +381,11 @@ function v154SoftCapHyperbolic(value, knee = 1.0, maxCap = 1.25) {
     return k + span * (excess / (excess + span));
 }
 
-/** 深度爬坡 s(d)：d ≤ gateStartDepth → 0（R1–R5 全层恒 1.00） */
+/** 深度爬坡 s(d)：d ≤ gateStartDepth → 0（R1–R3 全层恒 1.00） */
 export function v154_calcDepthRamp(depth) {
     const cfg = v154ReadConfig();
     if (!cfg) return 0;
-    const gate = Math.max(0, v154Num(cfg.gateStartDepth, 5));
+    const gate = Math.max(0, v154Num(cfg.gateStartDepth, 3));
     const d = Math.max(1, v154Num(depth, 1));
     if (d <= gate) return 0;
     const rho = Math.max(0.0001, v154Num(cfg.rampRho, 20));
@@ -453,14 +453,14 @@ export function v154_calcLayerUpc(layer, depth) {
     }
     if (layer === 'rxn') {
         const steps = Math.max(0, v154Num(layerCfg.maxSteps, 8));
-        return 1 + v154Num(layerCfg.perStep, 0.5) * steps;
+        return 1 + v154Num(layerCfg.perStep, 0.25) * steps;
     }
     if (layer === 'od') {
         const resCap = Math.max(0, v154Num(layerCfg.resonanceCap, 12));
-        return 1 + v154Num(layerCfg.perResonance, 0.35) * resCap;
+        return 1 + v154Num(layerCfg.perResonance, 0.18) * resCap;
     }
     if (layer === 'vuln') {
-        return v154Num(layerCfg.floor, 1.35) * (1 + v154Num(layerCfg.perMatchedAttr, 0.25) * 2);
+        return v154Num(layerCfg.floor, 1.25) * (1 + v154Num(layerCfg.perMatchedAttr, 0.18) * 2);
     }
     return 1;
 }
@@ -479,8 +479,8 @@ export function v154_calcVulnMult(depth, exposed, matchedAttrs = 0) {
     if (!exposed) return 1;
     const cfg = v154ReadConfig();
     const l = (cfg && cfg.layers && cfg.layers.vuln) || {};
-    const floor = Math.max(1, v154Num(l.floor, 1.35));
-    const per = v154Num(l.perMatchedAttr, 0.25);
+    const floor = Math.max(1, v154Num(l.floor, 1.25));
+    const per = v154Num(l.perMatchedAttr, 0.18);
     const m = Math.max(0, Math.min(2, Math.floor(v154Num(matchedAttrs, 0))));
     const cap = v154_calcLayerCap('vuln', depth);
     const upc = floor * (1 + per * m);
@@ -494,9 +494,9 @@ function v154LegacyRoundBaseHp(round) {
     const r = Math.max(1, Math.floor(v154Num(round, 1)));
     const openingCap = b.openingEnemyHpCaps && b.openingEnemyHpCaps[r];
     if (Number.isFinite(openingCap) && openingCap > 0) return Math.floor(openingCap);
-    const baseHp = v154Num(b.enemyBaseHp, 6);
-    const perRound = v154Num(b.enemyHpPerRound, 4);
-    const exp = v154Num(b.hpExponent, 1.055);
+    const baseHp = v154Num(b.enemyBaseHp, 17);
+    const perRound = v154Num(b.enemyHpPerRound, 4.3);
+    const exp = v154Num(b.hpExponent, 1.088);
     return Math.max(1, Math.floor((baseHp + r * perRound) * Math.pow(exp, Math.max(0, r - 5))));
 }
 
@@ -507,7 +507,7 @@ export function v154_calcHpScale(depth, tau = 0) {
     const d = Math.max(1, v154Num(depth, 1));
     const t = v154_clampTier(tau);
     if (t === 0) return 1;
-    if (d <= v154Num(cfg.gateStartDepth, 5)) return 1;
+    if (d <= v154Num(cfg.gateStartDepth, 3)) return 1;
     const value = v154LogInterp(cfg.hpKnots, d, t + 1, 1);
     return Number.isFinite(value) && value > 0 ? value : 1;
 }
@@ -519,8 +519,7 @@ export function v154_calcBossMult(depth, tau = 0) {
     if (!cfg || cfg.enabled === false) return base;
     const d = Math.max(1, v154Num(depth, 1));
     const t = v154_clampTier(tau);
-    if (t === 0) return base;
-    if (d <= v154Num(cfg.gateStartDepth, 5)) return base;
+    if (d <= v154Num(cfg.gateStartDepth, 3)) return base;
     const value = v154LogInterp(cfg.boss && cfg.boss.multKnots, d, t + 1, base);
     return Number.isFinite(value) && value > 0 ? value : base;
 }
@@ -1222,7 +1221,7 @@ class Enemy {
             const cat = origin === 'skill' ? 1 : v154_calcLayerMult('cat', cbl.cat, depth);
             const od = v154_calcLayerMult('od', cbl.od, depth);
             const rxnCfg = (cfg.layers && cfg.layers.rxn) || {};
-            const perStep = v154Num(rxnCfg.perStep, 0.5);
+            const perStep = v154Num(rxnCfg.perStep, 0.25);
             const rxSteps = Math.max(0, Math.min(
                 Math.floor(v154Num(rxnCfg.maxSteps, 8)),
                 Math.max(
@@ -9615,6 +9614,9 @@ class Enemy {
         }
         // 同一命中的元素、地形和减伤词缀合并后再封底。实体屏障的吸收在下方另算。
         actualDamage *= Math.max(SOFT_RESIST_FLOOR, softMultiplier);
+        if (this.type === 'boss' && this._bossVolleyScale && (_cblMeta?.origin === 'bullet' || source?.config)) {
+            actualDamage *= this._bossVolleyScale;
+        }
 
         if (!bypassShield && actualDamage > 0 && typeof this._viridisApplyCounterHit === 'function') {
             this._viridisApplyCounterHit(source, gameRef);
