@@ -18,28 +18,35 @@ for (let seed = 1; seed <= 300; seed++) {
 }
 const g = base();
 g.ammoQueue = [{ damage: 8, bounce: 3 }, { damage: 5, cryo: 2 }, { damage: 4, pierce: 2 }];
-check(relicUnavailableReason(g, byId('mirror_magazine')) === 'magazine_full', 'full three-slot queue cannot grant a fourth');
+check(!relicUnavailableReason(g, byId('mirror_magazine')), 'phantom does not require an empty slot');
 check(relicUnavailableReason(g, byId('thunder_coil')) === 'no_chain_conversion', 'no inert chain conversion');
 check(relicUnavailableReason(g, byId('ember_fuse')) === 'no_fire', 'no fire means no overheat offer');
-check(relicUnavailableReason(g, byId('attribute_protocol')) === 'not_four_elements', 'four-kind threshold required');
+check(!relicUnavailableReason(g, byId('attribute_protocol')), 'three kinds including the shot being fired qualify');
 check(relicUnavailableReason(g, byId('relic_sage_apothecary')) === 'no_potion_materials', 'no empty potion unlock');
 check(!hasRelicPotionRecipe(['rune_bounce_1', 'rune_bounce_1', 'rune_bounce_1']), 'three arbitrary runes are not a recipe');
 check(RUNEWORD_DB.some(word => hasRelicPotionRecipe(word.pattern)), 'a real recipe can unlock potion alchemy');
-check(relicUnavailableReason(g, byId('fate_reroll_token')) === 'no_selection', 'retired selector is not a normal reward');
+check(!relicUnavailableReason(g, byId('fate_reroll_token')), 'free shop refresh is useful outside selection');
+check(!relicUnavailableReason(g, byId('desperation_blade')), 'players can prepare before enemies reach the frontline');
 g.ammoQueue.pop();
-check(!relicUnavailableReason(g, byId('mirror_magazine')), 'one current empty slot can accept one temporary copy');
+check(relicUnavailableReason(g, byId('attribute_protocol')) === 'not_three_elements', 'two kinds are insufficient');
+for (const id of ['mirror_magazine', 'element_injector']) {
+    check(!relicUnavailableReason(base(), byId(id)), 'passives are offered between magazines');
+    check(relicUnavailableReason(base(), byId(id), { source: 'run_start' }) === 'not_starter_route', 'starter routes are unchanged');
+}
 g.ammoQueue = [{ damage: 3 }, { damage: 4 }, { damage: 5 }];
-check(relicUnavailableReason(g, byId('element_injector')) === 'no_layers_to_double', 'no fake layer upgrade');
+check(!relicUnavailableReason(g, byId('element_injector')), 'future rounds can supply attributes');
 g.ammoQueue = [{ damage: 3, lightning: 2, multicast: 1 }, { damage: 4, pyro: 2 }];
 check(!relicUnavailableReason(g, byId('thunder_coil')), 'ready lightning and multicast');
 g.ammoQueue = [{ damage: 3 }, { damage: 4, multicast: 2 }];
 check(!relicUnavailableReason(g, byId('thunder_coil')), 'guaranteed chains initiate even without original lightning');
 g.ammoQueue = [{ damage: 8 }, { damage: 6, bounce: 2 }];
-check(relicUnavailableReason(g, byId('element_injector')) === 'no_layers_to_double', 'equal scores retain the first shot, exactly like application');
+check(!relicUnavailableReason(g, byId('element_injector')), 'the second shot can infuse the first');
 g.ammoQueue = [{ damage: 3, pyro: 2, cryo: 2, bounce: 2, pierce: 2 }, { damage: 4 }];
-check(relicUnavailableReason(g, byId('attribute_protocol')) === 'not_four_elements', 'cannot count the consumed shot as remaining elements');
+check(!relicUnavailableReason(g, byId('attribute_protocol')), 'the current shot contributes its own kinds');
 g.ammoQueue = [{ damage: 3, pyro: 1, isMatryoshka: true }, { damage: 4, pyro: 2, cryo: 2, bounce: 2, pierce: 2 }];
-check(relicUnavailableReason(g, byId('attribute_protocol')) === 'not_four_elements', 'nested payload is consumed before counting remaining attributes');
+check(!relicUnavailableReason(g, byId('attribute_protocol')), 'the payload can itself be chambered first');
+g.ammoQueue = [{ isMatryoshka: true, pyro: 1 }, { isMatryoshka: true, cryo: 1, bounce: 1 }];
+check(relicUnavailableReason(g, byId('attribute_protocol')) === 'not_three_elements', 'nested payloads do not count as remaining ammo');
 g.ammoQueue = [{ damage: 3, lightning: 2, multicast: 1 }, { damage: 4, pyro: 2 }];
 g.ownedRelics = ['greedy_wheel'];
 check(relicUnavailableReason(g, byId('thunder_coil')) === 'multicast_conflict', 'mutually exclusive layer consumers');
@@ -59,8 +66,8 @@ g.unlockedSkills = [{ id: 'skill_gravity_well' }];
 check(relicUnavailableReason(g, byId('relic_gravity_core')) === 'skill_known', 'already learned from another source filtered');
 g.equippedSkillIds = ['a', 'b', 'c', 'd'];
 check(relicUnavailableReason(g, byId('relic_chrono_shard')) === 'skill_loadout_full', 'full loadout does not promise immediate skill');
-check(relicImpactText(g, byId('mirror_magazine')).includes('只在本轮'), 'temporary clone lifetime visible');
-check(relicImpactText(g, byId('pyro_stone')).includes('不把当前弹匣'), 'affinity gift is not a fake current conversion');
+check(relicImpactText(g, byId('mirror_magazine')).includes('每回合战斗开始'), 'recurring clone lifetime visible');
+check(/灼烧伤害 \+25%.*局内碎片.*出现概率/.test(relicImpactText(g, byId('pyro_stone'))), 'passive, gift and affinity are visible');
 
 // This journal may only update offer metadata on an existing safe checkpoint.
 let stored = JSON.stringify({ runId: 'run-A', pendingRoundStartRewards: [{ id: 'r1' }], enemies: [{ hp: 7 }], runFragments: 11 });

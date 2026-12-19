@@ -9,6 +9,7 @@ import {
 } from './entities.js';
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
+import { countRelic, hasRelic } from './relic_passives.js';
 import { applyRelicEcho } from './relic_echo.js';
 import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
 import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
@@ -331,7 +332,7 @@ export const calc_utils = {
      * @param {any} collectedTypes - TODO: Describe this parameter.
      * @param {any} totalMulticast - TODO: Describe this parameter.
      */
-    calc_compileCollectionToRecipe(marbleDef, collectedTypes, totalMulticast) {
+    calc_compileCollectionToRecipe(marbleDef, collectedTypes, totalMulticast, session = this.currentSession) {
         const campaignDamage = getCampaignModifier(this, 'base_damage_up');
         const recipe = { 
             damage: (CONFIG.gameplay.baseDamage || 1) + campaignDamage,
@@ -415,8 +416,17 @@ export const calc_utils = {
             recipe.isLaser = true;
         }
 
-        // --- [遗物 Hook] 余韵回响 (echo_reverberation) ---
-        // New grinding only: old-ammo recovery and save hydration do not grant retroactive awards.
+        const pinkStacks = countRelic(this, 'pink_slime');
+        if (pinkStacks && session?._pinkPegHits > 0) {
+            recipe.damage += Math.ceil(session._pinkPegHits * (0.5 + 0.5 * pinkStacks));
+        }
+        // currentHits rolls over on charge breakthrough. Count actual contacts across those resets.
+        const contacts = Math.max(session?._totalPegHits || 0, session?.currentHits || 0);
+        if (contacts >= 10 && hasRelic(this, 'gigantism_relic')) {
+            recipe.damage = Math.ceil(recipe.damage * 1.2);
+        }
+
+        // Only newly ground ammo earns echo. Don't award it again on recovery or hydration.
         if (this.ownedRelics?.includes('echo_reverberation') && !this.ownedRelics.includes('chaos_pact')
             && (!this.phase || this.phase === 'gathering') && !this._runStateRestoreActive) {
             applyRelicEcho(recipe);

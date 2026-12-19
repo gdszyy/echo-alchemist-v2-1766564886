@@ -3480,34 +3480,61 @@
             line-height: 1.4;
             text-align: left;
         }
-        /* Relic choices use the same rail + detail pattern as marble choices. */
+        /* 普通选择按视口展开，调试库仍沿用独立的多选布局。 */
+        #game-container #phase-relic:not(.relic-debug-picker) {
+            position: fixed;
+            inset: 0;
+            align-items: center;
+            justify-content: center;
+            padding: max(8px, env(safe-area-inset-top)) 0 max(8px, env(safe-area-inset-bottom));
+            background: radial-gradient(ellipse at 50% 38%, #192435d6, #080c15f5 85%), #080c15 var(--room-plate, none) center / cover !important;
+        }
         #phase-relic .relic-shell {
-            justify-content: flex-start;
-            padding: 14px 14px;
-            gap: 10px;
-            height: 100%;
+            max-width: 920px;
             min-height: 0;
             overflow: hidden;
         }
+        #phase-relic:not(.relic-debug-picker) .relic-shell {
+            height: auto;
+            max-height: 100% !important;
+            justify-content: center !important;
+            gap: 16px !important;
+            padding: 16px !important;
+        }
         #phase-relic .relic-title-block {
-            margin-bottom: 4px;
-            flex-shrink: 0;
+            background: transparent;
+            margin: 0 !important;
         }
         #phase-relic .relic-title-block h2 {
-            font-size: 1.65rem;
-            margin-bottom: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            color: var(--ea-border-selected);
         }
-        #phase-relic .relic-title-block p {
-            font-size: 0.75rem;
+        #phase-relic .relic-title-block h2::before,
+        #phase-relic .relic-title-block h2::after {
+            content: "";
+            width: 72px;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #c39750);
         }
-        #phase-relic #relic-container {
-            flex-wrap: nowrap;
-            gap: 8px;
-            max-width: 430px;
+        #phase-relic .relic-title-block h2::after { transform: rotate(180deg); }
+        #phase-relic .relic-shell .relic-title-block p { font-size: 13px !important; }
+        #phase-relic .relic-shell #relic-container {
+            min-height: 0;
             margin-bottom: 0;
-            flex-shrink: 0;
         }
-        #phase-relic .relic-card {
+        #phase-relic:not(.relic-debug-picker) .relic-shell #relic-container[data-choice-count] {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) !important;
+            align-items: stretch;
+            max-width: 860px !important;
+            gap: 14px !important;
+            flex: 0 1 auto;
+            max-height: 52% !important;
+        }
+        #phase-relic.relic-debug-picker .relic-card {
             flex: 1 1 0;
             min-width: 0;
             max-width: 132px;
@@ -3515,13 +3542,7 @@
             border-radius: 10px;
             padding: 8px 4px;
         }
-        #phase-relic .relic-card:hover {
-            transform: translateY(-2px) scale(1.02);
-        }
-        #phase-relic .relic-card.previewing {
-            border-color: #fbbf24;
-            box-shadow: 0 0 16px rgba(251, 191, 36, 0.28), 0 6px 18px rgba(0,0,0,0.35);
-        }
+        #phase-relic.relic-debug-picker .relic-card:hover { transform: none; }
         #phase-relic .relic-icon {
             width: 36px;
             height: 36px;
@@ -3531,85 +3552,139 @@
             align-items: center;
             justify-content: center;
         }
-        #phase-relic .relic-name {
-            font-size: 0.78rem;
+        #phase-relic.relic-debug-picker .relic-name {
+            font-size: 0.8rem;
             line-height: 1.2;
         }
-        #phase-relic .relic-desc,
-        #phase-relic .relic-recommend-badge,
-        #phase-relic .relic-tags,
-        #phase-relic .relic-tip {
-            display: none;
-        }
-        #phase-relic .relic-stack {
-            font-size: 0.62rem;
-            margin-top: 1px;
-        }
-        #relic-preview-panel {
+        #phase-relic.relic-debug-picker .relic-desc,
+        #phase-relic #relic-preview-panel[hidden] { display: none; }
+        #phase-relic #relic-preview-panel {
             width: 100%;
-            max-width: 430px;
+            max-width: 860px;
             min-height: 0;
-            flex: 1;
+            flex: 0 1 auto;
             overflow-y: auto;
-            background: rgba(10, 15, 30, 0.92);
-            border: 1px solid rgba(71, 85, 105, 0.55);
-            border-radius: 12px;
-            padding: 14px 16px;
+            overscroll-behavior: contain;
+            padding: 16px 20px;
+            border: 1px solid #6d5839;
+            border-radius: 8px !important;
+            box-shadow: inset 0 1px #f7dc8424, inset 0 -4px 14px #06080e66 !important;
+            background: linear-gradient(120deg, #1e2634, #111823 72%);
             text-align: left;
         }
         .relic-preview-header {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
             margin-bottom: 10px;
         }
-        .relic-preview-icon {
-            width: 48px;
-            height: 48px;
-            flex-shrink: 0;
+        .relic-preview-identity {
             display: flex;
+            flex: 1;
             align-items: center;
-            justify-content: center;
-            font-size: 2rem;
-            filter: drop-shadow(0 0 8px rgba(255,255,255,0.25));
+            flex-wrap: wrap;
+            gap: 4px 10px;
         }
         .relic-preview-name {
-            font-family: 'Cinzel', serif;
-            font-size: 1rem;
-            font-weight: 800;
-            color: #f1f5f9;
-            line-height: 1.2;
+            font-size: 19px;
+            line-height: 1.3;
+            color: var(--ea-text-primary);
         }
-        .relic-preview-rarity {
-            display: inline-flex;
-            margin-top: 5px;
-            padding: 2px 8px;
-            border-radius: 999px;
-            border: 1px solid rgba(148, 163, 184, 0.35);
-            background: rgba(15, 23, 42, 0.75);
-            color: #94a3b8;
-            font-size: 0.65rem;
-            font-weight: 700;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-        }
+        .relic-preview-stack { color: #edcf94; font-size: 13px; }
         .relic-preview-desc {
-            color: #cbd5e1;
-            font-size: 0.86rem;
+            font-size: 16px;
             line-height: 1.65;
+            color: var(--ea-text-primary);
         }
-        .relic-preview-stack,
-        .relic-preview-tip {
-            margin-top: 10px;
-            color: #fbbf24;
-            font-size: 0.78rem;
-            font-weight: 700;
+        .relic-mechanism, .relic-preview-tip {
+            margin-top: 7px;
+            color: var(--ea-text-secondary);
+            font-size: 13px;
+            line-height: 1.5;
         }
+        .relic-preview-tip { color: #ecd2a1; }
         .relic-preview-tags {
             display: flex;
             flex-wrap: wrap;
-            gap: 5px;
-            margin: 10px 0 0;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .relic-preview-tags span {
+            border: 1px solid #3a465a;
+            border-radius: 5px !important;
+            padding: 2px 8px;
+            background: #0d1420;
+            color: #cdd9e9;
+            font-size: 12px;
+        }
+        #phase-relic .relic-shell #relic-action-bar {
+            display: flex;
+            flex-flow: row nowrap;
+            max-width: 860px;
+            width: 100%;
+            gap: 10px;
+            padding: 0;
+            border: none;
+            background: transparent;
+        }
+        #phase-relic #relic-action-bar button {
+            min-width: 0;
+            min-height: 48px;
+            height: auto;
+            padding: 6px 16px !important;
+            border-radius: 6px !important;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+        #phase-relic #relic-confirm-btn { flex: 1; }
+        #phase-relic #relic-reroll-btn { flex: 0 0 auto; }
+        #phase-relic #relic-action-bar button:not(#relic-confirm-btn),
+        #phase-relic #relic-preview-panel .relic-info-btn {
+            background: var(--ea-iron-face) !important;
+            color: #f5dfb6 !important;
+            border: 1px solid #987b51 !important;
+            border-image: none !important;
+            box-shadow: var(--ea-iron-shadow) !important;
+            font-size: 14px;
+        }
+        #phase-relic #relic-preview-panel .relic-info-btn {
+            padding: 0 10px !important;
+            min-width: 64px;
+            border-radius: 5px !important;
+            white-space: nowrap;
+        }
+        @media (min-width: 768px) and (max-width: 873px) {
+            #phase-relic:not(.relic-debug-picker) .relic-shell #relic-container[data-choice-count="4"] {
+                grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+                gap: 8px !important;
+            }
+        }
+        @media (max-width: 767px) {
+            #phase-relic:not(.relic-debug-picker) .relic-shell {
+                max-width: 560px;
+                height: 100%;
+                padding: 6px 12px !important;
+                gap: 10px !important;
+            }
+            #phase-relic:not(.relic-debug-picker) .relic-shell #relic-container[data-choice-count] {
+                grid-template-columns: minmax(0, 1fr) !important;
+                gap: 7px !important;
+                max-height: 50% !important;
+                flex: 0 0 auto;
+            }
+            #phase-relic #relic-preview-panel {
+                flex: 1 1 0;
+                padding: 10px 12px;
+            }
+            .relic-preview-header { gap: 8px; margin-bottom: 7px; }
+            .relic-preview-name { width: 100%; font-size: 16px; }
+            .relic-preview-desc { font-size: 14px; }
+            .relic-preview-tags { margin-top: 6px; }
+            #phase-relic #relic-action-bar button {
+                padding: 6px 10px !important;
+                font-size: 14px;
+            }
         }
         #phase-relic.relic-debug-picker .relic-shell {
             display: grid;
@@ -5025,6 +5100,7 @@
     <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v174">
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v174">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v174">
+    <link rel="stylesheet" href="src/styles/diegetic_instruments.css?v=20261208-v174">
 </head>
 <body>
 <div id="app-wrapper">
@@ -5249,165 +5325,81 @@
     <!-- [RUNE] 炼金台面板（历史 DOM id 保留 rune-launcher；外框与顶栏/页签固定，仅活动页签内部列表滚动） -->
     <div id="phase-rune-launcher" class="ui-overlay alch-viewport-shell" style="display: none; background: rgba(2, 6, 23, 0.92); pointer-events: auto; z-index: 300;">
         <div class="rune-launcher-card w-full h-full min-h-0 flex flex-col p-4 overflow-hidden">
-            <!-- 顶部导航 -->
-            <div class="flex justify-between items-center mb-4">
-                <button onclick="game.ui_closeRuneLauncher()" class="rune-launcher-close-btn text-slate-400 hover:text-white transition-colors">
-                    <span class="text-2xl">⬅️</span>
-                </button>
-                <h2 class="text-2xl font-[Cinzel] text-purple-100 tracking-widest">炼金台</h2>
-                <!-- 局外符文碎片计数，合成动画的目标元素 -->
-                <div id="launcher-shard-display" class="flex items-center gap-1 bg-purple-900/40 border border-purple-500/30 rounded-full px-3 py-1 text-sm">
-                    <span class="filter drop-shadow-[0_0_4px_rgba(168,85,247,0.8)]">🔮</span>
-                    <span id="launcher-shard-count" class="font-bold text-purple-200 font-[Cinzel] text-sm">0</span>
-                    <span id="launcher-shard-scope-label" class="text-xs text-slate-200 ml-1 whitespace-nowrap">局外符文碎片</span>
+            <div class="flex justify-between items-center rune-workbench-head">
+                <button type="button" onclick="game.ui_closeRuneLauncher()" class="rune-launcher-close-btn" aria-label="关闭炼金台"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+                <h2>炼金台</h2>
+                <div id="launcher-shard-display">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 2 5 9l4 11 6 2 4-14zM12 2l-1 9 4 11M5 9l6 2 8-3"/></svg>
+                    <strong id="launcher-shard-count">0</strong>
+                    <span id="launcher-shard-scope-label">局外符文碎片</span>
                 </div>
             </div>
-
-            <!-- Tab 导航 -->
-            <div class="flex gap-2 mb-5 border-b border-slate-700/50 pb-3">
-                <button id="rune-tab-launcher" data-active="true" aria-selected="true" onclick="game.ui_switchRuneTab('launcher')" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-purple-700/60 text-purple-100 border border-purple-500/60">⚡ 符文配置</button>
-                <button id="rune-tab-management" data-active="false" aria-selected="false" onclick="game.ui_switchRuneTab('management')" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200">⚗️ 仓库管理</button>
-                <button id="rune-tab-potion" data-active="false" aria-selected="false" onclick="game.ui_switchRuneTab('potion')" style="display:none;" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200">🧪 药剂</button>
-                <button id="rune-tab-codex" data-active="false" aria-selected="false" onclick="game.ui_switchRuneTab('codex')" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200">📖 词条图鉴</button>
+            <div class="rune-workbench-tabs" role="tablist" aria-label="炼金台">
+                <button id="rune-tab-launcher" role="tab" aria-selected="true" data-active="true" onclick="game.ui_switchRuneTab('launcher')" aria-controls="rune-launcher-content"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12zM12 8l4 4-4 4-4-4zM12 2v6m0 8v6M2 12h6m8 0h6"/></svg>法阵配置</button>
+                <button id="rune-tab-management" hidden style="display:none" onclick="game.ui_switchRuneTab('management')">仓库管理</button>
+                <button id="rune-tab-codex" role="tab" aria-selected="false" data-active="false" onclick="game.ui_switchRuneTab('codex')" aria-controls="rune-codex-panel"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14M5 9l4 1m6 0 4-1"/></svg>词条图鉴</button>
+                <button id="rune-tab-potion" role="tab" style="display:none" onclick="game.ui_switchRuneTab('potion')" aria-selected="false" data-active="false" aria-controls="rune-potion-panel"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 3h8m-6 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg>药剂</button>
             </div>
-
-            <!-- 发射器内容区域 -->
-            <div id="rune-launcher-content">
-
-            <!-- 符文网格区域 -->
-            <div class="mb-6">
-                <div class="flex items-center justify-between mb-3 gap-2">
-                    <div class="text-xs text-purple-300/80 tracking-widest uppercase">符文配置 — 3×3</div>
-                    <div class="rune-grid-actions flex items-center gap-1.5">
-                        <button onclick="game.ui_clearRuneGrid()" class="flex items-center gap-1 px-2.5 py-1 bg-slate-900/70 border border-slate-600/60 rounded-lg hover:border-rose-400/60 transition-all text-[10px] font-bold text-slate-300 hover:text-rose-200" title="将网格内符文全部卸回仓库">
-                            <span>↩</span>
-                            <span>一键全卸</span>
-                        </button>
-                        <button onclick="game.ui_autoArrangeRunes()" class="flex items-center gap-1 px-2.5 py-1 bg-amber-900/30 border border-amber-600/40 rounded-lg hover:bg-amber-800/40 hover:border-amber-400/60 transition-all text-[10px] font-bold text-amber-300 hover:text-amber-100" title="自动将库存符文排布到网格以触发最多词条">
-                            <span>⚡</span>
-                            <span>一键排布</span>
-                        </button>
+            <div id="rune-launcher-content" role="tabpanel" aria-labelledby="rune-tab-launcher">
+                <section class="rune-matrix">
+                    <div class="rune-grid-actions">
+                        <h3>核心法阵</h3>
+                        <button onclick="game.ui_clearRuneGrid()" title="全部卸回仓库">一键全卸</button>
+                        <button onclick="game.ui_autoArrangeRunes()" class="rune-brass" title="排布盘上和仓库符文，优先激活更多词条">一键排布</button>
                     </div>
-                </div>
-                <div id="rune-grid-container" class="grid grid-cols-3 gap-3 mx-auto" style="max-width: 240px;">
-                    <!-- 9 个格子由 JS 动态生成 -->
-                </div>
-                <div id="rune-inline-preview" class="rune-inline-preview mt-3" aria-live="polite">点选下方符文可直接预览属性并高亮可激活「✦ 新词条」的格位</div>
-            </div>
-
-            <!-- 符文仓库区域 -->
-            <div class="mb-4">
-                <div class="flex items-center justify-between mb-3">
-                    <div class="text-xs text-slate-400/60 tracking-widest uppercase">符文仓库 <span id="rune-inventory-count" class="text-purple-300">(0)</span></div>
-                    <span id="rune-placement-hint" class="text-xs text-slate-500">点击符文选中，再点空格放置</span>
-                </div>
-                <div id="rune-inventory-container" class="flex flex-wrap gap-2 min-h-[60px] p-3 bg-slate-900/40 border border-slate-700/30 rounded-xl">
-                    <!-- 库存符文由 JS 动态生成，支持点击选中/取消 -->
-                    <div id="rune-inventory-empty" class="w-full text-center text-slate-600 text-xs py-2">暂无符文</div>
-                </div>
-            </div>
-
-            <!-- 激活词条列表 -->
-            <div class="mb-4">
-                <div class="text-xs text-amber-300/60 tracking-widest uppercase mb-3">已激活词条</div>
-                <div id="rune-active-runewords" class="space-y-2">
-                    <div id="rune-no-runewords" class="text-slate-600 text-xs text-center py-3">尚无激活词条</div>
-                </div>
-            </div>
-
-            <!-- 钉板融合反馈 -->
-            <div id="rune-pinboard-fusion-summary" class="hidden mb-4">
-                <div class="flex items-center gap-2 mb-3">
-                    <span class="text-cyan-300">✦</span>
-                    <div class="text-xs text-cyan-300/80 tracking-widest uppercase font-bold">钉板融合影响</div>
-                    <div id="rune-pinboard-fusion-total" class="text-[10px] text-slate-500 ml-auto">0</div>
-                </div>
-                <div id="rune-pinboard-fusion-list" class="space-y-2">
-                    <!-- 由 JS 动态生成 -->
-                </div>
-            </div>
-
-            <!-- 属性共鸣状态 -->
-            <div id="rune-resonance-summary" class="hidden mb-4">
-                <div class="flex items-center gap-2 mb-3">
-                    <span class="text-yellow-400">✨</span>
-                    <div class="text-xs text-yellow-300/80 tracking-widest uppercase font-bold">属性共鸣</div>
-                    <div class="text-[10px] text-slate-500 ml-auto">同属性符文累积层数激活</div>
-                </div>
-                <div id="rune-resonance-list" class="space-y-2">
-                    <!-- 由 JS 动态生成 -->
-                </div>
-            </div>
-
-            <!-- 共鸣层数汇总 -->
-            <div id="rune-stats-summary" class="hidden bg-purple-900/20 border border-purple-700/30 rounded-xl p-4">
-                <div class="text-xs text-purple-300/60 tracking-widest uppercase mb-2">共鸣层数</div>
-                <div id="rune-stats-list" class="flex flex-wrap gap-2">
-                    <!-- 由 JS 动态生成各属性的累计层数 -->
-                </div>
-            </div>
-
-            </div><!-- end #rune-launcher-content -->
-
-            <!-- 符文管理面板（熔炼 / 重铸） -->
-            <div id="rune-management-panel" class="hidden">
-                <div class="text-xs text-slate-400/70 mb-3 leading-relaxed">
-                    在此页面选中 3 个符文后，可进行熔炼或重铸操作。
-                </div>
-
-                <!-- 当前选中状态 -->
-                <div class="mb-4 px-3 py-2 bg-slate-900/40 border border-slate-700/40 rounded-lg flex items-center justify-between">
-                    <span class="text-[11px] text-slate-400">当前选中</span>
-                    <div class="flex items-center gap-2">
-                        <span id="rune-management-selected-count" class="text-xs text-purple-300 font-bold">0 / 3</span>
-                        <button id="rune-management-clear-btn" onclick="game._selectedRuneIndices && game._selectedRuneIndices.clear(); game._ui_updateRuneInventoryDisplay && game._ui_updateRuneInventoryDisplay();" class="text-[10px] text-slate-400 hover:text-slate-200 underline">清除</button>
+                    <div id="rune-grid-container" aria-label="三乘三核心法阵"></div>
+                    <div id="rune-inline-preview" class="rune-inline-preview" aria-live="polite">选符文后点槽位装入，再点已选槽位卸下</div>
+                </section>
+                <section class="rune-word-strip">
+                    <h3>已激活词条</h3>
+                    <div id="rune-active-runewords"><span id="rune-no-runewords">尚无激活词条</span></div>
+                    <div id="rune-recommended-runewords"></div>
+                </section>
+                <section class="rune-vault">
+                    <div class="rune-vault-head">
+                        <h3>符文仓库 <span id="rune-inventory-count"></span></h3>
+                        <span id="rune-placement-hint" aria-live="polite"></span>
                     </div>
-                </div>
-
-                <!-- 符文仓库（管理页专属选择列表） -->
-                <div class="mb-4">
-                    <div class="text-xs text-slate-400/60 tracking-widest uppercase mb-2">符文仓库 <span id="rune-management-inventory-count" class="text-purple-300">(0)</span></div>
-                    <div id="rune-management-inventory" class="flex flex-wrap gap-2 min-h-[60px] p-3 bg-slate-900/40 border border-slate-700/30 rounded-xl">
-                        <div id="rune-management-inventory-empty" class="w-full text-center text-slate-600 text-xs py-2">暂无符文</div>
+                    <div id="rune-inventory-filter-bar" role="group" aria-label="筛选库存符文"></div>
+                    <div id="rune-inventory-container" tabindex="-1" aria-label="符文仓库，拖入盘上符文可卸下">
+                        <span id="rune-inventory-empty">暂无符文</span>
                     </div>
-                </div>
-
-                <!-- 合成区域 -->
-                <div class="mb-4 bg-amber-900/10 border border-amber-700/30 rounded-xl p-4">
-                    <div class="flex items-center gap-2 mb-3">
-                        <span class="text-amber-400">⚗️</span>
-                        <div class="text-xs text-amber-300/80 tracking-widest uppercase font-bold">合成炉</div>
-                        <div class="text-[10px] text-slate-500 ml-auto">选中 3 个同 ID 同等级符文</div>
+                    <div id="rune-quick-merge-bar" hidden></div>
+                    <div id="rune-action-result" class="hidden" role="status"></div>
+                </section>
+                <details id="rune-reforge-drawer" ontoggle="game.ui_toggleRuneReforge(this.open)">
+                    <summary>重铸炉 · 3合1随机 <span id="rune-management-selected-count">0 / 3</span></summary>
+                    <div id="rune-reforge-slots"></div>
+                    <div id="rune-reforge-preview" aria-live="polite"></div>
+                    <div class="rune-reforge-actions">
+                        <button onclick="game.ui_autoFillReforge()">自动填低阶 ×3</button>
+                        <button onclick="game.ui_clearReforgeSelection()">清空</button>
+                        <button id="rune-reforge-btn" onclick="game.ui_doRuneReforge()" disabled>重铸</button>
                     </div>
-                    <button id="rune-merge-btn"
-                        onclick="game.ui_doRuneMerge()"
-                        disabled
-                        class="w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800/60 text-slate-600 border border-slate-700/40 cursor-not-allowed transition-all duration-200">
-                        ⚗️ 合成（需选中 3 个同 ID 同等级）
+                </details>
+                <section id="rune-anvil-entry-bar">
+                    <button type="button" id="rune-anvil-entry-btn" onclick="game.ui_openRuneAnvilForge()">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7h18l-4 5h-3v4l4 3H6l4-3v-4H7zM8 7V4h8v3"/></svg>符文锻铁台
+                        <span id="rune-anvil-entry-meta"></span>
                     </button>
-                </div>
-
-                <!-- 重铸炉区域 -->
-                <div class="mb-4 bg-purple-900/10 border border-purple-700/30 rounded-xl p-4">
-                    <div class="flex items-center gap-2 mb-3">
-                        <span class="text-purple-400">🔮</span>
-                        <div class="text-xs text-purple-300/80 tracking-widest uppercase font-bold">重铸炉</div>
-                        <div class="text-[10px] text-slate-500 ml-auto">选中任意 3 个符文</div>
-                    </div>
-                    <button id="rune-reforge-btn"
-                        onclick="game.ui_doRuneReforge()"
-                        disabled
-                        class="w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800/60 text-slate-600 border border-slate-700/40 cursor-not-allowed transition-all duration-200">
-                        🔮 重铸（消耗 3 个符文，获得全新符文）
-                    </button>
-                </div>
-
-                <!-- 操作结果提示 -->
-                <div id="rune-action-result" class="hidden mb-4 text-sm font-bold text-center py-2 px-3 rounded-xl"></div>
-            </div><!-- end #rune-management-panel -->
+                </section>
+                <section id="rune-pinboard-fusion-summary" class="hidden">
+                    <h3>钉板铭刻 <span id="rune-pinboard-fusion-total">0</span></h3>
+                    <div id="rune-pinboard-fusion-list"></div>
+                </section>
+                <section id="rune-resonance-summary" class="hidden"><div id="rune-resonance-list"></div></section>
+                <section id="rune-stats-summary" class="hidden" aria-label="属性层数">
+                    <div id="rune-stats-list"></div>
+                </section>
+            </div>
+            <div id="rune-management-panel" hidden class="hidden">
+                <span id="rune-management-inventory-count"></span>
+                <div id="rune-management-inventory"><span id="rune-management-inventory-empty">暂无符文</span></div>
+                <button id="rune-merge-btn" onclick="game.ui_doRuneMerge()" disabled>合成</button>
+            </div>
 
             <!-- 药剂炼成面板（贤者药匣解锁） -->
-            <div id="rune-potion-panel" class="hidden">
+            <div id="rune-potion-panel" class="hidden" role="tabpanel" aria-labelledby="rune-tab-potion">
                 <div id="potion-alchemy-locked" class="text-xs text-slate-400/70 mb-3 leading-relaxed">
                     获得贤者药匣后，可在这里把符文炼成不消耗 SP 的药剂法术。
                 </div>
@@ -5487,7 +5479,7 @@
             </div><!-- end #rune-potion-panel -->
 
             <!-- 词条图鉴面板 -->
-            <div id="rune-codex-panel" class="hidden">
+            <div id="rune-codex-panel" class="hidden" role="tabpanel" aria-labelledby="rune-tab-codex">
                 <div class="flex items-center justify-between mb-3">
                     <div class="text-xs text-slate-400/60 tracking-widest uppercase">词条图鉴</div>
                     <div class="flex items-center gap-2">
@@ -5498,7 +5490,7 @@
                 <!-- 按符文筛选 -->
                 <div class="mb-3">
                     <div class="text-[10px] text-slate-500 mb-1.5">按符文筛选</div>
-                    <div id="rune-codex-filter-bar" class="flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
+                    <div id="rune-codex-filter-bar" role="group" aria-label="按符文筛选">
                         <!-- 由 JS 动态生成 -->
                     </div>
                 </div>
@@ -5510,12 +5502,12 @@
         </div>
 
         <!-- 符文选择弹出层 -->
-        <div id="rune-picker-overlay" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[400] flex items-end justify-center" onclick="game.ui_closeRunePicker()">
-            <div class="rune-picker-sheet w-full max-w-md bg-slate-900 border border-purple-700/50 rounded-t-2xl p-5 relative" onclick="event.stopPropagation()">
+        <div id="rune-picker-overlay" class="hidden fixed inset-0 bg-black/70 z-[400] flex items-end justify-center" onclick="game.ui_closeRunePicker()">
+            <div class="rune-picker-sheet alch-riveted-panel w-full relative" onclick="event.stopPropagation()">
                 <!-- [新增] 词条预览提示框 -->
-                <div id="runeword-preview-tooltip" class="hidden absolute left-1/2 -translate-x-1/2 bottom-full mb-4 w-[90%] bg-slate-800 border-2 border-amber-500/50 rounded-xl p-3 shadow-[0_0_30px_rgba(0,0,0,0.8)] z-[500] pointer-events-none">
+                <div id="runeword-preview-tooltip" class="hidden absolute left-1/2 -translate-x-1/2 bottom-full mb-4 w-[90%] p-3 z-[500] pointer-events-none">
                     <div class="flex items-center gap-2 mb-2">
-                        <span class="text-amber-400 text-sm">✨</span>
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/></svg>
                         <span class="text-amber-200 text-xs font-bold tracking-widest uppercase">预览新触发词条</span>
                     </div>
                     <div id="runeword-preview-content" class="space-y-2">
@@ -5524,15 +5516,15 @@
                 </div>
 
                 <div class="flex justify-between items-center mb-4">
-                    <div class="text-sm text-purple-200 font-bold tracking-wider">选择符文放入格子</div>
-                    <div class="text-[10px] text-slate-500 italic">长按可预览词条效果</div>
+                    <div class="rune-picker-title">选择符文放入格子</div>
+                    <div class="rune-picker-hint">长按可预览词条效果</div>
                 </div>
                 
                 <div id="rune-picker-detail"></div>
                 <div id="rune-picker-list" class="flex flex-wrap gap-3 max-h-48 overflow-y-auto custom-scrollbar">
                     <!-- 由 JS 动态生成 -->
                 </div>
-                <button onclick="game.ui_closeRunePicker()" class="mt-4 w-full py-2 text-slate-400 hover:text-white text-sm border border-slate-700 rounded-lg transition-colors">取消</button>
+                <button onclick="game.ui_closeRunePicker()" class="rune-picker-cancel mt-4 w-full">取消</button>
             </div>
         </div>
     </div>
@@ -5750,8 +5742,14 @@
         <div class="truth-book-shell flex flex-col w-full h-full min-h-0 overflow-hidden p-3 md:p-5">
             <!-- Header（实底固定，不透字） -->
             <div class="truth-book-header alch-shell-header flex justify-between items-center mb-2.5 pb-2 border-b border-slate-800 shrink-0">
-                <h2 id="truth-book-title" class="text-xl md:text-2xl font-[Cinzel] text-cyan-400 drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]">真理之书 <span class="text-xs text-slate-400">玩法图鉴</span></h2>
-                <button id="truth-book-close" type="button" onclick="game.ui_closeTruthBook()" aria-label="关闭真理之书" class="truth-book-close w-10 h-10 flex items-center justify-center rounded-full bg-slate-800 text-slate-300 hover:bg-red-900/40 hover:text-red-400 transition-all">✕</button>
+                <h2 id="truth-book-title" class="flex items-center gap-2 text-xl md:text-2xl">
+                    <svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#cfaa5c" stroke-width="2" aria-hidden="true">
+                        <path d="M5 5h21v22H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM9 5v22M13 10h8M13 22h8"/>
+                        <path d="m15 16 4-4h10v8H19z" fill="#463114"/><path d="M21 16h4" stroke="#ffe598"/>
+                    </svg>
+                    真理之书 <span class="text-xs">玩法图鉴</span>
+                </h2>
+                <button id="truth-book-close" type="button" onclick="game.ui_closeTruthBook()" aria-label="关闭真理之书" class="truth-book-close flex items-center justify-center">✕</button>
             </div>
 
             <div class="truth-book-body flex flex-1 min-h-0 overflow-hidden gap-3 md:gap-5">
@@ -5766,9 +5764,9 @@
                 </div>
 
                 <!-- Right: Detail & Demo -->
-                <div id="truth-detail-panel" class="flex-1 flex flex-col min-h-0 bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden relative shadow-2xl">
-                    <div id="truth-empty-state" class="absolute inset-0 flex flex-col items-center justify-center text-slate-700">
-                        <span class="text-6xl mb-4 opacity-50">🔮</span>
+                <div id="truth-detail-panel" class="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+                    <div id="truth-empty-state" class="absolute inset-0 flex flex-col items-center justify-center">
+                        <svg width="52" height="52" viewBox="0 0 48 48" fill="none" stroke="#a6823c" stroke-width="2" aria-hidden="true"><path d="M24 14Q14 6 4 9v26q10-3 20 5 10-8 20-5V9q-10-3-20 5v26M10 17l8 3m-8 5 8 3m12-8 8-3m-8 11 8-3"/></svg>
                         <p class="font-[Cinzel] tracking-widest text-sm">选择条目查看详情</p>
                     </div>
 
@@ -5794,7 +5792,7 @@
 
                         <div id="truth-detail-scroll" class="truth-detail-scroll alch-scroll-list p-3 md:p-4 border-b border-slate-800 bg-[#0b0f1b] custom-scrollbar">
                             <div id="truth-item-desc" class="text-slate-300 text-xs leading-relaxed"></div>
-                            <button id="truth-entry-action" type="button" hidden style="display:none;" class="mt-3 items-center justify-center self-start border border-cyan-500/40 bg-cyan-950/50 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-900/60"></button>
+                            <button id="truth-entry-action" type="button" hidden style="display:none;" class="mt-3 items-center justify-center self-start px-3 py-1.5 text-xs font-bold"></button>
                         </div>
 
                         <div class="truth-demo-stage flex-1 min-h-0 flex flex-col bg-[#070a12] overflow-hidden">
@@ -5808,14 +5806,14 @@
                                 </div>
                             </div>
 
-                            <div class="truth-demo-canvas-wrap flex-1 min-h-[260px] relative bg-[#020617] overflow-hidden">
+                            <div class="truth-demo-canvas-wrap flex-1 min-h-0 relative overflow-hidden">
                                 <canvas id="truth-demo-canvas" class="w-full h-full block"></canvas>
                             </div>
 
                             <div class="truth-demo-bottom-bar shrink-0 px-2.5 py-1.5 bg-[#0b0f1b] border-t border-[#2b3342] flex items-center justify-between gap-2">
                                 <div id="truth-demo-caption" class="text-[11px] font-bold text-[#f3dfaa] truncate flex-1 min-w-0"></div>
-                                <div id="truth-demo-log" class="font-mono text-[10px] text-[#67e8f9] truncate max-w-[38%] shrink-0 text-right"></div>
-                                <div id="truth-sim-time" class="text-[10px] text-[#94a3b8] font-mono shrink-0">0000</div>
+                                <div id="truth-demo-log" class="truncate max-w-[38%] shrink-0 text-right"></div>
+                                <div id="truth-sim-time" class="alch-lcd shrink-0">0000</div>
                             </div>
                         </div>
                     </div>
@@ -5830,16 +5828,13 @@
             
             <div class="relic-title-block alch-shell-header text-center shrink-0">
                 <h2 class="text-3xl font-bold text-[#f3dfaa] font-[Cinzel] mb-1">古代遗物</h2>
-                <p class="text-[#cbd3dc] text-xs">点选其一后确认，或轻触 ⓘ 查看详情</p>
+                <p class="text-[#cbd3dc] text-xs">选择一件遗物，确认后获得</p>
             </div>
 
-            <div id="relic-container" class="flex-1 min-h-0 flex items-center justify-center gap-3 w-full max-w-4xl">
-            </div>
-
-            <div id="relic-action-bar" class="alch-shell-footer shrink-0 flex flex-wrap items-center justify-center gap-3 w-full max-w-md pt-2">
-                <button onclick="game.ui_closeRelicSelection()" id="relic-skip-to-shop-btn" style="display:none;border-radius:0;" class="px-4 py-2 bg-[#141923] border-2 border-[#3c4657] text-[#cbd3dc] text-xs font-bold cursor-pointer">
-                    返回商店
-                </button>
+            <div id="relic-container" class="flex-1 min-h-0 w-full"></div>
+            <section id="relic-preview-panel" aria-label="所选遗物效果" aria-live="polite" hidden></section>
+            <div id="relic-action-bar" class="alch-shell-footer shrink-0">
+                <button type="button" id="relic-skip-to-shop-btn" style="display:none">返回商店</button>
             </div>
         </div>
     </div>
@@ -5852,12 +5847,18 @@
 
     <!-- ==================== 暂停页面（外框严禁竖滚，头底固定，仅 #pause-scroll-region 内滚） ==================== -->
     <div id="phase-pause" class="ui-overlay hidden-phase alch-viewport-shell" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-        <div class="pause-dialog-shell flex flex-col w-full h-full min-h-0 overflow-hidden">
+        <div class="pause-dialog-shell alch-riveted-panel flex flex-col w-full h-full min-h-0 overflow-hidden">
             
             <!-- 页头（实底固定） -->
             <div class="pause-dialog-header alch-shell-header shrink-0 flex items-center justify-between px-5 mb-4">
                 <div>
-                    <h2 id="pause-title" class="text-2xl font-bold text-[#f3dfaa] font-[Cinzel] tracking-wide">炼金暂停台</h2>
+                    <h2 id="pause-title" class="flex items-center gap-2 text-2xl font-bold tracking-wide">
+                        <svg width="32" height="32" viewBox="0 0 32 32" stroke="#d5ae63" stroke-width="2" fill="none" aria-hidden="true">
+                            <path d="M12 2h8m-4 0v5M5 6l4 4m18-4-4 4"/><circle cx="16" cy="18" r="12" fill="#211b14"/>
+                            <circle cx="16" cy="18" r="9" stroke="#7a5426"/><path d="M13.5 13v10m5-10v10" stroke="#ffe299" stroke-width="3"/>
+                        </svg>
+                        炼金暂停台
+                    </h2>
                 </div>
                 <button type="button" onclick="game.ui_closePause()" aria-label="关闭暂停菜单并继续游戏" style="border-radius:0;" class="pause-close-button w-9 h-9 flex items-center justify-center bg-[#181d25] border-2 border-[#3c4657] text-[#f0f3f5] transition-all text-lg">&#x2715;</button>
             </div>
@@ -5879,38 +5880,40 @@
                     <button type="button" class="pause-setting-row" id="pause-mute-row" onclick="game.sys_toggleMute(); game.ui_syncPauseSettings();">
                         <span class="ps-icon" id="pause-mute-icon">🔊</span>
                         <span class="ps-label">音效</span>
-                        <span class="ps-badge" id="pause-mute-badge">开启</span>
+                        <span class="ps-badge alch-toggle" id="pause-mute-badge">开启</span>
                     </button>
 
                     <button type="button" class="pause-setting-row" id="pause-damage-numbers-row" onclick="game.sys_toggleDamageNumbers(); game.ui_syncPauseSettings();">
                         <span class="ps-icon">🔢</span>
                         <span class="ps-label">伤害数字</span>
-                        <span class="ps-badge" id="pause-damage-numbers-badge">开启</span>
+                        <span class="ps-badge alch-toggle" id="pause-damage-numbers-badge">开启</span>
                     </button>
 
                     <button type="button" class="pause-setting-row" id="pause-crt-row" onclick="game.sys_toggleCrt(); game.ui_syncPauseSettings();">
                         <span class="ps-icon">📺</span>
                         <span class="ps-label">复古扫描线</span>
-                        <span class="ps-badge" id="pause-crt-badge">关闭</span>
+                        <span class="ps-badge alch-toggle" id="pause-crt-badge">关闭</span>
                     </button>
 
                     <button type="button" class="pause-setting-row" id="pause-art-mode-row" onclick="game.sys_toggleArtMode()">
                         <span class="ps-icon">👾</span>
                         <span class="ps-label">像素画风（切换后重新载入）</span>
-                        <span class="ps-badge" id="pause-art-mode-badge">开启</span>
+                        <span class="ps-badge alch-toggle" id="pause-art-mode-badge">开启</span>
                     </button>
 
                     <!-- 音量控制滑块 -->
                     <div class="pause-volume-row">
                         <span class="ps-icon">🔊</span>
                         <span class="ps-label">音效音量</span>
-                        <input type="range" id="pause-sfx-volume" class="pause-volume-slider" min="0" max="100" value="100" aria-label="音效音量" oninput="game.sys_setSfxVolume(this.value / 100)">
+                        <input type="range" id="pause-sfx-volume" class="pause-volume-slider alch-slider" min="0" max="100" value="100" aria-label="音效音量" oninput="game.sys_setSfxVolume(this.value / 100); game.ui_syncPauseSettings(this)">
+                        <output class="alch-lcd is-amber" id="pause-sfx-volume-value" for="pause-sfx-volume">100%</output>
                     </div>
 
                     <div class="pause-volume-row">
                         <span class="ps-icon">🎵</span>
                         <span class="ps-label">音乐音量</span>
-                        <input type="range" id="pause-bgm-volume" class="pause-volume-slider" min="0" max="100" value="100" aria-label="音乐音量" oninput="game.sys_setBgmVolume(this.value / 100)">
+                        <input type="range" id="pause-bgm-volume" class="pause-volume-slider alch-slider" min="0" max="100" value="100" aria-label="音乐音量" oninput="game.sys_setBgmVolume(this.value / 100); game.ui_syncPauseSettings(this)">
+                        <output class="alch-lcd is-amber" id="pause-bgm-volume-value" for="pause-bgm-volume">100%</output>
                     </div>
 
                     <button type="button" class="pause-setting-row active" id="pause-audio-mode-row" onclick="game.sys_toggleAudioMode(); game.ui_syncPauseSettings();">
@@ -5922,7 +5925,7 @@
                     <button type="button" class="pause-setting-row active" id="pause-ambience-row" onclick="game.sys_toggleWorkshopAmbience(); game.ui_syncPauseSettings();">
                         <span class="ps-icon">🕯️</span>
                         <span class="ps-label" style="white-space:nowrap;">工坊环境音</span>
-                        <span class="ps-badge active" id="pause-ambience-badge">开启</span>
+                        <span class="ps-badge alch-toggle active" id="pause-ambience-badge">开启</span>
                     </button>
 
                     <div class="pause-perf-row">

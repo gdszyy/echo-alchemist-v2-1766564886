@@ -26,7 +26,7 @@
  */
 
 import { loot_calcRuneDrop } from './loot_system.js';
-import { getPegInfusionBlockReason } from './rune_config.js';
+import { getPegInfusionBlockReason, RUNE_DB } from './rune_config.js';
 
 const CENTER_CELL_INDEX = 4;
 
@@ -64,6 +64,10 @@ function getRuneId(entry) {
     if (typeof entry === 'string') return entry; // 向后兼容旧格式
     if (typeof entry === 'object' && entry.id) return entry.id; // 新格式
     return null;
+}
+
+function getRuneLevel(entry) {
+    return entry?.level > 0 ? entry.level : 1;
 }
 
 /**
@@ -188,6 +192,10 @@ function calcRuneBaseStats(runeGrid, runeDb) {
     return baseStats;
 }
 
+function isCoreAxisWord(word) {
+    return word.pattern?.length === 3 && word.spellFormula?.shape !== 'loose_line';
+}
+
 /**
  * findRunewordSpellMatches - 按词条法阵公式查找所有匹配轴线
  *
@@ -204,7 +212,7 @@ function calcRuneBaseStats(runeGrid, runeDb) {
 function findRunewordSpellMatches(runeword, idGrid) {
     const pattern = runeword.pattern || [];
     const formula = runeword.spellFormula || {};
-    if (formula.shape === 'loose_line' || pattern.length !== 3) {
+    if (!isCoreAxisWord(runeword)) {
         return findLooseLineMatches(pattern, idGrid);
     }
     return findCoreAxisMatches(pattern, idGrid, formula);
@@ -219,9 +227,7 @@ function findRunewordSpellMatches(runeword, idGrid) {
  * @returns {number[][]}
  */
 function findCoreAxisMatches(pattern, idGrid, formula = {}) {
-    const centerSlot = Number.isInteger(formula.centerSlot) ? formula.centerSlot : 1;
-    const centerRune = pattern[centerSlot];
-    const outerPattern = pattern.filter((_, idx) => idx !== centerSlot);
+    const { coreRuneId: centerRune, outerRuneIds: outerPattern } = getAxisIngredients(pattern, formula);
     const endpointOrder = formula.endpointOrder || 'flex';
     const matches = [];
 
@@ -230,12 +236,8 @@ function findCoreAxisMatches(pattern, idGrid, formula = {}) {
     }
 
     for (const indices of CORE_AXIS_PATHS) {
-        const centerIndexInPath = indices.indexOf(CENTER_CELL_INDEX);
-        if (centerIndexInPath === -1) continue;
-        if (idGrid[indices[centerIndexInPath]] !== centerRune) continue;
-
-        const endpointIndices = indices.filter(idx => idx !== CENTER_CELL_INDEX);
-        const endpointRunes = endpointIndices.map(idx => idGrid[idx]);
+        const [left, , right] = indices;
+        const endpointRunes = [idGrid[left], idGrid[right]];
         if (endpointRunes.some(r => r === null || r === undefined)) continue;
 
         const endpointsMatch = endpointOrder === 'fixed'
@@ -248,6 +250,14 @@ function findCoreAxisMatches(pattern, idGrid, formula = {}) {
     }
 
     return matches;
+}
+
+function getAxisIngredients(pattern, formula) {
+    const centerSlot = Number.isInteger(formula?.centerSlot) ? formula.centerSlot : 1;
+    return {
+        coreRuneId: pattern[centerSlot],
+        outerRuneIds: pattern.filter((_, index) => index !== centerSlot),
+    };
 }
 
 /**
@@ -330,7 +340,180 @@ function sequenceMatchesPatternUnordered(sliceRunes, pattern) {
     return patternKeys.every(key => patternCounts[key] === filteredCounts[key]);
 }
 
+// ==================== 法阵缺口与可用材料 ====================
+
+/** 用解析器的实际匹配路径定位词条，不能把不同路径激活的格子拼成一条轴。 */
+export function analyzeRuneGridAxes(grid = [], inventory = [], runewordDb = []) {
+    const ids = grid.map(getRuneId);
+    const owned = new Set(inventory.map(getRuneId));
+    const axes = CORE_AXIS_PATHS.map((cells, axisIndex) => ({
+        axisIndex, cells: [...cells], status: 'idle', activeRuneword: null, almostMatches: [],
+    }));
+
+    for (const word of runewordDb) {
+        if (word.pattern?.length !== 3) continue;
+        const matches = findRunewordSpellMatches(word, ids);
+        for (const path of matches) {
+            const axis = axes.find(({ cells }) => cells.every((cell, i) => cell === path[i]));
+            if (!axis || axis.activeRuneword) continue;
+            axis.activeRuneword = { ...word, level: matches.length };
+            axis.status = 'active';
+        }
+    }
+
+    for (const axis of axes) {
+        if (axis.activeRuneword) continue;
+        const placed = axis.cells.map(cell => ids[cell] ?? null);
+        if (placed.filter(Boolean).length !== 2) continue;
+        const gap = placed.indexOf(null);
+        for (const word of runewordDb) {
+            if (!isCoreAxisWord(word)) continue;
+            const { coreRuneId, outerRuneIds: [left, right] } = getAxisIngredients(word.pattern, word.spellFormula);
+            const orientations = [[left, coreRuneId, right]];
+            if (left !== right && word.spellFormula?.endpointOrder !== 'fixed') {
+                orientations.push([right, coreRuneId, left]);
+            }
+            const expected = orientations.find(order => placed.every((id, i) => i === gap || id === order[i]));
+            if (!expected) continue;
+            const neededRuneId = expected[gap];
+            axis.almostMatches.push({
+                runeword: word, missingCell: axis.cells[gap], neededRuneId,
+                ownedInInventory: owned.has(neededRuneId),
+            });
+        }
+        if (axis.almostMatches.length) axis.status = 'almost';
+    }
+    return axes;
+}
+
+function countRuneIds(entries) {
+    const counts = new Map();
+    for (const entry of entries) {
+        const id = getRuneId(entry);
+        if (id) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    return counts;
+}
+
+/** 中心只占用一枚。端点按每轴用量计算，允许端点同名或与中心同名。 */
+export function findFormableRunewords(grid = [], inventory = [], runewordDb = []) {
+    const counts = countRuneIds(grid.slice(0, 9).concat(inventory));
+    const active = parseRuneGrid(grid, runewordDb).activatedRunewords;
+    const levels = new Map(active.map(word => [word.id, word.level]));
+    const formable = [];
+    for (const word of runewordDb) {
+        if (!word.pattern?.length) continue;
+        const isCore = isCoreAxisWord(word);
+        const { coreRuneId, outerRuneIds } = isCore
+            ? getAxisIngredients(word.pattern, word.spellFormula)
+            : { coreRuneId: null, outerRuneIds: [...word.pattern] };
+        if (isCore && !counts.has(coreRuneId)) continue;
+        let maxLevel = isCore ? MAX_CORE_AXIS_RUNEWORD_LEVEL : 1;
+        for (const [id, perAxis] of countRuneIds(outerRuneIds)) {
+            const available = (counts.get(id) || 0) - (id === coreRuneId ? 1 : 0);
+            maxLevel = Math.min(maxLevel, Math.floor(available / perAxis));
+        }
+        if (maxLevel < 1) continue;
+        const currentLevel = levels.get(word.id) || 0;
+        formable.push({
+            id: word.id, runeword: word, maxLevel, isCurrentlyActive: currentLevel > 0,
+            currentLevel, coreRuneId, outerRuneIds,
+        });
+    }
+    return formable.sort((a, b) => a.isCurrentlyActive - b.isCurrentlyActive
+        || b.maxLevel - a.maxLevel
+        || (a.runeword.name || a.id).localeCompare(b.runeword.name || b.id, 'zh-CN'));
+}
+
 // ==================== 符文合成与重铸系统 ====================
+
+/** 同 ID、同等级的网格与背包材料，索引始终指向调用方的原数组。 */
+export function findMergeableRuneGroups(runeGrid = [], runeInventory = []) {
+    const groups = new Map();
+    const collect = (entry, index, zone) => {
+        const id = getRuneId(entry);
+        if (!id) return;
+        const level = getRuneLevel(entry);
+        const key = `${id}::${level}`;
+        if (!groups.has(key)) {
+            groups.set(key, { id, level, totalCount: 0, gridIndices: [], inventoryIndices: [] });
+        }
+        const group = groups.get(key);
+        group[zone].push(index);
+        group.totalCount++;
+    };
+    runeGrid.slice(0, 9).forEach((entry, i) => collect(entry, i, 'gridIndices'));
+    runeInventory.forEach((entry, i) => collect(entry, i, 'inventoryIndices'));
+    return [...groups.values()]
+        .filter(group => group.totalCount >= 3)
+        .map(group => ({
+            ...group, mergeCount: Math.floor(group.totalCount / 3), usesGrid: group.gridIndices.length > 0,
+        }))
+        .sort((a, b) => b.usesGrid - a.usesGrid || b.level - a.level
+            || b.totalCount - a.totalCount || a.id.localeCompare(b.id));
+}
+
+/** 先确定全部消耗位置，再原地合成。中心、激活格、低序号格依次优先保留。 */
+export function rune_merge_smart(id, level, runeGrid, runeInventory, runewordDb = null) {
+    const group = findMergeableRuneGroups(runeGrid, runeInventory)
+        .find(candidate => candidate.id === id && candidate.level === level);
+    if (!group) {
+        return {
+            success: false, result: null, upgradedGridIndex: null,
+            consumedFromGrid: 0, consumedFromInventory: 0, error: '材料不足 3 枚',
+        };
+    }
+    const { gridIndices, inventoryIndices, usesGrid } = group;
+    if (usesGrid && runewordDb) {
+        const { activatedCells } = parseRuneGrid(runeGrid, runewordDb);
+        gridIndices.sort((a, b) => activatedCells.has(b) - activatedCells.has(a) || a - b);
+    }
+    const upgradedGridIndex = gridIndices.includes(CENTER_CELL_INDEX) ? CENTER_CELL_INDEX : gridIndices[0] ?? null;
+    const fromInventory = inventoryIndices.slice(usesGrid ? -2 : -3);
+    const consumedFromGrid = 3 - fromInventory.length;
+    const result = { id, level: level + 1 };
+    for (const index of fromInventory.reverse()) runeInventory.splice(index, 1);
+    if (usesGrid) {
+        runeGrid[upgradedGridIndex] = result;
+        const others = gridIndices.filter(index => index !== upgradedGridIndex);
+        for (let i = 1; i < consumedFromGrid; i++) runeGrid[others.pop()] = null;
+    } else {
+        runeInventory.push(result);
+    }
+    return {
+        success: true, result, upgradedGridIndex,
+        consumedFromGrid, consumedFromInventory: fromInventory.length, error: null,
+    };
+}
+
+const REFORGE_RARITY_WEIGHT = { common: 0, rare: 10, epic: 40, legendary: 80 };
+
+/** 仅推荐背包下标，不移除材料，也不触发重铸的随机掉落。 */
+export function selectReforgeCandidates(inventory = [], grid = [], runewordDb = [], runeDb = RUNE_DB) {
+    const empty = { indices: [], expectedLevel: 1, hasHighValueWarning: false };
+    if (inventory.length < 3) return empty;
+    const needed = new Set(findFormableRunewords(grid, inventory, runewordDb)
+        .filter(word => !word.isCurrentlyActive)
+        .flatMap(word => word.runeword.pattern));
+    const rarities = new Map(runeDb.map(rune => [rune.id, rune.rarity]));
+    const candidates = [];
+    inventory.forEach((entry, index) => {
+        const id = getRuneId(entry);
+        if (!id) return;
+        const level = getRuneLevel(entry);
+        const rarity = rarities.get(id) ?? entry.rarity ?? 'common';
+        const score = level * 100 + (REFORGE_RARITY_WEIGHT[rarity] ?? 0) + (needed.has(id) ? 25 : 0);
+        candidates.push({ index, level, rarity, score });
+    });
+    if (candidates.length < 3) return empty;
+    const selected = candidates.sort((a, b) => a.score - b.score).slice(0, 3);
+    return {
+        indices: selected.map(rune => rune.index),
+        expectedLevel: Math.max(1, Math.floor(selected.reduce((sum, rune) => sum + rune.level, 0) / 3)),
+        hasHighValueWarning: selected.some(rune =>
+            rune.level >= 2 || rune.rarity === 'epic' || rune.rarity === 'legendary'),
+    };
+}
 
 /**
  * _removeRuneFromInventory - 从 runeInventory 中移除一个符文对象（精确匹配 id 和 level）
@@ -487,6 +670,27 @@ function rune_reforge(runeObjects, runeInventory, game) {
     return { success: true, result: reforgedRune, error: null };
 }
 
+function comparePlacement(grid, cellIndex, runeEntry, runewordDb) {
+    const nextGrid = [...grid];
+    nextGrid[cellIndex] = runeEntry;
+    const before = parseRuneGrid(grid, runewordDb).activatedRunewords;
+    const after = parseRuneGrid(nextGrid, runewordDb).activatedRunewords;
+    const previousLevels = new Map(before.map(word => [word.id, word.level]));
+    const gains = after.filter(word => word.level > (previousLevels.get(word.id) || 0));
+    return { before, after, previousLevels, gains };
+}
+
+/** 新增和升阶返回放置后的词条，降阶和消失返回放置前的词条。 */
+export function predictPlacementDetails(grid = [], cellIndex, runeEntry, runewordDb = []) {
+    const { before, after, previousLevels, gains } = comparePlacement(grid, cellIndex, runeEntry, runewordDb);
+    const nextLevels = new Map(after.map(word => [word.id, word.level]));
+    return {
+        newRunewords: gains.filter(word => !previousLevels.has(word.id)),
+        upgradedRunewords: gains.filter(word => previousLevels.has(word.id)),
+        lostRunewords: before.filter(word => word.level > (nextLevels.get(word.id) || 0)),
+    };
+}
+
 /**
  * getNewRunewordsOnPlacement - 预测在特定格子放入特定符文后，会新增哪些词条
  *
@@ -497,24 +701,8 @@ function rune_reforge(runeObjects, runeInventory, game) {
  * @returns {Array<Object>} 新增激活的词条对象数组
  */
 function getNewRunewordsOnPlacement(currentGrid, cellIndex, runeEntry, runewordDb) {
-    // 1. 获取当前激活的词条 ID 集合
-    const { activatedRunewords: currentActive } = parseRuneGrid(currentGrid, runewordDb);
-    const currentIds = new Set(currentActive.map(rw => rw.id));
-
-    // 2. 模拟放入符文后的网格
-    const nextGrid = [...currentGrid];
-    nextGrid[cellIndex] = runeEntry;
-
-    // 3. 获取放入后激活的词条
-    const { activatedRunewords: nextActive } = parseRuneGrid(nextGrid, runewordDb);
-
-    // 4. 找出新增的词条（ID 不在原集合中，或者等级提升了）
-    // 注意：由于 parseRuneGrid 返回的 level 是匹配路径数，如果同一个词条激活了更多路径，也算“新触发/增强”
-    return nextActive.filter(rw => {
-        const oldRw = currentActive.find(old => old.id === rw.id);
-        if (!oldRw) return true; // 完全新增
-        return rw.level > oldRw.level; // 等级提升（激活了更多路径）
-    });
+    // 旧接口按数据库顺序混排新增与升阶。
+    return comparePlacement(currentGrid, cellIndex, runeEntry, runewordDb).gains;
 }
 
 /**

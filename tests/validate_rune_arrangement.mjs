@@ -186,20 +186,20 @@ test('picker and summary report actual layers for level 1 and 3', () => {
         const rune = makeRune(cryo, level);
         const { game, elements } = fixture([rune]);
         game.ui_openRunePicker(0);
-        assert.ok(elements.get('rune-picker-detail').innerHTML.includes('装入后，冰霜共鸣累积 ' + level + ' 层。'));
+        assert.ok(elements.get('rune-picker-detail').innerHTML.includes('装入后，冰霜属性层数 +' + level + '（'));
         game._ui_updateRuneStatsDisplay(calcRuneBaseStats([rune, makeRune(pierce)], RUNE_DB));
         const copy = elements.get('rune-stats-list').children.map(child => child.textContent).join(' ');
-        assert.match(copy, /同属性层数达到门槛后激活共鸣/);
+        assert.doesNotMatch(copy, /同属性层数|共鸣|属性分阶强化已随/);
         assert.ok(copy.includes('冰霜 ' + level + ' 层'));
         assert.match(copy, /穿透 1 层/);
         assert.doesNotMatch(copy, /基础属性|加成|[+]/);
     }
 });
 
-test('summary heading and battlefield accessible name use resonance layer wording', () => {
+test('compact layer summary and battlefield retain accessible names', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     const emplacement = readFileSync(new URL('../src/pixel/emplacement.js', import.meta.url), 'utf8');
-    assert.match(html, /id="rune-stats-summary"[^>]*>\s*<div[^>]*>共鸣层数<\/div>/);
-    assert.match(emplacement, /'参与已激活词条':'计入属性共鸣层数'/);
+    assert.match(html, /id="rune-stats-summary"[^>]*aria-label="属性层数"[^>]*>\s*<div id="rune-stats-list"/);
+    assert.match(emplacement, /'参与已激活词条'\s*:\s*'计入属性共鸣层数'/);
     assert.doesNotMatch(emplacement, /提供基础加成/);
 });

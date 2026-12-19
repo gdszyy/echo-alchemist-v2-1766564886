@@ -5983,65 +5983,65 @@ html.art-pixel.px-kit-ready #meta-mode-toggle button.meta-mode-btn.is-active {
     border-color: #f4c856;
 }
 .we-infusion-drag-title {
-    font-size: 11px;
-    font-weight: 700;
-    color: #f3dfaa;
+    color: #e3d2b4;
+    font-size: 12px;
+    line-height: 1.45;
 }
 .we-infusion-tray {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 6px;
+    display: grid;
+    gap: 7px;
+    margin-top: 7px;
 }
-.we-rune-drag-chip {
+#module-editor-layer .we-rune-drag-chip {
     display: inline-flex;
+    flex: 1;
     align-items: center;
-    gap: 4px;
-    padding: 5px 8px;
-    font-size: 11px;
-    font-weight: 700;
-    color: #f8fafc;
-    background: #141923;
-    border: 1.5px solid #a6823c;
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    color: #f7e9ce;
+    background: linear-gradient(110deg, #382c1f, #201e1e 50%, #161517);
+    border-color: #82663f;
     cursor: grab;
     touch-action: none;
     user-select: none;
 }
-.we-rune-drag-chip:hover:not(:disabled) {
-    border-color: #fde047;
-    background: #1e293b;
+.we-rune-drag-chip .we-rune-chip-ico {
+    font-size: 18px;
+    color: #f3d28a;
 }
-.we-rune-drag-chip.is-selected {
-    border-color: #fde047;
-    background: #291f0d;
-    color: #fef08a;
-    box-shadow: 0 0 0 1px #fde047;
+.we-rune-drag-chip .we-rune-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
-.we-rune-drag-chip.is-blocked,
-.we-rune-drag-chip:disabled {
-    opacity: 0.72;
-    border-style: dashed;
-    border-color: #475569;
-    background: #10151f;
-    color: #94a3b8;
-    cursor: not-allowed;
+.we-rune-drag-chip b {
+    margin-left: auto;
+    color: #ffe19d;
+    font-variant-numeric: tabular-nums;
+}
+#module-editor-layer .we-rune-drag-chip.is-blocked {
+    color: #aba69e;
+    border-color: #484339;
+    background: #191819;
+    touch-action: pan-y;
 }
 .we-infusion-empty {
-    font-size: 11px;
-    color: #94a3b8;
+    color: #c4b9aa;
+    font-size: 12px;
 }
 .we-rune-drag-ghost {
     position: fixed;
-    transform: translate(-50%, -50%);
+    transform: translate(-50%, 14px);
     z-index: 9999;
     pointer-events: none;
-    padding: 6px 10px;
+    padding: 5px 9px;
     font-size: 12px;
     font-weight: 800;
-    color: #fef08a;
-    background: rgba(10, 14, 24, 0.92);
-    border: 2px solid #f4c856;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+    color: #ffe5a0;
+    background: #221b13;
+    border: 1px solid #f4c856;
+    box-shadow: 0 4px 12px #0009;
 }
 html.art-pixel.px-kit-ready #meta-start-button {
     border-image: none !important;
@@ -6762,3 +6762,206 @@ html.art-pixel.px-kit-ready .vbc-card.has-info-btn button.vbc-info-btn {
 #phase-selection.is-replace-ammo #confirm-selection-btn:active:enabled { box-shadow: inset 0 2px var(--ea-jade-rim) !important; }
 #phase-selection.is-replace-ammo .replace-ammo-header .ammo-fusion-entry { letter-spacing: 0 !important; }
 #phase-selection.is-replace-ammo .replace-ammo-header .ammo-fusion-entry:disabled { text-wrap: balance; }
+
+/* Wave 11 • I-10 thermometer and M5 damage instruments. The drawer owns scrolling. */
+#info-drawer .enemy-info-tabs .tab-btn,
+#info-drawer .enemy-info-close,
+#info-drawer #info-drawer-transcendent-codex-btn {
+    border-radius: 0 !important;
+}
+
+#info-drawer .enemy-info-tabs .tab-btn {
+    color: #cbd3dc !important;
+    background: #10131c !important;
+}
+
+#info-drawer .enemy-info-tabs .tab-btn.active {
+    color: #f3dfaa !important;
+    background: #181d25 !important;
+    border-image: none !important;
+    box-shadow: inset 0 -2px #d4a644;
+}
+
+#info-drawer #damage-stats-container {
+    --damage-ink: #f0f3f5;
+    --damage-brass: #f3dfaa;
+    --damage-bevel: inset 1px 1px #394352, inset -2px -2px #07060c;
+    color: var(--damage-ink);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
+}
+
+#info-drawer #damage-stats-container :is(div, button, span) {
+    border-radius: 0 !important;
+}
+
+#info-drawer #damage-stats-container :is(.alch-riveted-panel, .damage-stats-nav) {
+    background-color: #141923;
+    border: 2px solid #544326;
+    box-shadow: var(--damage-bevel);
+    color: var(--damage-ink);
+    padding: 12px 14px;
+}
+
+#info-drawer #damage-stats-container .damage-shot-card {
+    border-color: #3c4657;
+}
+
+#info-drawer #damage-stats-container .damage-stats-nav {
+    padding: 4px;
+    gap: 4px;
+}
+
+#info-drawer .damage-nav-center { gap: 4px; }
+
+#info-drawer .damage-nav-center,
+#info-drawer .damage-total {
+    color: var(--damage-brass);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#info-drawer #damage-stats-container .damage-nav-btn,
+#info-drawer .damage-shot-number {
+    flex: none;
+    color: #f3dfaa;
+    background: #181d25;
+    border: 1px solid #a6823c;
+    padding: 2px 8px;
+    box-shadow: var(--damage-bevel);
+    font-weight: 700;
+}
+
+#info-drawer #damage-stats-container .damage-nav-btn {
+    min-width: 36px !important;
+    min-height: 36px !important;
+}
+
+#info-drawer #damage-stats-container .damage-nav-btn:active {
+    box-shadow: inset 2px 2px #07060c;
+}
+
+#info-drawer .damage-nav-btn:focus-visible {
+    outline: 2px solid #f3dfaa;
+    outline-offset: 1px;
+}
+
+#info-drawer #damage-stats-container .damage-dps-pill.alch-lcd {
+    background: #051011;
+    border: 2px solid #7a4e14;
+    box-shadow: inset 1px 2px #020708, inset 0 -1px #364336;
+    padding: 3px 4px;
+    color: #ffda79;
+    font: 14px/1.25 "Alchemy Seven", Consolas, "Microsoft YaHei", monospace !important;
+    font-variant-numeric: tabular-nums !important;
+    text-shadow: 0 0 3px #f6ad2844;
+    letter-spacing: 0;
+}
+
+#info-drawer #damage-stats-container span:is(.damage-live-gem, .damage-gem) {
+    display: inline-block;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50% !important;
+    background: #fc8076;
+    box-shadow: inset 1px 1px #ffffff75, inset -1px -1px #0005;
+}
+
+#info-drawer .damage-plate-heading {
+    gap: 4px;
+    flex-wrap: wrap;
+    font-weight: 700;
+}
+
+#info-drawer .damage-attr-chip {
+    padding: 2px 5px;
+    border: 1px solid #3c4657;
+    background: #0a0d12;
+    font-weight: 700;
+}
+
+#info-drawer .damage-muted { color: #cbd3dc; }
+#info-drawer .damage-legend { border-top: 1px solid #3c4657; }
+#info-drawer .damage-source-key { background-color: #cbd3dc; }
+
+/* The glass and graduations sit above the fill without changing segment widths. */
+#info-drawer #damage-stats-container :is(.damage-proportions.alch-tube, .damage-attr-track) {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    height: 10px;
+    background: #0a0d12;
+    border: 1px solid #3c4657;
+    box-shadow: inset 0 2px #040509;
+}
+
+#info-drawer #damage-stats-container .damage-proportions.alch-tube {
+    display: flex;
+    height: 14px;
+    padding: 0;
+    border-inline: 4px solid #a6823c;
+}
+
+#info-drawer .damage-proportions.alch-tube::after,
+#info-drawer .damage-attr-track::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(90deg, transparent 0 11px, #07060c70 11px 12px);
+    box-shadow: inset 0 2px #ffffff42, inset 0 -2px #07060c66;
+}
+
+/* I-10. Keep the live fill's signed left/width and use the existing zero marker. */
+#info-drawer #tab-status > div:has(> #info-temp-bar) {
+    position: relative;
+    height: 16px;
+    overflow: hidden;
+    border: 2px solid #7a4e14;
+    border-radius: 0;
+    background: linear-gradient(90deg, #19354a, #0a0d12 49%, #0a0d12 51%, #49241b);
+}
+
+#info-drawer #info-temp-bar {
+    border-radius: 0;
+    background-color: #f97316 !important;
+    box-shadow: inset 0 2px #ffffff4d, inset 0 -2px #07060c66;
+}
+
+/* The status renderer anchors cold fills on the right. Override the pixel palette’s fixed orange. */
+#info-drawer #info-temp-bar[style*="transform-origin: right"] {
+    background-color: #67c8ef !important;
+}
+
+#info-drawer #tab-status > div:has(> #info-temp-bar)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-left: 4px solid #a3e3ff;
+    border-right: 4px solid #ff9563;
+    background: repeating-linear-gradient(90deg, #f3dfaa99 0 1px, transparent 1px 5%) top / 100% 4px no-repeat;
+}
+
+#info-drawer #info-temp-bar + div {
+    position: absolute;
+    inset: 0 auto 0 50%;
+    transform: translateX(-50%);
+    width: 6px;
+    z-index: 1;
+    border-radius: 0;
+    background: linear-gradient(90deg, #7a4e14, #f3dfaa 45%, #d4a644 65%, #7a4e14);
+}
+
+#info-drawer #info-temp-text {
+    color: #f0f3f5 !important;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #info-drawer #info-temp-bar,
+    #info-drawer .damage-attr-track > div { transition: none; }
+}

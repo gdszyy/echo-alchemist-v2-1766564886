@@ -454,32 +454,32 @@
    - 容器 9-Slice：rune_grid_bg_9s.png
    - 4 态格子：rune_slot_idle / hover / filled / highlight（一次性 place 动画）
    ===================================================== */
-#rune-grid-container {
-    border-image-source: url('../../assets/ui/panels/rune_grid_bg_9s.png');
-    border-image-slice: 32 32 32 32 fill;
-    border-image-width: 16px;
-    border-image-outset: 4px;
-    border-image-repeat: stretch;
-    padding: 8px !important;
-}
-
-.rune-grid-cell {
-    background: url('../../assets/ui/sprites/rune_slot_idle.png') center/contain no-repeat !important;
+/* 符文盘使用等距方槽，连线在同一坐标系的槽位中心之间穿过。 */
+#phase-rune-launcher #rune-grid-container {
+    position: relative;
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+    place-items: center;
+    width: min(100%, clamp(180px, 27dvh, 210px));
+    aspect-ratio: 1;
+    gap: 0 !important;
+    padding: 0 !important;
+    margin: 0 auto;
     border: none !important;
-    border-radius: 0 !important;
-    transition: filter 0.18s ease, transform 0.18s ease;
+    border-image: none !important;
 }
-.rune-grid-cell:hover {
-    background-image: url('../../assets/ui/sprites/rune_slot_hover.png') !important;
-    filter: drop-shadow(0 0 6px rgba(168,85,247,0.55));
+#phase-rune-launcher .rune-grid-cell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 80%;
+    aspect-ratio: 1;
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color .15s, box-shadow .15s;
 }
-.rune-grid-cell[data-state="filled"] {
-    background-image: url('../../assets/ui/sprites/rune_slot_filled.png') !important;
-}
-.rune-grid-cell[data-active="1"] {
-    filter: drop-shadow(0 0 8px rgba(168,85,247,0.85));
-}
-
 /* 一次性放置确认光圈：使用 ::after 叠加 highlight 96×96 贴图 + 弹性缩放 */
 .rune-grid-cell.rune-slot-place {
     position: relative;
@@ -1367,17 +1367,21 @@
     padding: 0;
 }
 
-#rune-grid-container {
-    width: min(100%, 228px);
-    max-width: 228px !important;
-    aspect-ratio: 1 / 1;
+#phase-rune-launcher #rune-launcher-content:not(.hidden) {
+    min-width: 0;
+    gap: 8px;
+    padding: 0 3px 12px;
+    scroll-padding: 6px;
+}
+#phase-rune-launcher #rune-launcher-content > * {
+    flex: none;
+    min-width: 0;
+    max-width: 100%;
     box-sizing: border-box;
-    gap: 10px !important;
-    padding: 14px !important;
-    border-image-source: url('../../assets/ui/panels/rune_grid_v2_9s.png') !important;
-    border-image-slice: 32 32 32 32 fill;
-    border-image-width: 24px;
-    border-image-repeat: stretch;
+}
+#phase-rune-launcher .rune-launcher-card > [hidden],
+#phase-rune-launcher .rune-launcher-card [hidden] {
+    display: none !important;
 }
 
 #rune-inventory-container,
@@ -1498,12 +1502,14 @@
     white-space: nowrap;
 }
 
-@media (max-width: 420px) {
-    #phase-rune-launcher > .rune-launcher-card {
-        padding: 14px !important;
-        gap: 10px;
+/* 移动炼金台自带顶栏，不再给战斗 HUD 留 72px 空位。 */
+@media (max-width: 640px) {
+    #phase-rune-launcher.alch-viewport-shell {
+        padding-top: max(8px, env(safe-area-inset-top, 0px)) !important;
     }
+}
 
+@media (max-width: 420px) {
     #phase-rune-launcher .rune-launcher-card h2 {
         font-size: 0.96rem !important;
     }
@@ -1517,8 +1523,12 @@
         padding-right: 4px !important;
     }
 
-    #rune-grid-container {
-        max-width: 210px !important;
+    /* 每格 56px，格距 8px。让 SVG 轴线和三列槽位共享同一中心点。 */
+    #phase-rune-launcher #rune-grid-container {
+        width: min(100%, 192px);
+    }
+    #phase-rune-launcher #rune-grid-container .rune-grid-cell {
+        width: calc(100% - 8px);
     }
 }
 

@@ -41,6 +41,8 @@ import {
     BurnEffect, ElectrocuteEffect, VenomEffect, WindMarkEffect,
     BounceArcEffect, ScatterBurstEffect, EchoRippleEffect
 } from './effects/particles.js';
+import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
+import { hasRelic, relicSkillCap } from './relic_passives.js';
 import { Enemy, setEnemyAudioProvider } from './entities/enemy.js';
 import { Projectile, setProjectileAudioProvider } from './entities/projectile.js';
 import { RUNE_DB } from './rune_config.js';
@@ -2541,6 +2543,11 @@ class DropBall {
 
         markScoredPeg(peg) {
             this.lastScoringPegKey = this._getPegTriggerKey(peg);
+            // Count only scored contacts, including barrier pegs. Charge orbs can arrive later or in pairs.
+            if (this.session) {
+                this.session._totalPegHits = (this.session._totalPegHits || 0) + 1;
+                if (peg.type === 'pink') this.session._pinkPegHits = (this.session._pinkPegHits || 0) + 1;
+            }
         }
 
         // [新增] 处理钉子交互（同化、突变、升级）
@@ -3160,8 +3167,10 @@ class DropBall {
                             return { type: 'slot', slotType: 'relic', pos: this.pos };
                         } else if (slot.type === 'skill_point') {
                             // V15.4：SP 已满 → 溢出转超频（由 02 的 combat_skillOverclock_add 消费）。
-                            const _spMax = Number(game.maxSkillPoints)
-                                || (typeof CONFIG !== 'undefined' ? Number(CONFIG?.gameplay?.maxSkillPoints) : 0) || 3;
+                            const baseCap = Number(game.maxSkillPoints) || Number(CONFIG.gameplay?.maxSkillPoints) || 3;
+                            const _spMax = hasRelic(game, 'rune_siphon')
+                                ? relicSkillCap(game, baseCap + getCampaignModifier(game, 'sp_capacity'))
+                                : baseCap;
                             if ((Number(game.skillPoints) || 0) >= _spMax
                                 && typeof game.combat_skillOverclock_add === 'function') {
                                 slot.hit = true;
@@ -3207,7 +3216,13 @@ class DropBall {
                                 () => {
                                     // --- C. 到达回调 (On Arrive) ---
                                     // 只有当球飞到时，才真正增加点数
-                                    game.spawn_addSkillPoint(1);
+                                    if (hasRelic(game, 'rune_siphon')) {
+                                        game.skillPoints = Math.min(_spMax, (game.skillPoints || 0) + 1);
+                                        game.ui?.updateSkillPoints?.(game.skillPoints);
+                                        game.ui?.updateSkillBar?.(game.skillPoints, game.activeSkills);
+                                    } else {
+                                        game.spawn_addSkillPoint(1);
+                                    }
 
                                     // 触发 UI 闪光特效
                                     // 重新获取一次 DOM，因为 addSkillPoint 可能重绘了它们

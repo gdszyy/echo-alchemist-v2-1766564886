@@ -211,6 +211,9 @@ console.log('Rune launcher loadout persistence validation');
     const { game, counters } = makeGame({ runeGrid: [null, null, null, null, equipped, null, null, null, null] });
     game.ui_initRuneGrid();
     document.getElementById('rune-cell-4').dispatch('click');
+    check(game._selectedGridCellIdx === 4 && game.runeGrid[4] === equipped && counters.saves === 0,
+        'first click selects the equipped rune for move/swap without saving');
+    document.getElementById('rune-cell-4').dispatch('click');
     check(game.runeGrid[4] === null && game.runeInventory.includes(equipped), 'manual unequip returns rune to inventory');
     check(counters.gridUpdates === 1 && counters.saves === 1, 'manual unequip refreshes and saves exactly once');
 }

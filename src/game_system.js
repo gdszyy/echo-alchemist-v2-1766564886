@@ -13,6 +13,7 @@
  * - 弹珠选择切换 (sys_toggleMarbleSelection)
  * - 分数乘数重置 (sys_resetMultiplier)
  */
+import { calcDesperationMultiplier, relicSkillCap } from './relic_passives.js';
 import {
     Vec2,
     showToast,
@@ -1114,6 +1115,10 @@ export const game_system = {
         this.isWorkshopAiming = false;
         this._lastFiredAmmoSnapshot = null; // [bullet-charge-fix] 上回合实际发射的子弹快照
         this._combatAmmoRound = null;
+        this._mirrorMagazineRound = null;
+        this._skillCastDamageBuffRound = null;
+        this._potionCastDamageBuffRound = null;
+        this._potionNextShotAttrBoost = 0;
         this._ammoFailureRound = null;
         this._ammoHistory = [];
         this.ownedRelics = [];
@@ -2255,9 +2260,9 @@ export const game_system = {
                     if (idx === 0) r.multicast = (r.multicast || 0) + 1;
                 });
             } else if (chosenPlan === 'alchemy') {
-                const maxSp = isCampaign100fMode(this)
+                const maxSp = relicSkillCap(this, isCampaign100fMode(this)
                     ? 3 + getCampaignModifier(this, 'sp_capacity')
-                    : CONFIG.gameplay?.maxSkillPoints || 3;
+                    : CONFIG.gameplay?.maxSkillPoints || 3);
                 if (typeof this.skillPoints === 'number') {
                     this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
                     if (typeof this.ui_updateSkillBar === 'function') this.ui_updateSkillBar();
@@ -2371,9 +2376,9 @@ export const game_system = {
                     if (idx === 0) r.multicast = (r.multicast || 0) + 1;
                 });
             } else if (chosenPlan === 'alchemy') {
-                const maxSp = isCampaign100fMode(this)
+                const maxSp = relicSkillCap(this, isCampaign100fMode(this)
                     ? 3 + getCampaignModifier(this, 'sp_capacity')
-                    : CONFIG.gameplay?.maxSkillPoints || 3;
+                    : CONFIG.gameplay?.maxSkillPoints || 3);
                 if (typeof this.skillPoints === 'number') {
                     this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
                 }
@@ -2791,6 +2796,9 @@ export const game_system = {
 
     // Every lethal damage path pays the same reserved relic or Boss rune reward.
     sys_dispatchEnemyDeathLoot(enemy) {
+        if (enemy.active === false && enemy.hp <= 0 && !enemy._breachRewardClaimed) {
+            this.combat_grantSmugglerKillRune?.(enemy);
+        }
         if (enemy.type !== 'boss') return this.sys_tryQueueEnemyRoundReward(enemy);
         if (enemy.active !== false || !(enemy.hp <= 0)
             || enemy._bossDeathLootDispatched || enemy._breachRewardClaimed) return;
@@ -3268,9 +3276,9 @@ export const game_system = {
             const roundNow = this.round || 1;
             if (this.firstSkillChargeUnlocked && this._lastSpGrantRound !== roundNow) {
                 this._lastSpGrantRound = roundNow;
-                const spCap = isCampaign100fMode(this)
+                const spCap = relicSkillCap(this, isCampaign100fMode(this)
                     ? 3 + getCampaignModifier(this, 'sp_capacity')
-                    : CONFIG?.gameplay?.maxSkillPoints || 3;
+                    : CONFIG?.gameplay?.maxSkillPoints || 3);
                 this.skillPoints = Math.min(spCap, (this.skillPoints || 0) + 1);
             }
             if (typeof this.combat_recomputeActiveSkills === 'function') {
@@ -3447,7 +3455,7 @@ export const game_system = {
                 };
                 this.fateMomentContext = { active: true, ...this.pendingSelectionMode, type: rewardType };
                 if (Array.isArray(this._lastFiredAmmoSnapshot) && this._lastFiredAmmoSnapshot.length > 0) {
-                    this._chargedAmmoQueue = workshopCloneRecipes(this._lastFiredAmmoSnapshot).map(recipe => ({
+                    this._chargedAmmoQueue = workshopCloneRecipes(this._lastFiredAmmoSnapshot.filter(r => !r._isMirrorPhantom)).map(recipe => ({
                         ...recipe,
                         finalHits: 0,
                         multicast: recipe.multicast || 0,
@@ -5296,6 +5304,10 @@ export const game_system = {
                 score: this.score,
                 scoreMultiplier: this.scoreMultiplier || 1.0,
                 _roundFirstShotId: this._roundFirstShotId ?? null,
+                _mirrorMagazineRound: this._mirrorMagazineRound ?? null,
+                _skillCastDamageBuffRound: this._skillCastDamageBuffRound ?? null,
+                _potionCastDamageBuffRound: this._potionCastDamageBuffRound ?? null,
+                _potionNextShotAttrBoost: this._potionNextShotAttrBoost || 0,
                 shotIdCounter: this.shotIdCounter ?? 0,
                 // 实体
                 enemies: enemiesData,
@@ -5643,6 +5655,10 @@ export const game_system = {
             this.round = state.round || 1;
             this.score = state.score || 0;
             this.scoreMultiplier = state.scoreMultiplier || 1.0;
+            this._mirrorMagazineRound = state._mirrorMagazineRound ?? null;
+            this._skillCastDamageBuffRound = state._skillCastDamageBuffRound ?? null;
+            this._potionCastDamageBuffRound = state._potionCastDamageBuffRound ?? null;
+            this._potionNextShotAttrBoost = state._potionNextShotAttrBoost === 2 ? 2 : 0;
             this._roundFirstShotId = Number.isSafeInteger(state._roundFirstShotId)
                 && state._roundFirstShotId >= 0 ? state._roundFirstShotId : null;
             const savedShotCounter = Number.isSafeInteger(state.shotIdCounter) ? state.shotIdCounter : 0;
@@ -6444,7 +6460,6 @@ export const game_system = {
     /**
      * @method _calcDesperationMult
      * @description [绝境之刃] 计算当前最近敌人距离失败线的格数，返回伤害倍率。
-     * 距离 0 格: x1.5，距离 1 格: x1.25，距离 2 格: x1.125，距离 3 格以上: x1.0
      * @returns {number} 伤害倍率（最小为 1.0）
      */
     _calcDesperationMult() {
@@ -6463,13 +6478,6 @@ export const game_system = {
         }
 
         // 将像素距离转换为格数（以 enemyHeight 为一格）
-        const gridDist = minDist / enemyH;
-
-        // 按格数返回倍率：0格 +50%, 1格 +25%, 2格 +12.5%, 3格以上无加成
-        if (gridDist < 0.5)       return 1.50;  // 0 格（几乎贴着失败线）
-        else if (gridDist < 1.5)  return 1.25;  // 1 格
-        else if (gridDist < 2.5)  return 1.125; // 2 格
-        else if (gridDist < 3.5)  return 1.0625;// 3 格（轻微加成，让玩家感知到效果）
-        return 1.0; // 3 格以上：无加成
+        return calcDesperationMultiplier(minDist / enemyH);
     },
 };

@@ -12,6 +12,7 @@
  */
 
 import { CONFIG } from '../config.js';
+import { hasRelic } from '../relic_passives.js';
 import { audio } from '../audio.js';
 import { pxIconHtml, runShopItemIconSpec } from '../pixel/icon_html.js';
 import { workshop_system } from './workshop_hud.js';
@@ -50,6 +51,12 @@ function escapeHtml(value) {
 
 function countAffordable(items, fragments, market = null) {
     return (items || []).filter(it => isMerchantStock(it) && fragments >= marketItemPrice(it, market)).length;
+}
+
+// A visit can span multiple rounds. Only sys_activateRunShopVisit resets this counter.
+function hasFreeRefresh(game, marketContext) {
+    return (game.runShopRefreshes || 0) === 0 && hasRelic(game, 'fate_reroll_token')
+        && (!marketContext || marketContext.market.stock > 0);
 }
 
 function isStarterBoostVisit(game) {
@@ -678,7 +685,8 @@ export const run_shop = {
         this._runShopReason = reason;
 
         const fragments = this.runFragments || 0;
-        const affordableCount = countAffordable(this.runShopInventory, fragments, campaignMarketContext(this));
+        const marketContext = campaignMarketContext(this);
+        const affordableCount = countAffordable(this.runShopInventory, fragments, marketContext);
         const profile = getStageShopProfile(this.round || 1, this.chapter);
 
         let overlay = document.getElementById('run-shop-offer-overlay');
@@ -698,7 +706,7 @@ export const run_shop = {
         const reasonText = reason === 'boss'
             ? '首领余波未散，提灯拾荒商带来了稀有蓝图与秘宝。'
             : `${profile.loreQuote}`;
-        const openDisabled = affordableCount <= 0;
+        const openDisabled = affordableCount <= 0 && !hasFreeRefresh(this, marketContext);
         const openDisabledReason = openDisabled ? '当前没有买得起的商品' : '';
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
@@ -805,7 +813,9 @@ export const run_shop = {
         const inventory = Array.isArray(this.runShopInventory) ? this.runShopInventory : [];
         const marketContext = campaignMarketContext(this);
         const fragments = this.runFragments || 0;
-        const refreshCost = cfg.runShopRefreshCost || 5;
+        const refreshes = this.runShopRefreshes || 0;
+        const freeRefresh = hasFreeRefresh(this, marketContext);
+        const refreshCost = freeRefresh ? 0 : (cfg.runShopRefreshCost || 5);
         const portraitFallbackUrl = renderMerchantPortraitDataUrl(84);
 
         const itemsHtml = inventory.map((it, i) => {
@@ -855,9 +865,9 @@ export const run_shop = {
         }).join('');
 
         const canRefresh = fragments >= refreshCost && (!marketContext || marketContext.market.stock > 0);
-        const refreshText = marketContext && marketContext.market.stock <= 0 ? '本次库存已售罄' : canRefresh
-            ? `刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})`
-            : `刷新 (${refreshCost} ${RUN_FRAGMENT_ICON}) · 差 ${refreshCost - fragments}`;
+        let refreshText = freeRefresh ? '免费刷新（0 碎片）' : `刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})`;
+        if (marketContext && marketContext.market.stock <= 0) refreshText = '本次库存已售罄';
+        else if (!canRefresh) refreshText += ` · 差 ${refreshCost - fragments}`;
 
         const hasDepart = typeof session.onDepart === 'function';
 
@@ -913,12 +923,11 @@ export const run_shop = {
         if (refreshBtn && canRefresh) {
             refreshBtn.addEventListener('click', () => {
                 if (!this._runShopSession?.active || this._runShopSession.id !== sessionId) return;
+                if ((this.runShopRefreshes || 0) !== refreshes) return;
                 if ((this.runFragments || 0) < refreshCost) {
                     if (window.showToast) window.showToast('碎片不足');
                     return;
                 }
-                this.runFragments -= refreshCost;
-                audio.playShopPurchase?.('refresh');
                 const count = marketContext ? Math.min(marketContext.market.stock, cfg.runShopItemsPerOffer || 6)
                     : (cfg.runShopItemsPerOffer || 6);
                 const receipt = marketReceipt(this.runShopInventory);
@@ -926,7 +935,9 @@ export const run_shop = {
                 if (receipt) this.runShopInventory.push(receipt);
                 this._runShopInventoryGeneratedForRound = getRunShopVisitKey(this);
                 ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
-                this.runShopRefreshes = (this.runShopRefreshes || 0) + 1;
+                this.runFragments = (this.runFragments || 0) - refreshCost;
+                this.runShopRefreshes = refreshes + 1;
+                audio.playShopPurchase?.('refresh');
                 if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
                 this.ui_updateMetaCurrency?.();
                 this.ui_renderRunShop();

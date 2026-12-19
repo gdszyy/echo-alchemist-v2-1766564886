@@ -18,6 +18,7 @@
  * 重构历史：
  * - Task 2.2: 从 entities.js 中提取
  */
+import { hasRelic, explosionMult, frozenHitMult } from '../relic_passives.js';
 import { CONFIG } from '../config.js';
 import { Vec2 } from '../utils/math_utils.js';
 import { Particle, SlashEffect } from '../effects/particles.js';
@@ -59,6 +60,11 @@ import { circleEnemyContact, traceEnemyContact } from '../combat/collision_shape
 class Projectile {
     constructor(x, y, vel, config, isCopy = false, shotId = null, isLast = false, combatHost = null) {
         this.combatHost = combatHost;
+        const relicOwner = combatHost ?? globalThis.game;
+        if (config._kitPellet) {
+            isCopy = true;
+            config.isScatterChild = true;
+        }
         const random = combatHost?.combatRandom || Math.random;
         this.pos = new Vec2(x, y);
         this.vel = new Vec2(vel.x, vel.y); // 创建vel的副本，避免共享引用
@@ -77,6 +83,9 @@ class Projectile {
         this.attrScaling = Projectile.resolveAttrScaling(config);
         this.maxPierces = this.attrScaling.pierce.effectivePierces;
         this.maxBounces = this.attrScaling.bounce.effectiveBounces;
+        // @perf-impact: extend the existing projectile's durability, not the number of trail emitters.
+        if (this.maxPierces > 0 && hasRelic(relicOwner, 'tactical_kit_pierce')) this.maxPierces++;
+        if (this.maxBounces > 0 && hasRelic(relicOwner, 'surge_bounce')) this.maxBounces += 2;
         this._pierceEscalationPerHit = this.attrScaling.pierce.escalationPerHit;
         this._bounceMomentumPerBounce = this.attrScaling.bounce.momentumPerBounce;
         this._pierceEscalationMult = 1;
@@ -1286,8 +1295,10 @@ class Projectile {
         const triggerBonus = Number(this.config._echoChanceBonus) || 0;
         const chamberChanceBonus = this.config._echoChamberChanceBonus || 0;
         const chamberInheritBonus = this.config._echoChamberInheritBonus || 0;
-        const inheritRatio = Math.min(0.9, 0.5 + chamberInheritBonus);
-        const triggerChance = Math.min(1.0, baseChance + triggerBonus + chamberChanceBonus);
+        // @perf-impact: the per-shot echo cap above still applies to the increased chance.
+        const echoBonus = hasRelic(game, 'surge_echo') ? 0.15 : 0;
+        const inheritRatio = Math.min(0.9, 0.5 + chamberInheritBonus + echoBonus);
+        const triggerChance = Math.min(1.0, baseChance + triggerBonus + chamberChanceBonus + echoBonus);
 
         if (random() >= triggerChance) return;
 
@@ -1368,6 +1379,10 @@ class Projectile {
         let dmg = chargeFactor * this.overcharge * baseDmg * baseChargeMult * inherit * explosionMultiplier * (1 + overloadDamageMult);
         let radius = aoeBaseRadius + this._chargeCount * aoeRadiusPerCharge + overloadRadiusBonus;
         if (aoeBonus) radius *= 1.4;
+        // @perf-impact: the same budgeted blast uses the adjusted radius for damage and visuals.
+        const explosive = explosionMult(game);
+        radius *= explosive;
+        dmg *= explosive;
         dmg = Math.max(1, Math.ceil(dmg));
 
         const enemies = game.enemies || [];
@@ -1376,7 +1391,7 @@ class Projectile {
             const dx = en.pos.x - this.pos.x;
             const dy = en.pos.y - this.pos.y;
             if (dx * dx + dy * dy <= radius * radius) {
-                const r = en.takeDamage(dmg);
+                const r = en.takeDamage(dmg * frozenHitMult(game, en));
                 const hpDamage = r.hpDamage ?? r.actualDamage ?? 0;
                 if (typeof game.combat_recordDamage === 'function') {
                     game.combat_recordDamage(r.actualDamage, 'pyro', 'main', this.shotId);

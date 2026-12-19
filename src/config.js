@@ -437,7 +437,7 @@ const CONFIG = {
         tiltBoostDecay: 0.025,
         marbleRadius: 5.8,   // Collection marble radius; smaller balls make the pinboard feel less sparse.
         pegRadius: 4.0,      // Collection peg collision radius; kept fine to support denser module layouts.
-        maxMarbleSizeBonus: 1.6, // Size-up relic increment; smaller than before to preserve dense-board passability.
+        maxMarbleSizeBonus: 1.8, // Size-up relic increment; smaller than before to preserve dense-board passability.
         pinboardSpacingBuffer: 1.0, // Extra center-spacing buffer used by pinboard module generation.
         bulletRadius: 11,   // 【战斗阶段】弹丸半径 (原为11)
         bulletCopyRadius: 8, // 【战斗阶段】复制/散射弹丸半径
@@ -1395,11 +1395,11 @@ const CONFIG = {
 	        initSwordPegs: 0,
 	        baseDamage: 1,
         potionAlchemyFailRefundRatio: 0.35,
-        greedyWheelChance: 0.75,
+        greedyWheelChance: 0.70,
         greedyWheelIntervalFrames: 24,
         greedyWheelPreludeFrames: 22,
         greedyWheelFireDelayFrames: 10,
-        greedyWheelMaxChain: 48,
+        greedyWheelMaxChain: 4,
 	        laserLengthBonus: 0,    
         enemyShowTimeFrames:72,
         relicChoiceNum:4,
@@ -2173,20 +2173,25 @@ function getRelicGiftFragments() {
     return Math.max(1, Math.round((CONFIG.gameplay.runResourcePackFragments || 48) * 0.5));
 }
 
-function describeMarbleAffinity(type) {
+import { MARBLE_AFFINITY_PASSIVES } from './relic_passives.js';
+
+function describeMarbleAffinity(type, id) {
+    const opening = `${MARBLE_AFFINITY_PASSIVES[id].shortDesc}立即获得 ${getRelicGiftFragments()} 局内碎片。`;
     const name = CONFIG.ui.attributeDisplay[type].name;
     if (CONFIG.gameplay.bottomRewardOnlyTypes.includes(type)) {
-        return `提高${name}在研磨台底部奖励区出现的概率。`;
+        return opening + `提高${name}在研磨台底部奖励区出现的概率。`;
     }
     const assimilation = CONFIG.gameplay.assimilationChance[type] > 0
         ? `本局${name}弹珠同化钉子的概率变为 ${CONFIG.gameplay.assimilationDoubleMultiplier} 倍。`
         : '';
-    return `立即获得 ${getRelicGiftFragments()} 局内碎片。提高${name}弹珠出现的概率。${assimilation}`;
+    return `${opening}提高${name}弹珠出现的概率。${assimilation}`;
 }
 
 const RELIC_ECHO_RULE = Object.freeze({
-    threshold: 6,
-    bonus: 2,
+    threshold: 4,
+    bonusRatio: 0.25,
+    minBonus: 2,
+    bonus: 2, // Legacy card previews read this as the guaranteed minimum.
     attributes: Object.freeze(['cryo', 'pyro', 'lightning', 'laser', 'overcharge', 'wind', 'damage']),
 });
 
@@ -2195,7 +2200,7 @@ const RELIC_DB = [
     id: 'gigantism_relic', 
     name: '倍化之术', 
     icon: '🔮', 
-    desc: '永久提升弹珠体积，更容易击中钉子与槽位。', 
+    desc: '永久增大弹珠。单次研磨命中至少 10 次，成品基础伤害 +20%。',
     rarity: 'rare', 
     effect: 'permanent_size_up',
     maxStacks: 1,
@@ -2206,10 +2211,10 @@ const RELIC_DB = [
     // [v2 模块化] 旧 dimension_shard / dimension_crystal 行数遗物已移除，迁移为
     // pinboard_modules.js 中的 dim_shard_module / dim_crystal_module（高密度钉板模块），
     // 通过商店购买后挂载到模块槽位。
-    { id: 'stars_shines', name: '群星闪烁', icon: '✨', desc: describeMarbleAffinity('resonance'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'resonance', boost: 8, maxStacks: 1 },
-    { id: 'optical_lens', name: '聚焦透镜', icon: '🔭', desc: describeMarbleAffinity('laser'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'laser', boost: 10, maxStacks: 1 },
+    { id: 'stars_shines', name: '群星闪烁', icon: '✨', desc: describeMarbleAffinity('resonance', 'stars_shines'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'resonance', boost: 8, maxStacks: 1 },
+    { id: 'optical_lens', name: '聚焦透镜', icon: '🔭', desc: describeMarbleAffinity('laser', 'optical_lens'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'laser', boost: 10, maxStacks: 1 },
     //  1. 粉色钉子遗物
-    { id: 'pink_slime', name: '粉红凝胶', icon: '💗', desc: '每次研磨随机染粉 3 次，可能选中同一钉；碰中粉钉改变弹跳，不保证增加成品强度。可叠加。', rarity: 'common', effect: 'pink_peg_up', maxStacks: 5},
+    { id: 'pink_slime', name: '粉红凝胶', icon: '💗', desc: '每次研磨随机染粉 3 次。每次命中粉钉使成品伤害 +1，每多一层再加 0.5，合计向上取整。', rarity: 'common', effect: 'pink_peg_up', maxStacks: 5},
 
     //  2. 战斗底部反弹墙（诅咒：每次墙体接触最多消耗 1 层反弹/穿透，但不吞子弹）
     { id: 'energy_shield', name: '力场护盾', icon: '🛡️', desc: '战斗阶段：底部边界可反弹子弹。但子弹每次触碰墙体（左/右/顶/底）最多消耗一层反弹或穿透；若已无耐久，仍按普通墙体反弹，不会被墙吞没。', rarity: 'cursed', effect: 'combat_wall' ,maxStacks: 1},
@@ -2232,18 +2237,18 @@ const RELIC_DB = [
     // 槽数 +1 (slot_expander) 已从遗物池移除，迁移到局内商店出售
     // （详见 src/ui/run_shop.js 中 slot_unlock / slot_count 商品）。
     //  独立元素遗物
-    { id: 'cryo_stone', name: '永恒冻土', icon: '❄️', desc: describeMarbleAffinity('cryo'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'cryo', boost: 15, maxStacks: 1 },
-    { id: 'pyro_stone', name: '不灭火种', icon: '🔥', desc: describeMarbleAffinity('pyro'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'pyro', boost: 15, maxStacks: 1 },
-    { id: 'lightning_stone', name: '雷霆之怒', icon: '⚡', desc: describeMarbleAffinity('lightning'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'lightning', boost: 15, maxStacks: 1 },
+    { id: 'cryo_stone', name: '永恒冻土', icon: '❄️', desc: describeMarbleAffinity('cryo', 'cryo_stone'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'cryo', boost: 15, maxStacks: 1 },
+    { id: 'pyro_stone', name: '不灭火种', icon: '🔥', desc: describeMarbleAffinity('pyro', 'pyro_stone'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'pyro', boost: 15, maxStacks: 1 },
+    { id: 'lightning_stone', name: '雷霆之怒', icon: '⚡', desc: describeMarbleAffinity('lightning', 'lightning_stone'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'lightning', boost: 15, maxStacks: 1 },
 
     //  物理套装遗物
-    { id: 'tactical_kit_pierce', name: '穿透补给', icon: '↗', desc: describeMarbleAffinity('pierce'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'pierce', boost: 5, maxStacks: 1 },
-    { id: 'tactical_kit_scatter', name: '散射补给', icon: '🔱', desc: describeMarbleAffinity('scatter'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'scatter', boost: 5, maxStacks: 1 },
-    { id: 'tactical_kit_damage', name: '增幅补给', icon: '⚔️', desc: describeMarbleAffinity('damage'), rarity: 'common', effect: 'unlock_marble', marbleType: 'damage', boost: 5, maxStacks: 1, recommended: true, tags: ['伤害核心', '新手友好'], recommendTip: '18 局内碎片可在弹珠商店抽三颗，再上钉盘研磨。' },
+    { id: 'tactical_kit_pierce', name: '穿透补给', icon: '↗', desc: describeMarbleAffinity('pierce', 'tactical_kit_pierce'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'pierce', boost: 5, maxStacks: 1 },
+    { id: 'tactical_kit_scatter', name: '散射补给', icon: '🔱', desc: describeMarbleAffinity('scatter', 'tactical_kit_scatter'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'scatter', boost: 5, maxStacks: 1 },
+    { id: 'tactical_kit_damage', name: '增幅补给', icon: '⚔️', desc: describeMarbleAffinity('damage', 'tactical_kit_damage'), rarity: 'common', effect: 'unlock_marble', marbleType: 'damage', boost: 5, maxStacks: 1, recommended: true, tags: ['伤害核心', '新手友好'], recommendTip: '18 局内碎片可在弹珠商店抽三颗，再上钉盘研磨。' },
 
-    { id: 'explosive_ammo', name: '高爆火药', icon: '🧨', desc: describeMarbleAffinity('explosive'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'explosive', boost: 10, maxStacks: 1 },
-    { id: 'prism_shard', name: '七彩棱镜', icon: '🌈', desc: describeMarbleAffinity('rainbow'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'rainbow', boost: 5, maxStacks: 1 },
-    { id: 'russian_doll', name: '俄罗斯套娃', icon: '🪆', desc: describeMarbleAffinity('matryoshka'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'matryoshka', boost: 5, maxStacks: 1 },
+    { id: 'explosive_ammo', name: '高爆火药', icon: '🧨', desc: describeMarbleAffinity('explosive', 'explosive_ammo'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'explosive', boost: 10, maxStacks: 1 },
+    { id: 'prism_shard', name: '七彩棱镜', icon: '🌈', desc: describeMarbleAffinity('rainbow', 'prism_shard'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'rainbow', boost: 5, maxStacks: 1 },
+    { id: 'russian_doll', name: '俄罗斯套娃', icon: '🪆', desc: describeMarbleAffinity('matryoshka', 'russian_doll'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'matryoshka', boost: 5, maxStacks: 1 },
 
     // [v2 模块化] 旧的钉盘布局遗物（triangle_formation / diamond_formation /
     // sparse_interval / mirror_sync / wide_narrow）已从遗物池移除，迁移为
@@ -2251,20 +2256,19 @@ const RELIC_DB = [
     // mirror_module / wide_narrow_module，通过商店购买后挂载到模块槽位。
     // ==================== 属性弹珠解锁遗物 ====================
     // 倾向遗物的卡面与领取效果使用同一份奖励区、碎片和同化配置。
-    { id: 'surge_bounce', name: '弹性潮涌', icon: '🔵', desc: describeMarbleAffinity('bounce'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'bounce', boost: 10, maxStacks: 1 },
-    { id: 'surge_echo',   name: '回响潮涌', icon: '🔊', desc: describeMarbleAffinity('echo'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'echo',   boost: 10, maxStacks: 1 },
-    { id: 'surge_venom',  name: '剧毒潮涌', icon: '☠️', desc: describeMarbleAffinity('venom'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'venom',  boost: 10, maxStacks: 1 },
+    { id: 'surge_bounce', name: '弹性潮涌', icon: '🔵', desc: describeMarbleAffinity('bounce', 'surge_bounce'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'bounce', boost: 10, maxStacks: 1 },
+    { id: 'surge_echo',   name: '回响潮涌', icon: '🔊', desc: describeMarbleAffinity('echo', 'surge_echo'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'echo',   boost: 10, maxStacks: 1 },
+    { id: 'surge_venom',  name: '剧毒潮涌', icon: '☠️', desc: describeMarbleAffinity('venom', 'surge_venom'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'venom',  boost: 10, maxStacks: 1 },
 
     // ==================== 新手前期过渡遗物 ====================
-    // 炼金火药管：所有弹珠基础伤害 +2（可叠加3次），后期自然稀释
     {
         id: 'alchemist_powder_tube',
         name: '炼金火药管',
         icon: '⚗️',
-        desc: '你的所有弹珠基础伤害 +2。（最多叠加 3 次）',
+        desc: '每层使所有子弹基础伤害 +3、最终伤害 +10%，最多 3 层。',
         rarity: 'common',
         effect: 'flat_damage_up',
-        flatDamageValue: 2,
+        flatDamageValue: 3,
         maxStacks: 3,
         recommended: true,
         tags: ['伤害提升', '新手友好'],
@@ -2274,7 +2278,7 @@ const RELIC_DB = [
         id: 'guardian_barrier',
         name: '守护者结界',
         icon: '🔰',
-        desc: '获得 5 层防线屏障。敌人抵达防线前会被屏障拦停，之后每次移动撞击消耗 1 层屏障。',
+        desc: '获得 5 层防线屏障，每 3 轮恢复 1 层，恢复上限 5 层。持有两件时每 2 轮恢复 1 层，恢复上限 8 层。',
         rarity: 'common',
         effect: 'early_temp_shield',
         shieldValue: 5,
@@ -2285,15 +2289,15 @@ const RELIC_DB = [
     },
     {
         id: 'fate_reroll_token',
-        name: '命运重铸币',
+        name: '命运重铸币·商店刷新',
         icon: '🪙',
-        desc: '每次命运抉择可刷新一次弹珠候选。刷新会清空当前已选弹珠。',
+        desc: '每轮进入局内商店可免费刷新 1 次（并保留旧选珠刷新）',
         rarity: 'rare',
         effect: 'selection_reroll',
         maxStacks: 1,
         recommended: true,
         tags: ['选择优化', '弹珠刷新'],
-        recommendTip: '不满意当前弹珠池时可以重刷一次，帮助构筑更快成型。'
+        recommendTip: '每轮可免费刷新一次局内商店，也可刷新选珠候选。'
     },
     {
         id: 'relic_reroll_seal',
@@ -2350,7 +2354,7 @@ const RELIC_DB = [
         id: 'relic_sage_apothecary',
         name: '贤者药匣',
         icon: '🧪',
-        desc: '炼金强化：调制出的药剂法术初始装药与上限 +1，炼成失败或中断时返还局内碎片比例提升至 75%。',
+        desc: '施放药剂后，本轮子弹伤害 +35%，下一发主属性 +2。药剂初始装药与上限 +1，炼成失败或中断返还 75% 局内碎片。',
         rarity: 'legendary',
         effect: 'enhance_potion_alchemy',
         potionBonusCharges: 1,
@@ -2365,7 +2369,7 @@ const RELIC_DB = [
         id: 'smuggler_pouch_common',
         name: '走私者的行囊',
         icon: '🎒',
-        desc: '立即获得 2 个随机普通符文。',
+        desc: '立即获得 2 个随机普通符文，每 4 轮再获得 1 个普通符文。',
         rarity: 'common',
         effect: 'grant_runes',
         grantRarity: 'common',
@@ -2379,7 +2383,7 @@ const RELIC_DB = [
         id: 'smuggler_chest_rare',
         name: '走私者的宝箱',
         icon: '📦',
-        desc: '立即获得 2 个随机稀有符文。',
+        desc: '立即获得 2 个随机稀有符文，每击杀一个精英或首领再获得 1 个稀有符文。',
         rarity: 'rare',
         effect: 'grant_runes',
         grantRarity: 'rare',
@@ -2390,7 +2394,7 @@ const RELIC_DB = [
         id: 'smuggler_vault_epic',
         name: '走私者的密库',
         icon: '🗝️',
-        desc: '立即获得 2 个随机史诗符文。',
+        desc: '立即获得 2 个随机史诗符文，每个激活的符文词条使子弹最终伤害 +10%。',
         rarity: 'epic',
         effect: 'grant_runes',
         grantRarity: 'epic',
@@ -2401,7 +2405,7 @@ const RELIC_DB = [
         id: 'smuggler_sanctum_legendary',
         name: '走私者的圣所',
         icon: '🏛️',
-        desc: '立即获得 2 个随机传说符文。',
+        desc: '立即获得 2 个随机传说符文，每个激活的符文词条使子弹最终伤害 +15%。',
         rarity: 'legendary',
         effect: 'grant_runes',
         grantRarity: 'legendary',
@@ -2409,12 +2413,11 @@ const RELIC_DB = [
         maxStacks: 1
     },
 
-    // 绝境之刃：距离失败线越近，伤害加成越高（距离3格内才有明显加成）
     {
         id: 'desperation_blade',
         name: '绝境之刃',
         icon: '🩸',
-        desc: '战斗阶段：距离失败线越近，所有子弹伤害加成越高。距离 0 格 +50%，1 格 +25%，2 格 +12.5%，3 格以上无加成。',
+        desc: '最近敌人距防线 0、1、2、3、4 格时，子弹伤害分别 +65%、+45%、+30%、+18%、+10%。',
         rarity: 'cursed',
         effect: 'desperation_damage',
         maxStacks: 1
@@ -2436,12 +2439,11 @@ const RELIC_DB = [
         tags: ['伤害提升', '集火'],
         recommendTip: '聚焦残血敌人，单点击杀效率大幅提升！'
     },
-    // 技能共鸣核：每次击杀，技能充能条额外 +8%
     {
         id: 'rune_resonance_core',
         name: '技能共鸣核',
         icon: '💠',
-        desc: '战斗阶段：子弹每次击杀敌人，技能充能条额外 +8%。',
+        desc: '击杀额外获得 15% 技能充能。施放主动技能后，本轮子弹伤害 +20%。',
         rarity: 'rare',
         effect: 'rune_resonance_core',
         maxStacks: 1,
@@ -2453,7 +2455,7 @@ const RELIC_DB = [
         id: 'rune_siphon',
         name: '技能虹吸管',
         icon: '〽️',
-        desc: '战斗阶段：子弹每次命中都会额外获得 +2% 技能充能；若该次命中击杀敌人，改为 +4%。',
+        desc: '技能点上限 +1。命中额外获得 4% 技能充能，击杀时改为 10%。',
         rarity: 'rare',
         effect: 'rune_siphon',
         maxStacks: 1,
@@ -2476,40 +2478,38 @@ const RELIC_DB = [
         id: 'thunder_coil',
         name: '雷暴线圈',
         icon: '⚡',
-        desc: '战斗阶段：发射时将子弹的连射层数转化为闪电链保底次数；前 X 次闪电弹射概率变为 100%，然后清空连射。',
+        desc: '所有连射转为闪电，每层增加 1 层闪电、1 次必定连锁和 25% 连锁伤害。',
         rarity: 'epic',
         effect: 'thunder_coil',
         maxStacks: 1,
         tags: ['连射转化', '闪电构筑'],
-        recommendTip: '把多发火力改造成稳定的闪电弹射次数，不直接提高闪电层数。'
+        recommendTip: '连射越多，闪电层数、保底连锁次数和连锁伤害越高。'
     },
     {
         id: 'ember_fuse',
         name: '余烬保险丝',
         icon: '🧨',
-        desc: '战斗阶段：火焰造成燃烧时，过热敌人有概率引发小型爆炸并波及附近敌人。',
+        desc: '过热爆炸阈值降低 35（最低 60），爆炸伤害 +20%。',
         rarity: 'rare',
         effect: 'ember_fuse',
         maxStacks: 1,
         tags: ['火焰清场', '过热爆炸'],
         recommendTip: '把火焰的升温优势转成清场爆炸。'
     },
-    // 镜像弹夹：获得后立即将当前 ammoQueue 中伤害最高的子弹复制一份加入队列末尾
     {
         id: 'mirror_magazine',
         name: '镜像弹夹',
         icon: '🪞',
-        desc: '本轮弹匣有空槽时，复制一发综合属性最高的剩余弹到末尾。只增加本轮可发数，不增加三槽上限。',
+        desc: '每轮追加一发最强弹药的镜像，继承 65% 伤害。两层时继承 85% 伤害并增加 1 次弹射，不消耗库存。',
         rarity: 'rare',
         effect: 'mirror_magazine',
         maxStacks: 2
     },
-    // 末日计时器：每回合开始时，场上随机一个敌人受到 round×5 的固定伤害；若击杀则补触发，主触发每 5 次补触发上限 +1
     {
         id: 'doomsday_timer',
         name: '末日计时器',
         icon: '⏱️',
-        desc: '每回合开始时，对场上随机一个敌人造成 (回合数 × 5) 的固定真实伤害；若成功击杀敌人，则补触发。末日计时器每触发 5 次，补触发次数 +1。',
+        desc: '每轮随机打击一个敌人，伤害取轮数 ×12 与最大生命 20% 的较高值（首领 8%）。击杀可追击一次，每触发 5 轮追击上限 +1。',
         rarity: 'rare',
         effect: 'doomsday_timer',
         maxStacks: 1,
@@ -2517,32 +2517,29 @@ const RELIC_DB = [
         tags: ['持续伤害', '回合奖励'],
         recommendTip: '每回合自动削血，触发越久，击杀后的末日回响越多！'
     },
-    // 余韵回响：新成品最强单项到6加2，一颗一次，并列元素优先。
     {
         id: 'echo_reverberation',
         name: '余韵回响',
         icon: '🔔',
-        desc: '新研磨成品的最强合格属性达到 6，只给该项 +2，每颗一次。并列按冰、火、雷、激光、超载、风、基础伤害取前者；不追补旧弹。',
+        desc: '研磨时最高属性达到 4，额外获得该属性的 25%（四舍五入，至少 +2）。',
         rarity: 'rare',
         effect: 'echo_reverberation',
         maxStacks: 1
     },
-    // 元素注入器：获得后立即删除当前 ammoQueue 中最强和最弱的子弹，剩下那颗属性翻倍
     {
         id: 'element_injector',
         name: '元素注入器',
         icon: '💉',
-        desc: '只改本轮剩弹：三发删最强与最弱，两发留强者，支持的属性层数翻倍。不翻基础伤害、回响、剧毒或连射，下轮恢复基础匣。',
+        desc: '每轮首发吸收其余每发弹药最高属性的 35%（向上取整），不消耗其余弹药。',
         rarity: 'epic',
         effect: 'element_injector',
         maxStacks: 1
     },
-    // 属性协议：弹药配方含 4 种以上不同属性时，所有子弹基础伤害 +{该子弹携带属性种类数}
     {
         id: 'attribute_protocol',
         name: '属性协议',
         icon: '🧬',
-        desc: '若本回合弹药配方包含 4 种以上不同属性，每颗子弹的基础伤害 + 该子弹自身携带的属性种类数。',
+        desc: '含当前弹的剩余弹匣共有至少 3 种属性时，当前弹每种属性使伤害 +8%。',
         rarity: 'rare',
         effect: 'attribute_protocol',
         maxStacks: 1,
@@ -2568,7 +2565,7 @@ const RELIC_DB = [
         id: 'corridor_arc',
         name: '回廊电弧',
         icon: '⚡',
-        desc: '子弹每次撞击左/右墙壁，获得 +1 层闪电属性。每回合开始时，紧贴左右墙壁的敌人各有 50% 概率被闪电链击中（层数 = 回合数，伤害 = 当前弹药中三颗子弹的最高基础伤害）。',
+        desc: '子弹撞击左右墙壁获得 1 层闪电。每轮开始，距侧墙 72 像素内的敌人必受电击并触发闪电连锁。',
         rarity: 'epic',
         effect: 'corridor_arc',
         maxStacks: 1
@@ -2583,12 +2580,11 @@ const RELIC_DB = [
         effect: 'chaos_pact',
         maxStacks: 1
     },
-    // 贪婪轮盘（诅咒）：发射时 multicast 折算为伤害（每层 +damage×0.5），每发 75% 概率进入连续续转
     {
         id: 'greedy_wheel',
         name: '贪婪轮盘',
         icon: '🎲',
-        desc: '【诅咒】子弹发射时，所有连射层数清零并按每层 +(基础伤害 × 0.5) 折算为固定伤害。【收益】每次发射后有 75% 概率自动再发射一次；再发射也会继续以相同概率续转。',
+        desc: '连射清零，每层转为 50% 基础伤害。发射后最多连续补射 4 次，概率依次为 70%、55%、40%、25%。',
         rarity: 'cursed',
         effect: 'greedy_wheel',
         maxStacks: 1

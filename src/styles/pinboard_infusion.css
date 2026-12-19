@@ -1,79 +1,51 @@
-.we-infusion,
-.we-infusion *,
-.we-infusion *::before,
-.we-infusion *::after {
-    border-radius: 0 !important;
-}
-
-.we-infusion-buttons {
+.we-infusion-tools,
+.we-infusion-row,
+.we-infusion-target {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 6px 8px;
-}
-
-.we-infusion-actions-row {
-    display: inline-flex;
-    align-items: center;
     gap: 6px;
 }
 
-.we-infusion-confirm {
-    min-height: 36px;
-    padding: 0 10px;
-    font-size: 11px;
+.we-infusion-tools {
+    padding-bottom: 7px;
+    border-bottom: 1px solid #51402e;
 }
 
-.we-infusion-guide {
-    margin: 6px 0;
-    padding: 4px 8px;
-    background: #141824;
-    border: 1px solid #d4a644;
-    color: #fde9a6;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.02em;
+.we-infusion-tools .we-secondary,
+.we-infusion-target button {
+    flex: none;
 }
 
-.we-infusion-guide[hidden] {
+#module-editor-layer .we-auto-fuse {
+    flex: 0 0 88px;
+    color: #eed398;
+    border-color: #876b40;
+}
+
+#module-editor-layer .we-auto-fuse[aria-pressed="true"] {
+    color: #ffdb86;
+    background: #42301c;
+    border-color: var(--we-gold);
+}
+
+.we-blocked-runes {
+    width: 100%;
+    border-top: 1px solid #51402e;
+    color: var(--we-muted);
+}
+
+.we-blocked-runes summary {
+    line-height: 44px;
+    cursor: pointer;
+}
+
+.we-blocked-runes button {
+    margin: 0 4px 4px 0;
+}
+
+.we-infusion-target {
     display: none;
-}
-
-.we-infusion .we-secondary {
-    background: #161c2a;
-    border: 1.5px solid #94a3b8;
-    color: #f8fafc;
-    font-weight: 800;
-}
-
-.we-infusion [data-infusion-action="open"] {
-    border-color: #d4a644;
-    color: #fef3c7;
-    background: #231b0e;
-}
-
-.we-infusion .we-primary {
-    background: #7c5210;
-    border: 2px solid #fef08a;
-    color: #fffbeb;
-    font-weight: 900;
-}
-
-.we-infusion .we-primary:disabled,
-.we-infusion .we-secondary:disabled {
-    opacity: 1;
-    background: #141823;
-    border: 1.5px dashed #475569;
-    color: #cbd5e1;
-}
-
-/* Keep the existing lesson and wait event intact while the editor owns input.
-   Removing the editor restores the tutorial's original visibility automatically. */
-body:has(#module-editor-layer) #tutorial-card.is-gathering-compact {
-    visibility: hidden !important;
-    pointer-events: none !important;
-    transition: none !important;
 }
 
 .we-infusion-preview {
@@ -82,21 +54,45 @@ body:has(#module-editor-layer) #tutorial-card.is-gathering-compact {
     z-index: 0;
 }
 
-.we-infusion-buttons[hidden] {
+/* Leave the board hit-testable while a circle is being positioned. */
+.we-panel[data-infusion-targeting="true"] {
+    bottom: 2px;
+    padding: 4px;
+    gap: 0;
+    pointer-events: none;
+    box-shadow: inset 0 1px #ffe4ab42;
+}
+
+.we-panel[data-infusion-targeting="true"] > :not(.we-section),
+.we-panel[data-infusion-targeting="true"] .we-section > :not(.we-infusion),
+.we-panel[data-infusion-targeting="true"] .we-infusion > :not(.we-infusion-target) {
     display: none;
 }
 
-.we-infusion-buttons select {
-    min-width: 0;
+.we-panel[data-infusion-targeting="true"] .we-section {
+    padding: 0;
+    overflow: hidden;
 }
 
-.we-infusion .we-preview-copy {
+.we-panel[data-infusion-targeting="true"] .we-infusion-target {
+    display: flex;
+}
+
+#module-editor-layer .we-infusion-target button {
+    padding: 0 7px;
     font-size: 12px;
+    pointer-events: auto;
 }
 
-.we-panel[data-infusion-active] {
-    min-height: 0;
-    opacity: 0.32;
-    pointer-events: none;
-    transition: opacity 0.12s ease;
+#we-infusion-status {
+    flex: 1;
+    color: #f6dfa7;
+    font-size: 12px;
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+#module-editor-layer:has([data-infusion-targeting="true"]) .we-topbar {
+    visibility: hidden;
 }

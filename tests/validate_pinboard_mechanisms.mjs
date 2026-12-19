@@ -7,7 +7,7 @@ const entities = read('src/entities.js');
 const modules = read('src/pinboard_modules.js');
 const { MODULE_DEFS } = await import('../src/pinboard_modules.js');
 const { openPinboardPack } = await import('../src/pinboard_collection.js');
-const { buyPinboardShopItem } = await import('../src/ui/marble_shop_pinboards.js');
+const { buyPinboardShopItem, PINBOARD_SHOP_PRICE } = await import('../src/ui/marble_shop_pinboards.js');
 
 let passed = 0;
 let failed = 0;
@@ -46,8 +46,8 @@ for (const id of expectedModules) {
 const game = { _runId: 'mechanism-shop', runFragments: 24, currentModuleLayout: [],
     sys_getRunSavePoint: () => 'gathering_idle', sys_saveRunState: () => true };
 const purchase = buyPinboardShopItem(game, 'pack', { rng: () => 0.93 });
-check(purchase.ok && game.runFragments === 0 && purchase.pack.rarity === 'epic',
-    '24 fragments buy a rarity-bound voucher at the pinboard counter');
+check(purchase.ok && game.runFragments === 24 - PINBOARD_SHOP_PRICE.pack && purchase.pack.rarity === 'epic',
+    'the pinboard counter deducts the configured pack price for a rarity-bound voucher');
 const opened = openPinboardPack(game, purchase.pack.uid);
 check(opened.ok && MODULE_DEFS[opened.module.id]?.rarity === 'epic'
     && game.ownedModuleComponents.length === 1 && !openPinboardPack(game, purchase.pack.uid).ok,

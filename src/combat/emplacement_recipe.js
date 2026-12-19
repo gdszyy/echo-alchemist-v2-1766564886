@@ -1,3 +1,7 @@
+import {
+    hasRelic, countRelic, calcAttributeProtocolBonus, calcActiveRunewordRelicDamageMult,
+    applyElementInjectorOpeningBoost, strongestAttribute, shotAttributeCount
+} from '../relic_passives.js';
 import { CONFIG } from '../config.js';
 
 // Shared by firing and the loading mechanism. Only the caller-owned recipe is changed.
@@ -18,16 +22,21 @@ export function applyFiringModifiers(game, finalRecipe, remaining, isRoundOpenin
         finalRecipe.damage = (finalRecipe.damage || 0) + game.flatDamageBonus;
     }
 
-    // --- [遗物 Hook] 炼金弹带 (ammo_bandolier) ---
-    // 额外弹药容量会显著提高每回合输出上限，因此用首发伤害税约束强度。
-    if (isRoundOpeningShot && game.ownedRelics && game.ownedRelics.includes('ammo_bandolier')) {
-        finalRecipe.damage = Math.max(1, Math.ceil((finalRecipe.damage || 1) * 0.85));
-        finalRecipe._ammoBandolierPenalty = true;
+    if (isRoundOpeningShot && hasRelic(game, 'element_injector')) {
+        applyElementInjectorOpeningBoost(finalRecipe, remaining);
+    }
+    // Previews also use this path. Only a committed shot spends the boost.
+    if (game._potionNextShotAttrBoost > 0 && hasRelic(game, 'relic_sage_apothecary')) {
+        const key = strongestAttribute(finalRecipe) || 'pyro';
+        finalRecipe[key] = (finalRecipe[key] || 0) + game._potionNextShotAttrBoost;
+    }
+    if (finalRecipe.laser > 0 && (finalRecipe._elementInjectorInfused || game._potionNextShotAttrBoost > 0)) {
+        finalRecipe.isLaser = true;
     }
 
     // --- [遗物 Hook] 开幕齐射管 (opening_salvo) ---
     // 每回合首发子弹获得爆发加成，鼓励玩家把最强弹珠排在队首。
-    if (isRoundOpeningShot && game.ownedRelics && game.ownedRelics.includes('opening_salvo')) {
+    if (isRoundOpeningShot && hasRelic(game, 'opening_salvo')) {
         finalRecipe.damage = Math.ceil((finalRecipe.damage || 1) * 1.25);
         if (finalRecipe.type !== 'flying_sword' && !finalRecipe.wind) {
             finalRecipe.multicast = (finalRecipe.multicast || 0) + 2;
@@ -168,48 +177,30 @@ export function applyFiringModifiers(game, finalRecipe, remaining, isRoundOpenin
     // 也不再通过共鸣向配方加任何属性层数。
 
     // --- [遗物 Hook] 雷暴线圈 (thunder_coil) ---
-    // 将连射火力改造成闪电链保底次数；不增加 lightning 层数，避免膨胀闪电伤害/温度。
-    if (game.ownedRelics && game.ownedRelics.includes('thunder_coil')) {
+    if (hasRelic(game, 'thunder_coil')) {
         const convertedMulticast = finalRecipe.multicast || 0;
         if (convertedMulticast > 0) {
             finalRecipe.multicast = 0;
             finalRecipe._guaranteedLightningChains = (finalRecipe._guaranteedLightningChains || 0) + convertedMulticast;
             finalRecipe._thunderCoilConverted = convertedMulticast;
+            finalRecipe._thunderCoilDmgBonus = convertedMulticast * 0.25;
+            finalRecipe.lightning = (finalRecipe.lightning || 0) + convertedMulticast;
         }
     }
 
     // --- [绝境之刃] 距离失败线越近，伤害加成越高 ---
-    if (game.ownedRelics && game.ownedRelics.includes('desperation_blade')) {
-        const desperationMult = game._calcDesperationMult();
+    if (hasRelic(game, 'desperation_blade')) {
+        const desperationMult = game._calcDesperationMult?.() ?? 1;
         if (desperationMult > 1.0) {
             finalRecipe.damage = Math.ceil((finalRecipe.damage || 1) * desperationMult);
             finalRecipe._desperationMult = desperationMult; // 保存之前以供调试
         }
     }
 
-    // --- [遗物 Hook] 属性协议 (attribute_protocol) ---
-    // 弹药配方含 4 种以上不同属性时，每颗子弹基础伤害 + 该子弹自身属性种类数
-    if (game.ownedRelics && game.ownedRelics.includes('attribute_protocol')) {
-        // 统计 ammoQueue 中所有属性种类合集
-        const queueKinds = new Set();
-        const ATTR_KEYS = ['cryo','pyro','lightning','laser','overcharge','wind','bounce','pierce','scatter','flying_sword'];
-        for (const r of (remaining || [])) {
-            for (const k of ATTR_KEYS) if (r && r[k] && r[k] > 0) queueKinds.add(k);
-        }
-        if (queueKinds.size >= 4) {
-            let selfKinds = 0;
-            for (const k of ATTR_KEYS) if (finalRecipe[k] && finalRecipe[k] > 0) selfKinds++;
-            if (selfKinds > 0) {
-                finalRecipe.damage = (finalRecipe.damage || 0) + selfKinds;
-                finalRecipe._attributeProtocolBonus = selfKinds;
-            }
-        }
-    }
-
     // --- [遗物 Hook] 贪婪轮盘 (greedy_wheel) ---
     // 1. multicast 折算为伤害（每层 +damage * 0.5），随后清零
     // 2. 标记 burstQueue 项进入“汇聚 -> 判定 -> 成功续射 / 失败震动”的概率链
-    if (game.ownedRelics && game.ownedRelics.includes('greedy_wheel')) {
+    if (hasRelic(game, 'greedy_wheel')) {
         const layers = finalRecipe.multicast || 0;
         if (layers > 0) {
             const baseDmg = finalRecipe.damage || 1;
@@ -217,7 +208,7 @@ export function applyFiringModifiers(game, finalRecipe, remaining, isRoundOpenin
             finalRecipe.multicast = 0;
         }
         finalRecipe._greedyWheelEnabled = true;
-        finalRecipe._greedyWheelChance = CONFIG.gameplay.greedyWheelChance ?? 0.75;
+        finalRecipe._greedyWheelChance = CONFIG.gameplay.greedyWheelChance ?? 0.70;
     }
 
     // --- [遗物 Hook] 混沌契约 (chaos_pact) ---
@@ -225,6 +216,25 @@ export function applyFiringModifiers(game, finalRecipe, remaining, isRoundOpenin
     if (game.chaosPactDamageMult && game.chaosPactDamageMult > 1) {
         finalRecipe.damage = Math.ceil((finalRecipe.damage || 1) * game.chaosPactDamageMult);
     }
+    if (!game.ownedRelics?.length) return;
+
+    let mult = calcActiveRunewordRelicDamageMult(game);
+    if (hasRelic(game, 'attribute_protocol')) {
+        const protocol = calcAttributeProtocolBonus(game, finalRecipe, remaining);
+        mult *= protocol.mult;
+        if (protocol.selfKinds) finalRecipe._attributeProtocolBonus = protocol.selfKinds;
+    }
+    if (hasRelic(game, 'prism_shard')) {
+        const kinds = shotAttributeCount(finalRecipe);
+        mult *= kinds >= 4 ? 1.40 : kinds >= 2 ? 1.25 : 1;
+    }
+    if (hasRelic(game, 'tactical_kit_damage')) mult *= 1.12;
+    mult *= 1 + 0.10 * countRelic(game, 'alchemist_powder_tube');
+    if (game.round != null) {
+        if (game._skillCastDamageBuffRound === game.round && hasRelic(game, 'rune_resonance_core')) mult *= 1.20;
+        if (game._potionCastDamageBuffRound === game.round && hasRelic(game, 'relic_sage_apothecary')) mult *= 1.35;
+    }
+    if (mult > 1) finalRecipe.damage = (finalRecipe.damage || 0) * mult;
 }
 
 export function applyBeamModifiers(game, finalRecipe) {

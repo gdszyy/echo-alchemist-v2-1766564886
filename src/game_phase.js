@@ -1,3 +1,7 @@
+import {
+    hasRelic, countRelic, buildMirrorMagazinePhantomShot, calcGreedyWheelNextChance,
+    relicSkillCap, laserWidthMult, burnMult, frozenHitMult, venomTickMult
+} from './relic_passives.js';
 import { 
     META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, CAMPAIGN_100F_CONFIG 
 } from './config.js';
@@ -223,8 +227,9 @@ function buildCombatAimGuide(game, start, dir, bounceCount = 3, options = {}) {
 
 export function buildCombatAimGuides(game, start, dir, recipe) {
     const scatterOffsets = buildCombatAimScatterOffsets(game, recipe);
-    const pierce = recipe ? Math.max(0, Math.floor(recipe.pierce || 0)) : 0;
-    const beamRadius = (recipe?.isLaser || recipe?.laser > 0) ? getLaserBeamWidth(recipe) / 2 : null;
+    let pierce = recipe ? Math.max(0, Math.floor(recipe.pierce || 0)) : 0;
+    if (pierce && hasRelic(game, 'tactical_kit_pierce')) pierce++;
+    const beamRadius = (recipe?.isLaser || recipe?.laser > 0) ? getLaserBeamWidth(recipe) * laserWidthMult(game) / 2 : null;
     const radiusFor = isCopy => beamRadius ?? (recipe
         ? Projectile.calculateVisualParams(recipe, isCopy).radius
         : CONFIG.physics.bulletRadius);
@@ -241,6 +246,13 @@ export function buildCombatAimGuides(game, start, dir, recipe) {
     });
 
     return guides;
+}
+
+// One extra pellet, independent of scatter's five-layer steps and two-layer symmetric pair.
+const KIT_PELLET_ANGLE = -0.12;
+function hasKitPellet(game, recipe) {
+    return recipe?.scatter > 0 && !recipe.wind && !recipe._replaceWithSonSword &&
+        recipe.type !== 'flying_sword' && hasRelic(game, 'tactical_kit_scatter');
 }
 
 function buildCombatAimScatterOffsets(game, recipe) {
@@ -277,6 +289,7 @@ function buildCombatAimScatterOffsets(game, recipe) {
         offsets.push(0.2 * multiplier * sign * scatterAngleMult);
     }
 
+    if (hasKitPellet(game, recipe)) offsets.push(KIT_PELLET_ANGLE);
     return offsets;
 }
 
@@ -983,7 +996,7 @@ export const game_phase = {
                 multicast: 0, flying_sword: 0, cryo: 0, pyro: 0, lightning: 0, laser: 0,
                 wind: 0, overcharge: 0, level: 1, type: 'normal'
             });
-            const snapshot = this._lastFiredAmmoSnapshot;
+            const snapshot = this._lastFiredAmmoSnapshot?.filter(r => !r?._isMirrorPhantom);
             if (snapshot && snapshot.length > 0) {
                 this.ammoQueue = snapshot.map(r => ({ ...r }));
             } else {
@@ -1329,135 +1342,116 @@ export const game_phase = {
         return this.phase_gathering_initPachinko_v2(shouldInherit);
     },
 
+    // @perf-impact: 仅在编辑状态变化时重绘静态钉盘。即使传入 0，研磨更新仍会推进物理与冷却。
+    render_moduleEditorBoard(pegs = this.pegs) {
+        const ctx = this.ctx;
+        if (this.phase !== 'gathering' || !ctx) return;
+        ctx.save();
+        try {
+            if (this.pixelLayout) ctx.setTransform(this.pixelLayout.sx, 0, 0, this.pixelLayout.sy, 0, 0);
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.shadowBlur = 0;
+            this.render_clearCanvas();
+            this.render_background();
+            if (this.fortuneWheel?.active) this.fortuneWheel.draw(ctx);
+            for (const wheel of this.triangleSideWheels || []) wheel.draw(ctx);
+            drawBottomRewardZones(ctx, this.bottomRewardZones);
+            const radius = Math.max(3.2, Math.min(5.6, CONFIG.physics.pegRadius || (this.width || 400) / 85));
+            for (const peg of pegs || []) peg.draw(ctx, radius);
+            for (const slot of this.specialSlots || []) {
+                if (!slot.hit) slot.draw(ctx);
+            }
+            for (const ghost of this.ghostPegs || []) {
+                if (ghost.active) ghost.draw(ctx);
+            }
+            if (this.render_getGatheringCatcherLayout?.()) {
+                this.render_drawGatheringCatcherRail?.(ctx, { exitProgress: 0 });
+            }
+        } finally {
+            ctx.restore();
+        }
+    },
+
     /**
      * [v2 重构] 在实时钉板画布上绘制「可编辑钉盘区域」虚框描边。
      * 每个已解锁的模块槽位用虚框标出；已装备组件的区域显示图标+名称，
      * 空区域显示「＋ 空槽」。点击命中只选中槽位，装备/卸下由库存栏按钮确认。
-     * 仅在 this._moduleEditorActive 为真时由 phase_gathering_update 调用。
+     * 编辑器暂停主循环时，由控件更新入口绘到独立透明层。
      */
-    render_moduleEditorOverlay() {
-        const rects = (typeof this._moduleEditor_getSlotRects === 'function')
-            ? this._moduleEditor_getSlotRects() : [];
+    render_moduleEditorOverlay(ctx = this.ctx) {
+        const state = this._moduleEditorState;
+        // Circle targeting has its own transparent layer. Keep every peg visible.
+        if (state?.pinboardInfusion?.selected || state?.pinboardInfusion?.dragging) return;
+        const rects = this._moduleEditor_getSlotRects?.() || [];
         if (!rects.length) return;
-        const ctx = this.ctx;
-        const t = Date.now();
-        // 虚线流动 + 呼吸透明度
-        const pulse = (Math.sin(t / 500) + 1) / 2; // 0~1
+        const pulse = (Math.sin(Date.now() / 500) + 1) / 2;
+        const placement = this._moduleEditorPlacementPreview;
+        const selectedIdx = this._moduleEditorSelectedSlotIdx ?? placement?.slotIdx;
+        const engraving = state?.view === 'runes';
+
+        // @perf-impact: flat strokes and tags only. No per-slot blur, gradients or particles.
         ctx.save();
-        ctx.lineWidth = 2;
-        ctx.setLineDash([8, 6]);
-        ctx.lineDashOffset = -(t / 60) % 14;
-        ctx.font = '600 12px "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-
-        for (const { rect, moduleId } of rects) {
+        ctx.font = '700 12px "Microsoft YaHei", sans-serif';
+        for (const { idx, rect, moduleId } of rects) {
             const { x, y, w, h } = rect;
-            const cx = x + w / 2;
-            const cy = y + h / 2;
-            const placed = !!moduleId;
-            const accent = placed ? '#34d399' : '#67e8f9';
-
-            // 区域淡色填充，提示可点击范围
-            ctx.fillStyle = placed
-                ? `rgba(52, 211, 153, ${0.06 + pulse * 0.05})`
-                : `rgba(103, 232, 249, ${0.08 + pulse * 0.06})`;
-            ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
-
-            // 虚框描边
+            const selected = !engraving && idx === selectedIdx;
+            const change = state?.stagedOperations?.find(item => item.slotIdx === idx);
+            const mode = change?.kind || (placement?.slotIdx === idx ? placement.mode : null);
+            const removing = mode === 'remove';
+            const equipping = mode === 'equip' || mode === 'candidate';
+            const staged = removing || equipping;
+            const accent = removing ? '#fb7185' : equipping ? '#34d399' : selected ? '#f4c856' : '#897963';
+            if (selected || staged) {
+                ctx.fillStyle = removing ? 'rgba(251, 113, 133, 0.18)'
+                    : equipping ? 'rgba(52, 211, 153, 0.13)' : 'rgba(244, 200, 86, 0.11)';
+                ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+            }
             ctx.strokeStyle = accent;
-            ctx.shadowBlur = _sb(6 + pulse * 4);
-            ctx.shadowColor = accent;
+            ctx.lineWidth = staged || selected ? 2.5 : 1;
+            ctx.setLineDash(removing || (!staged && !selected) ? [5, 4] : []);
             ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
-            ctx.shadowBlur = 0;
-
-            // 标签
-            const def = placed ? MODULE_DEFS[moduleId] : null;
-            if (def) {
+            ctx.setLineDash([]);
+            if (selected && staged) {
+                ctx.strokeStyle = '#f4c856';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+            }
+            const def = MODULE_DEFS[moduleId];
+            if (def && selected) {
                 ctx.save();
-                ctx.setLineDash([]);
-                // @perf-impact: Module editor footprint outlines are flat strokes only; no particles, gradients, or extra shadowBlur.
-                drawModuleFootprintOutline(ctx, rect, def.shape && def.shape.footprint, 'rgba(209, 250, 229, 0.72)', pulse);
-                // 顶部名称底条
-                ctx.fillStyle = 'rgba(2, 6, 23, 0.65)';
-                const tagH = 16;
-                ctx.fillRect(x + 1, y + 1, w - 2, tagH);
-                ctx.fillStyle = '#d1fae5';
-                ctx.font = '600 11px "Microsoft YaHei", sans-serif';
-                ctx.fillText(`${def.icon || '▦'} ${def.name}`, cx, y + 1 + tagH / 2, w - 6);
-                // 底部提示：点击只选中槽位，卸下由库存栏确认
-                ctx.fillStyle = 'rgba(52, 211, 153, 0.85)';
-                ctx.font = '600 10px "Microsoft YaHei", sans-serif';
-                ctx.fillText('点击选择', cx, y + h - 9, w - 6);
+                drawModuleFootprintOutline(ctx, rect, def.shape?.footprint, 'rgba(244, 200, 86, 0.7)', pulse);
                 ctx.restore();
-            } else {
-                ctx.save();
-                ctx.setLineDash([]);
-                ctx.fillStyle = `rgba(103, 232, 249, ${0.7 + pulse * 0.3})`;
-                ctx.font = '700 22px "Microsoft YaHei", sans-serif';
-                ctx.fillText('＋', cx, cy - 6);
-                ctx.fillStyle = 'rgba(148, 197, 220, 0.9)';
-                ctx.font = '600 11px "Microsoft YaHei", sans-serif';
-                ctx.fillText('空槽', cx, cy + 12, w - 6);
-                ctx.restore();
+            }
+            if (engraving && !staged) continue;
+            const tag = removing ? '暂存取下' : equipping ? (change?.previousModuleId ? '暂存替换' : '暂存装入')
+                : (def?.name || '＋ 空槽');
+            ctx.fillStyle = 'rgba(15, 13, 12, 0.9)';
+            ctx.fillRect(x + 4, y + 4, w - 8, 18);
+            ctx.fillStyle = staged || selected ? accent : '#d0c5ac';
+            ctx.fillText(tag, x + w / 2, y + 13, w - 12);
+            if (equipping && def) {
+                ctx.fillStyle = 'rgba(15, 13, 12, 0.9)';
+                ctx.fillRect(x + 4, y + h - 22, w - 8, 18);
+                ctx.fillStyle = '#d5f8e7';
+                ctx.fillText(def.name, x + w / 2, y + h - 13, w - 12);
             }
         }
 
-        // @perf-impact: Module placement preview uses flat slot fills/strokes only; no particles, gradients, or shadowBlur.
-        const placementPreview = this._moduleEditorPlacementPreview;
-        if (placementPreview && Array.isArray(placementPreview.covered)) {
-            const cfg = CONFIG.gameplay || {};
-            const canvasWidth = (this.width && this.width > 0) ? this.width : 400;
-            const canvasHeight = (this.height && this.height > 0) ? this.height : 600;
-            const previewSlots = placementPreview.covered.length > 0
-                ? placementPreview.covered
-                : [placementPreview.slotIdx];
-            const isTarget = placementPreview.mode === 'target';
-            const ok = placementPreview.ok !== false;
-            const stroke = isTarget ? '#67e8f9' : (ok ? '#22c55e' : '#fb7185');
-            const fill = isTarget
-                ? `rgba(103, 232, 249, ${0.10 + pulse * 0.05})`
-                : (ok
-                    ? `rgba(34, 197, 94, ${0.14 + pulse * 0.06})`
-                    : `rgba(251, 113, 133, ${0.16 + pulse * 0.07})`);
-
-            ctx.save();
-            ctx.setLineDash(ok ? [] : [5, 4]);
-            ctx.lineWidth = isTarget ? 2 : 3;
-            ctx.strokeStyle = stroke;
-            ctx.fillStyle = fill;
-            for (const slotIdx of previewSlots) {
-                if (!Number.isInteger(slotIdx) || slotIdx < 0) continue;
-                const cell = calcModuleSlotRect(slotIdx, canvasWidth, canvasHeight, cfg, { cols: 1, rows: 1 });
-                ctx.fillRect(cell.x + 3, cell.y + 3, cell.w - 6, cell.h - 6);
-                ctx.strokeRect(cell.x + 3.5, cell.y + 3.5, cell.w - 7, cell.h - 7);
-            }
-            ctx.restore();
-        }
-
-        // @perf-impact: Rune fusion preview draws lightweight target rings only; no particles, gradients, or shadowBlur.
+        // @perf-impact: use the same cached draft geometry as the auto-fusion card.
         const preview = this._moduleEditorRunePreview;
-        if (preview) {
-            const targets = selectFusionTargetPegs(this.pegs || [], {
-                element: preview.element,
-                count: preview.count,
-                runeId: preview.runeId,
-                sourceLevel: preview.level,
-            }, this.width || 400, this.height || 600, false);
-            if (targets.length > 0) {
-                ctx.save();
-                ctx.setLineDash([]);
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = '#c4b5fd';
-                ctx.fillStyle = `rgba(167, 139, 250, ${0.16 + pulse * 0.08})`;
-                for (const peg of targets) {
-                    const radius = Math.max((peg.radius || 4) + 5, 9);
-                    ctx.beginPath();
-                    ctx.arc(peg.pos.x, peg.pos.y, radius, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.stroke();
-                }
-                ctx.restore();
+        if (preview && engraving) {
+            const targets = this._moduleEditor_getRunePreviewTargets(preview);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#f4c856';
+            ctx.fillStyle = `rgba(244, 200, 86, ${0.16 + pulse * 0.08})`;
+            for (const peg of targets) {
+                ctx.beginPath();
+                ctx.arc(peg.pos.x, peg.pos.y, Math.max((peg.radius || 4) + 5, 9), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
             }
         }
         ctx.restore();
@@ -1992,7 +1986,7 @@ phase_gathering_getRandomPegType() {
         // [perfect-clear-upgrade] 上回合「围墙清空且仍有剩余弹药」蓄能升级保留下来的子弹，
         // prepend 回本回合 ammoQueue 首部，让升级首先生效。
         if (Array.isArray(this._carryOverAmmo) && this._carryOverAmmo.length > 0) {
-            const carried = this._carryOverAmmo.filter(isUsableAmmo).map(recipe => ({ ...recipe, _workshopCarry: true }));
+            const carried = this._carryOverAmmo.filter(recipe => isUsableAmmo(recipe) && !recipe._isMirrorPhantom).map(recipe => ({ ...recipe, _workshopCarry: true }));
             this.ammoQueue = [...carried, ...this.ammoQueue];
             this._carryOverAmmo = null;
         }
@@ -2002,6 +1996,14 @@ phase_gathering_getRandomPegType() {
             this.ammoQueue = this.ammoQueue.slice(0, _bulletCap);
         }
         if (!this.ammoQueue.length && !recoverEmptyMagazine(this, 'round-entry')) return false;
+        const mirrorStacks = countRelic(this, 'mirror_magazine');
+        if (mirrorStacks && this.ammoQueue.length && this._mirrorMagazineRound !== (this.round || 1)) {
+            if (!this.ammoQueue.some(r => r?._isMirrorPhantom)) {
+                const phantom = buildMirrorMagazinePhantomShot(this.ammoQueue, mirrorStacks);
+                if (phantom) this.ammoQueue.push(phantom);
+            }
+            this._mirrorMagazineRound = this.round || 1;
+        }
         this._combatAmmoRound = this.round;
         this._ammoFailureRound = null;
         recordAmmo(this, 'issue', 'round-opening', 'chamber');
@@ -2202,6 +2204,8 @@ phase_gathering_getRandomPegType() {
             collected: [...sanitizedInherited, ...runeSlotCollected],
             multicast: Math.max(0, Math.floor(marbleDef?.multicast || 0)),
             activeBalls: 1,
+            _totalPegHits: 0,
+            _pinkPegHits: 0,
             currentHits: 0,
             nextTriggerThreshold: this.persistentThreshold,
             totalHits: 0,
@@ -2447,7 +2451,7 @@ phase_gathering_getRandomPegType() {
             } else {
                 let ticks = 1;
                 if (e.temp >= 100) ticks = 2;
-                const baseTickDmg = venomPrincipal * dotMultiplier;
+                const baseTickDmg = venomPrincipal * dotMultiplier * venomTickMult(this);
                 let dotDmg = baseTickDmg * ticks;
                 if (thawedAtTurnStart) {
                     // 解冻加成优先取敌人身上记录的分阶/词条参数（无则沿用旧全局口径）
@@ -2462,7 +2466,7 @@ phase_gathering_getRandomPegType() {
                 if (dotDmg > 0) {
                     const dmg = Math.max(1, Math.ceil(dotDmg));
                     // bypassShield=true 让毒素 DoT 不受护盾减伤
-                    const r = e.takeDamage(dmg, null, true);
+                    const r = e.takeDamage(dmg * frozenHitMult(this, e), null, true);
                     const venomHpDamage = r ? (r.hpDamage ?? r.actualDamage ?? 0) : 0;
                     if (venomHpDamage > 0 && this.combat_recordDamage) this.combat_recordDamage(venomHpDamage, 'venom', 'main');
                     if (r && r.killed) {
@@ -2576,21 +2580,22 @@ phase_gathering_getRandomPegType() {
                 e.temp = Math.ceil(e.temp / 2);
             }
             if (e.temp > 0 && e.active) {
+                const decayRate = hasRelic(this, 'pyro_stone') ? 0.5 : 1;
                 if (_isIgnisFurnace && e.temp >= BURN_TEMPERATURE) {
                     const overflow = e.temp - BURN_TEMPERATURE;
                     _addIgnisPressure(overflow);
                     const decay = Math.max(5, Math.floor(e.temp / 20));
-                    e.temp = Math.max(0, BURN_TEMPERATURE - decay);
+                    e.temp = Math.max(0, BURN_TEMPERATURE - decay * decayRate);
                 } else if (e.temp < BURN_TEMPERATURE) {
-                    e.temp = Math.max(0, e.temp - 5);
+                    e.temp = Math.max(0, e.temp - 5 * decayRate);
                 } else {
-                    const burnDamage = e.takeDamage(getTurnBurnDamage(e.temp)).hpDamage;
+                    const burnDamage = e.takeDamage(getTurnBurnDamage(e.temp) * burnMult(this) * frozenHitMult(this, e)).hpDamage;
                     if (burnDamage > 0) {
                         this.combat_recordDamage(burnDamage, 'pyro', 'main');
                         if (!this.suppressCombatEffects) e.playBurnTickEffect(this, Math.floor(burnDamage));
                     }
                     const decay = Math.floor(e.temp / 20);
-                    e.temp = Math.max(0, e.temp - decay);
+                    e.temp = Math.max(0, e.temp - decay * decayRate);
                 }
             }
         };
@@ -2726,9 +2731,9 @@ phase_gathering_getRandomPegType() {
 
         // [v9] 翻转奖励函数：完美清场不再清空弹匣或刷 3 行精英援军，而是给予正面激励！
         const remaining = Array.isArray(this.ammoQueue) ? this.ammoQueue.length : 0;
-        const maxSp = isCampaign100fMode(this)
+        const maxSp = relicSkillCap(this, isCampaign100fMode(this)
             ? 3 + getCampaignModifier(this, 'sp_capacity')
-            : CONFIG.gameplay?.maxSkillPoints || 3;
+            : CONFIG.gameplay?.maxSkillPoints || 3);
         const bonusFragments = 5 + Math.min(remaining, 3) * 2;
         if (typeof this.skillPoints === 'number') {
             this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
@@ -2741,7 +2746,7 @@ phase_gathering_getRandomPegType() {
         if (typeof this.data_clearProjectiles === 'function') {
             this.data_clearProjectiles();
         }
-        if (remaining > 0) {
+        if (remaining > 0 && !this.ammoQueue[0]?._isMirrorPhantom) {
             this._carryOverAmmo = [this.ammoQueue[0]];
         }
         // 本回合敌军已清光，清空当前队列让回合顺滑进入奖励结算（不刷惩罚精英）
@@ -2998,7 +3003,7 @@ phase_gathering_getRandomPegType() {
             // The combat dock may render before the round-start resolver.
             if (this.phase === 'combat' && this.firstSkillChargeUnlocked && this._lastSpGrantRound !== this.round) {
                 this._lastSpGrantRound = this.round;
-                const spCap = 3 + getCampaignModifier(this, 'sp_capacity');
+                const spCap = relicSkillCap(this, 3 + getCampaignModifier(this, 'sp_capacity'));
                 this.skillPoints = Math.min(spCap, (this.skillPoints || 0) + 1);
             }
         }
@@ -3275,8 +3280,8 @@ phase_gathering_getRandomPegType() {
 
     // Greedy Wheel chain helpers: split post-shot delay, prelude VFX, roll, and outcome feedback.
     phase_queueGreedyWheelPrelude(shot, spawnX, spawnY) {
-        const maxChain = CONFIG.gameplay.greedyWheelMaxChain ?? 48;
-        const chainCount = shot.greedyWheelChainCount || 0;
+        const maxChain = CONFIG.gameplay.greedyWheelMaxChain ?? 4;
+        const chainCount = shot.greedyChainCount ?? shot.greedyWheelChainCount ?? 0;
         if (chainCount >= maxChain) {
             if (typeof this.spawn_createGreedyWheelEffect === 'function') {
                 this.spawn_createGreedyWheelEffect(spawnX, spawnY, 'fail');
@@ -3313,13 +3318,13 @@ phase_gathering_getRandomPegType() {
                 vel: shot.vel,
                 recipe: shot.recipe,
                 shotId: shot.shotId,
-                greedyWheelChainCount: shot.greedyWheelChainCount || 0
+                greedyWheelChainCount: shot.greedyChainCount ?? shot.greedyWheelChainCount ?? 0
             });
             return;
         }
 
-        const chance = shot.recipe?._greedyWheelChance ?? CONFIG.gameplay.greedyWheelChance ?? 0.75;
-        const chainCount = shot.greedyWheelChainCount || 0;
+        const chainCount = shot.greedyChainCount ?? shot.greedyWheelChainCount ?? 0;
+        const chance = calcGreedyWheelNextChance(chainCount);
         // @perf-impact: Greedy wheel chain VFX - queue events create capped GreedyWheelEffect instances only
         if (Math.random() < chance) {
             if (typeof this.spawn_createGreedyWheelEffect === 'function') {
@@ -3494,6 +3499,15 @@ phase_gathering_getRandomPegType() {
                     this.render_queueLauncherBarrelFireEffect(shot.vel, shot.recipe);
                 }
                 this.spawn_spawnBullet(spawnX, spawnY, shot.vel, shot.recipe, shot.shotId, shot.isLast);
+                // @perf-impact: reuse the standard projectile/beam path, one extra pellet per volley in all tiers.
+                if (hasKitPellet(this, shot.recipe)) {
+                    const pellet = {
+                        ...shot.recipe, scatter: 0, multicast: 0, _originalMulticast: 0,
+                        _scatterRole: 'full', _kitPellet: true, nestedPayload: null, isMatryoshka: false
+                    };
+                    const velocity = new Vec2(shot.vel.x, shot.vel.y).rotate(KIT_PELLET_ANGLE);
+                    this.spawn_spawnBullet(spawnX, spawnY, velocity, pellet, shot.shotId, false);
+                }
                 audio.playShoot({ x: spawnX, width: this.width });
                 if (shot.greedyWheelChain) {
                     this.phase_queueGreedyWheelPrelude(shot, spawnX, spawnY);
@@ -4254,7 +4268,7 @@ phase_gathering_getRandomPegType() {
                     return enhanced;
                 });
                 // 3. 携带升级子弹到下一回合（在 phase_startCombatPhase 中 prepend 回 ammoQueue）
-                this._carryOverAmmo = upgradedAmmo;
+                this._carryOverAmmo = upgradedAmmo.filter(recipe => !recipe._isMirrorPhantom);
                 // 4. 清空当前队列，让 playerTurnFinished 自然成立、回合正常结算
                 this.ammoQueue = [];
                 // 5. 显著的蓄能发光升级特效
@@ -4791,7 +4805,7 @@ phase_gathering_getRandomPegType() {
         if (!marbleDef || !session) return;
         const extraMulticast = Math.max(0, Math.floor(Number(session.multicast) || 0));
         if (typeof this.calc_compileCollectionToRecipe === 'function') {
-            const preview = this.calc_compileCollectionToRecipe(marbleDef, session.collected || [], extraMulticast);
+            const preview = this.calc_compileCollectionToRecipe(marbleDef, session.collected || [], extraMulticast, session);
             preview.multicast = extraMulticast;
             // [Ver 17.1] 超凡珠编译 + 单层特殊属性钳制
             applyMarbleCompileContract(preview, marbleDef);
@@ -5006,7 +5020,7 @@ phase_gathering_getRandomPegType() {
                 this.activeMarbleIndex = previousActive;
             }
 
-            const recipe = this.calc_compileCollectionToRecipe(marbleDef, session.collected, extraMulticast);
+            const recipe = this.calc_compileCollectionToRecipe(marbleDef, session.collected, extraMulticast, session);
             recipe.finalHits = session.totalHits;
             recipe.multicast = extraMulticast;
             // [Ver 17.1] 超凡珠编译 + 单层特殊属性钳制（结算前最后一道闸）

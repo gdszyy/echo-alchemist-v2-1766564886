@@ -1114,24 +1114,21 @@ export const hud_system = {
 
         // --- 2. 渲染顶部导航（紧凑单行 + 高对比导航按钮，杜绝 375px 下「秒伤 0」竖排折行） ---
         const header = document.createElement('div');
-        header.className = 'damage-stats-nav w-full flex justify-between items-center bg-slate-900/95 px-2.5 py-1.5 rounded-lg shrink-0 sticky top-0 z-10 border border-slate-600/70 shadow-md gap-1.5';
+        header.className = 'damage-stats-nav flex items-center shrink-0 sticky top-0 z-10';
 
         const prevBtn = document.createElement('button');
         prevBtn.type = 'button';
-        prevBtn.className = 'damage-nav-btn shrink-0 px-2 py-0.5 rounded bg-slate-800 text-slate-100 border border-slate-500/70 font-bold';
-        prevBtn.style.backgroundColor = '#111827';
-        prevBtn.style.color = '#f8fafc';
-        prevBtn.style.border = '1.5px solid #94a3b8';
+        prevBtn.className = 'damage-nav-btn';
         prevBtn.textContent = '◀';
         prevBtn.setAttribute('aria-label', '上一回合伤害');
         prevBtn.addEventListener('click', () => this.ui_switchDamageRound(1));
 
         const roundLabel = document.createElement('div');
-        roundLabel.className = 'damage-nav-center flex-1 min-w-0 text-xs font-bold text-amber-300 flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden';
+        roundLabel.className = 'damage-nav-center flex-1 min-w-0 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden';
         const isLive = this.currentViewingRound === 0;
         if (isLive) {
             const dot = document.createElement('span');
-            dot.className = 'inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0';
+            dot.className = 'inline-block w-2 h-2 damage-live-gem shrink-0';
             dot.title = '实时';
             roundLabel.appendChild(dot);
             const liveText = document.createElement('span');
@@ -1139,7 +1136,7 @@ export const hud_system = {
             liveText.textContent = `R${roundNumber} 实时`;
             roundLabel.appendChild(liveText);
             const dpsBadge = document.createElement('span');
-            dpsBadge.className = 'damage-dps-pill text-[11px] font-bold text-amber-200 bg-slate-950/90 border border-amber-400/40 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0';
+            dpsBadge.className = 'damage-dps-pill alch-lcd';
             dpsBadge.textContent = `秒伤 ${Math.floor(this._dps || 0).toLocaleString()}`;
             roundLabel.appendChild(dpsBadge);
         } else {
@@ -1151,10 +1148,7 @@ export const hud_system = {
 
         const nextBtn = document.createElement('button');
         nextBtn.type = 'button';
-        nextBtn.className = 'damage-nav-btn shrink-0 px-2 py-0.5 rounded bg-slate-800 text-slate-100 border border-slate-500/70 font-bold';
-        nextBtn.style.backgroundColor = '#111827';
-        nextBtn.style.color = '#f8fafc';
-        nextBtn.style.border = '1.5px solid #94a3b8';
+        nextBtn.className = 'damage-nav-btn';
         nextBtn.textContent = '▶';
         nextBtn.setAttribute('aria-label', '下一回合伤害');
         nextBtn.addEventListener('click', () => this.ui_switchDamageRound(-1));
@@ -1176,15 +1170,15 @@ export const hud_system = {
             if (runTotal > 0) {
                 const kills = Math.max(0, Math.floor(this.runKillCount || 0));
                 const summaryEmpty = document.createElement('div');
-                summaryEmpty.className = 'bg-slate-900/90 p-3 rounded-xl border border-amber-500/40 text-center mt-2';
+                summaryEmpty.className = 'damage-summary alch-riveted-panel p-3 text-center mt-2';
                 summaryEmpty.innerHTML = `
-                    <div class="text-xs font-extrabold text-amber-300">本局累计总伤：${runTotal.toLocaleString()}</div>
-                    <div class="text-[11px] text-slate-200 mt-1">已击败敌人 ${kills} 名 · 当前回合尚未完成新发射</div>
+                    <div class="text-xs font-extrabold damage-total">本局累计总伤：${runTotal.toLocaleString()}</div>
+                    <div class="text-xs damage-muted mt-1">已击败敌人 ${kills} 名 · 当前回合尚未完成新发射</div>
                 `;
                 container.appendChild(summaryEmpty);
             } else {
                 const empty = document.createElement('div');
-                empty.className = 'text-slate-300 text-center text-xs mt-8';
+                empty.className = 'damage-muted text-center text-xs mt-8';
                 empty.textContent = '暂无伤害数据';
                 container.appendChild(empty);
             }
@@ -1239,19 +1233,19 @@ export const hud_system = {
         if (roundGrandTotal > 0) {
             const sortedOverview = Object.entries(roundAttrTotals).sort((a, b) => b[1] - a[1]);
             const overviewCard = document.createElement('div');
-            overviewCard.className = 'damage-round-overview bg-slate-900/95 p-2.5 rounded-xl border border-amber-400/40 shadow-sm shrink-0';
+            overviewCard.className = 'damage-round-overview alch-riveted-panel shrink-0';
             overviewCard.dataset.damageOverview = 'true';
 
             const ovHead = document.createElement('div');
-            ovHead.className = 'flex items-center justify-between text-[11px] font-extrabold mb-2';
+            ovHead.className = 'damage-plate-heading flex items-center justify-between mb-2';
             ovHead.innerHTML = `
-                <span class="text-slate-100">📊 本回合属性占比总览</span>
-                <span class="text-amber-300">总伤 ${Math.ceil(roundGrandTotal).toLocaleString()}</span>
+                <span>本回合属性占比总览</span>
+                <span class="damage-total">总伤 ${Math.ceil(roundGrandTotal).toLocaleString()}</span>
             `;
             overviewCard.appendChild(ovHead);
 
             const stackBar = document.createElement('div');
-            stackBar.className = 'w-full h-2.5 bg-slate-950 rounded-full overflow-hidden flex border border-slate-700/70 mb-2';
+            stackBar.className = 'damage-proportions alch-tube flex mb-2';
             sortedOverview.forEach(([dtype, val]) => {
                 const conf = getAttrConf(dtype);
                 const pct = (val / roundGrandTotal) * 100;
@@ -1269,8 +1263,8 @@ export const hud_system = {
                 const conf = getAttrConf(dtype);
                 const pct = Math.max(1, Math.round((val / roundGrandTotal) * 100));
                 const chip = document.createElement('span');
-                chip.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-700/80 text-[10px] font-bold text-slate-100';
-                chip.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:${conf.color};"></span><span>${conf.name}</span><span style="color:${conf.color};">${pct}%</span>`;
+                chip.className = 'damage-attr-chip inline-flex items-center gap-1';
+                chip.innerHTML = `<span class="damage-gem" style="background:${conf.color};"></span><span>${conf.name}</span><span class="damage-total">${pct}%</span>`;
                 chipWrap.appendChild(chip);
             });
             overviewCard.appendChild(chipWrap);
@@ -1283,14 +1277,14 @@ export const hud_system = {
             if (shotTotal <= 0) return;
 
             const shotContainer = document.createElement('div');
-            shotContainer.className = 'damage-shot-card bg-slate-900/90 p-3 rounded-xl border border-slate-700/80 relative shadow-sm';
+            shotContainer.className = 'damage-shot-card alch-riveted-panel relative shrink-0';
             shotContainer.dataset.shotIndex = String(index + 1);
 
             const shotTitle = document.createElement('div');
-            shotTitle.className = 'text-[11px] font-extrabold mb-2.5 flex justify-between items-center border-b border-slate-700/70 pb-1.5';
+            shotTitle.className = 'damage-plate-heading flex justify-between items-center mb-2';
             shotTitle.innerHTML = `
-                <span class="bg-slate-800 border border-slate-600/70 px-2 py-0.5 rounded text-slate-100">第 ${index + 1} 发</span>
-                <span class="text-amber-300">总伤 ${Math.ceil(shotTotal).toLocaleString()}</span>
+                <span class="damage-shot-number">第 ${index + 1} 发</span>
+                <span class="damage-total">总伤 ${Math.ceil(shotTotal).toLocaleString()}</span>
             `;
             shotContainer.appendChild(shotTitle);
 
@@ -1318,17 +1312,17 @@ export const hud_system = {
                 row.className = 'flex flex-col gap-1 mb-2 last:mb-0';
 
                 const label = document.createElement('div');
-                label.className = 'flex justify-between items-center text-[11px] px-0.5';
+                label.className = 'flex justify-between items-center text-xs';
 
                 const conf = getAttrConf(dtype);
                 label.innerHTML = `
-                    <span style="color:${conf.color}" class="font-extrabold">${conf.name}</span>
-                    <span class="text-slate-100 text-[10.5px] font-bold">${Math.ceil(typeTotal).toLocaleString()} <span class="text-slate-400 font-semibold">(${sharePct}%)</span></span>
+                    <span class="font-extrabold">${conf.name}</span>
+                    <span class="font-bold">${Math.ceil(typeTotal).toLocaleString()} <span class="damage-muted font-semibold">(${sharePct}%)</span></span>
                 `;
                 row.appendChild(label);
 
                 const track = document.createElement('div');
-                track.className = 'w-full h-2.5 bg-slate-950/90 border border-slate-800 rounded-md overflow-hidden relative';
+                track.className = 'damage-attr-track relative';
 
                 const barWrapper = document.createElement('div');
                 barWrapper.style.width = `${Math.max(2, rowWidthPercent)}%`;
@@ -1365,10 +1359,10 @@ export const hud_system = {
 
         // 底部图例
         const legend = document.createElement('div');
-        legend.className = 'mt-1 pt-2 border-t border-slate-700/80 flex flex-wrap gap-3 justify-center text-[10px] text-slate-300 font-semibold';
+        legend.className = 'damage-legend damage-muted mt-1 pt-2 flex flex-wrap gap-3 justify-center text-xs font-semibold';
         legend.innerHTML = `
-            <div class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-sm bg-slate-200"></div> 主子弹</div>
-            <div class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-sm bg-slate-200" style="background-image: linear-gradient(45deg, rgba(15,23,42,0.55) 25%, transparent 25%, transparent 50%, rgba(15,23,42,0.55) 50%, rgba(15,23,42,0.55) 75%, transparent 75%, transparent); background-size: 5px 5px;"></div> 散射来源</div>
+            <div class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 damage-source-key"></div> 主子弹</div>
+            <div class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 damage-source-key" style="background-image: linear-gradient(45deg, rgba(15,23,42,0.55) 25%, transparent 25%, transparent 50%, rgba(15,23,42,0.55) 50%, rgba(15,23,42,0.55) 75%, transparent 75%, transparent); background-size: 5px 5px;"></div> 散射来源</div>
         `;
         container.appendChild(legend);
     },
@@ -1671,18 +1665,17 @@ export const hud_system = {
         if (item.multicast > 0) {
             const badge = document.createElement('div');
             // 样式：绝对定位在卡片右上角或醒目位置
-            badge.className = 'absolute -top-2 -right-2 bg-slate-900 border border-slate-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow-md z-10';
+            badge.className = 'absolute -top-2 -right-2 text-xs font-bold px-1.5 py-0.5 z-10';
+            badge.style.cssText = 'border:1px solid #a6823c;border-radius:0;background:#10131c;color:#f3dfaa;box-shadow:inset 0 -2px #07060c';
             
             // [BUGFIX #4] 修复连击徽章颜色条件顺序错误
             // 原 Bug: >= 5 在 >= 10 之前，导致金色徽章永远无法显示
             if (item.multicast >= 10) {
                 badge.style.borderColor = '#facc15';
                 badge.style.color = '#facc15';
-                badge.style.boxShadow = '0 0 5px #facc15';
             } else if (item.multicast >= 5) {
                 badge.style.borderColor = '#d8b4fe';
                 badge.style.color = '#d8b4fe';
-                badge.style.boxShadow = '0 0 5px #d8b4fe';
             }
             
             badge.innerText = `x${1+item.multicast}`;
@@ -3130,7 +3123,8 @@ export const hud_system = {
         if (profile.effectiveMulticast > 0) {
             const badge = document.createElement('div');
             badge.innerText = `x${profile.multicastCount}`;
-            badge.className = 'absolute -top-2 -right-2 text-[10px] bg-orange-500 text-white rounded-full px-1 font-bold leading-tight';
+            badge.className = 'absolute -top-2 -right-2 text-xs px-1 font-bold leading-tight';
+            badge.style.cssText = 'border:1px solid #a6823c;border-radius:0;background:#10131c;color:#f3dfaa;box-shadow:inset 0 -2px #07060c';
             container.appendChild(badge);
         }
 

@@ -16,8 +16,14 @@
 
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, RARITY_DISPLAY } from '../rune_config.js';
 import { isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
-import { MAX_CORE_AXIS_RUNEWORD_LEVEL, parseRuneGrid, calcRuneBaseStats, getRuneId, rune_merge, rune_reforge, getNewRunewordsOnPlacement } from '../rune_system.js';
-import { arrangeRunes } from './rune_arrangement.js';
+import {
+    MAX_CORE_AXIS_RUNEWORD_LEVEL, parseRuneGrid, calcRuneBaseStats, getRuneId,
+    rune_merge, rune_reforge, getNewRunewordsOnPlacement, analyzeRuneGridAxes,
+    predictPlacementDetails, findFormableRunewords, findMergeableRuneGroups,
+    rune_merge_smart, selectReforgeCandidates,
+} from '../rune_system.js';
+import { arrangeRunes, arrangeForRuneword } from './rune_arrangement.js';
+import { renderAttrSvgIcon } from './bullet_card.js';
 import { audio } from '../audio.js';
 import { showToast } from '../entities.js';
 import { showCombatHint } from './formation_hint.js';
@@ -73,7 +79,7 @@ import { RUNE_FORGE_FRAGMENT_COST } from '../combat/rune_forging.js';
  */
 function _ui_buildRuneIconHTML(runeDef, runeLevel, extraClass = '') {
     const rarity = (runeDef && runeDef.rarity) ? runeDef.rarity : 'common';
-    const icon   = (runeDef && runeDef.icon)   ? runeDef.icon   : '🔮';
+    const icon = renderAttrSvgIcon(runeDef?.element, { size: 22 });
     const lv     = Math.max(1, Math.min(3, Math.floor(Number(runeLevel) || 1)));
     const lvClass = `lv-${lv}`;
     const rarityClass = `rarity-${rarity}`;
@@ -91,7 +97,7 @@ function _ui_buildRuneIconHTML(runeDef, runeLevel, extraClass = '') {
         'padding-bottom:6px',
     ].join(';');
 
-    // [Phase 5A Task 5.A6] 位图符文图标：优先使用 48×48 位图，fallback 到 emoji
+    // 位图不可用时回退到同色属性图标。
     const bitmapSrc = runeDef ? getRuneIconSrc(runeDef.id) : null;
     const iconContent = bitmapSrc
         ? `<img src="${bitmapSrc}" alt="${_ui_escapeHtml(runeName)}" style="width:78%;height:78%;object-fit:contain;display:block;margin:auto;" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"><span style="display:none;">${icon}</span>`
@@ -120,6 +126,65 @@ function _ui_getRunewordBaseDescription(rw) {
 
 function _ui_getStatInfo(key) {
     return STAT_DISPLAY[key] || { name: key, icon: '' };
+}
+
+const runeDefinition = entry => RUNE_DB.find(def => def.id === getRuneId(entry));
+const runeLevelOf = entry => Math.max(1, Number(entry?.level) || 1);
+const gainsWord = prediction => prediction.newRunewords.length || prediction.upgradedRunewords.length;
+
+function predictSwap(grid, from, to, before) {
+    // 交换会同时改变两格，不能把原格的符文当成第二枚材料。
+    const next = grid.slice();
+    [next[from], next[to]] = [next[to], next[from]];
+    const after = parseRuneGrid(next, RUNEWORD_DB).activatedRunewords;
+    const level = (words, id) => words.find(word => word.id === id)?.level || 0;
+    return {
+        newRunewords: after.filter(word => !level(before, word.id)),
+        upgradedRunewords: after.filter(word => level(before, word.id) && word.level > level(before, word.id)),
+        lostRunewords: before.filter(word => word.level > level(after, word.id)),
+    };
+}
+
+function renderConduits(container, axes) {
+    if (!container) return;
+    const point = cell => [10 + cell % 3 * 20, 10 + Math.floor(cell / 3) * 20];
+    const paths = axes.map(({ cells, status }) => {
+        const [x1, y1] = point(cells[0]);
+        const [x2, y2] = point(cells[2]);
+        return `<line data-axis="${status}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    });
+    container.innerHTML = `<svg viewBox="0 0 60 60" aria-hidden="true">${paths.join('')}</svg>`;
+}
+
+function readRuneDrag(e) {
+    try {
+        const data = JSON.parse(e.dataTransfer?.getData('text/plain') || 'null');
+        return Number.isInteger(data?.index) && data.index >= 0 ? data : null;
+    } catch {
+        return null;
+    }
+}
+
+function runeButton(label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = action;
+    return button;
+}
+
+// PC 侧栏直接挂载，不经过移动端开窗流程。只同步视图，不触发暂停、解锁或保存。
+if (typeof IntersectionObserver !== 'undefined' && typeof document !== 'undefined') {
+    const panel = document.getElementById('phase-rune-launcher');
+    if (panel) {
+        new IntersectionObserver(([entry]) => {
+            const game = window.game;
+            if (!entry.isIntersecting || !game || !document.body.classList.contains('pc-mode')) return;
+            game._ui_applyRuneLauncherSemantics(panel, true);
+            game._ui_updateLauncherShardCount();
+            game._ui_renderRuneWorkbench(parseRuneGrid(game.runeGrid, RUNEWORD_DB));
+        }).observe(panel);
+    }
 }
 
 /**
@@ -384,49 +449,22 @@ export const rune_launcher_system = {
     },
 
     /**
-     * [Ver 14.0] 在炼金台顶部页签下方显著挂载「⚒️ 符文锻铁台」古铜入口条
+     * 更新法阵页的锻铁台可用碎片与起炉状态。
      * @private
      */
     _ui_ensureRuneAnvilEntryBtn() {
         if (typeof document === 'undefined') return;
-        const panel = document.getElementById('phase-rune-launcher');
-        const card = panel?.querySelector?.('.rune-launcher-card');
-        const tabLauncher = document.getElementById('rune-tab-launcher');
-        const tabRow = tabLauncher?.parentElement;
-        if (!card || !tabRow || !tabRow.parentElement) return;
-
-        let bar = document.getElementById('rune-anvil-entry-bar');
-        if (!bar) {
-            bar = document.createElement('div');
-            bar.id = 'rune-anvil-entry-bar';
-            bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;';
-            bar.innerHTML = `
-                <button type="button" id="rune-anvil-entry-btn" style="width:100%;min-height:44px;padding:6px 12px;background:#2a1d08;color:#fef3c7;border:2px solid #efc75a;font-size:13px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:1;">
-                    <span>⚒️ 符文锻铁台</span>
-                    <span id="rune-anvil-entry-meta" style="font-size:11px;font-weight:800;color:#fde9a6;">💎 0 / ${RUNE_FORGE_FRAGMENT_COST}</span>
-                </button>
-            `;
-            tabRow.parentElement.insertBefore(bar, tabRow.nextSibling);
-            const btn = bar.querySelector('#rune-anvil-entry-btn');
-            if (btn) {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    audio.playUiClick('confirm');
-                    this.ui_openRuneAnvilForge();
-                });
-            }
-        }
         const runFrags = Math.max(0, Math.floor(Number(this.runFragments) || 0));
         const metaEl = document.getElementById('rune-anvil-entry-meta');
         const btnEl = document.getElementById('rune-anvil-entry-btn');
         if (metaEl) {
             const ready = runFrags >= RUNE_FORGE_FRAGMENT_COST;
             metaEl.textContent = ready
-                ? `💎 ${runFrags} · 起炉 ${RUNE_FORGE_FRAGMENT_COST} ▸`
-                : `💎 ${runFrags}/${RUNE_FORGE_FRAGMENT_COST} (局内碎片)`;
+                ? `局内碎片 ${runFrags} · 起炉 ${RUNE_FORGE_FRAGMENT_COST} ›`
+                : `局内碎片 ${runFrags} / ${RUNE_FORGE_FRAGMENT_COST}`;
         }
         if (btnEl) {
-            btnEl.style.borderColor = runFrags >= RUNE_FORGE_FRAGMENT_COST ? '#efc75a' : '#64748b';
+            btnEl.dataset.ready = String(runFrags >= RUNE_FORGE_FRAGMENT_COST);
         }
     },
 
@@ -456,7 +494,7 @@ export const rune_launcher_system = {
                     display.appendChild(scopeLabel);
                 }
                 if (isInRun) {
-                    scopeLabel.textContent = '局内碎片（仅本局）';
+                    scopeLabel.textContent = '局内碎片';
                     display.setAttribute('aria-label', `局内碎片（仅本局），当前 ${runFragments}，可用于符文锻铁台与商摊`);
                     display.title = `局内碎片（仅本局）：${runFragments} · 局外符文碎片：${metaFragments}`;
                 } else {
@@ -494,8 +532,12 @@ export const rune_launcher_system = {
             const panel2 = document.getElementById('phase-rune-launcher');
             if (panel2) panel2.style.overflow = '';
         }
-         this._pendingRuneGridIndex = null;
-         this._pendingPlacementRuneIdx = null;
+        this._pendingRuneGridIndex = null;
+        this._pendingPlacementRuneIdx = null;
+        this._selectedGridCellIdx = null;
+        this._targetCellForHighlight = null;
+        const drawer = document.getElementById('rune-reforge-drawer');
+        if (drawer) drawer.open = false;
         // [BUGFIX] 关闭符文发射器面板时，恢复教程卡片和遮罩层的显示（与 ui_openRuneLauncher 中的隐藏操作对应）
         if (this._tutorialActive) {
             const tutCard = document.getElementById('tutorial-card');
@@ -560,19 +602,31 @@ export const rune_launcher_system = {
         const runeLoadoutBefore = this.phase === 'combat'
             ? JSON.stringify([this.runeGrid, this.runeInventory])
             : undefined;
-        const previousInventory = requireSave ? this.runeInventory.slice() : null;
-        const previousSelection = this._selectedRuneIndices;
-        let changed = false;
+        const rollback = requireSave && {
+            runeInventory: this.runeInventory.slice(),
+            runeGrid: this.runeGrid.slice(),
+            equippedSkillIds: this.equippedSkillIds,
+            _seenSkillIds: this._seenSkillIds,
+            _selectedRuneIndices: this._selectedRuneIndices,
+            _pendingPlacementRuneIdx: this._pendingPlacementRuneIdx,
+            _selectedGridCellIdx: this._selectedGridCellIdx,
+            _targetCellForHighlight: this._targetCellForHighlight,
+        };
         try {
-            changed = commit() === true;
+            if (commit() !== true) return false;
         } catch (error) {
+            if (rollback) Object.assign(this, rollback);
             console.error('[RuneLauncher] 符文装配变更失败:', error);
             return false;
         }
-        if (!changed) return false;
-
+        // 装配后仓库索引可能已变化，不让下一次重铸沿用旧选择。
+        this._selectedRuneIndices = new Set();
+        this._pendingPlacementRuneIdx = null;
+        this._selectedGridCellIdx = null;
+        this._targetCellForHighlight = null;
+        this._ui_updateRuneInlinePreview?.(null);
         try {
-            this.ui_updateRuneGrid();
+            this.ui_updateRuneGrid({ recordDiscovery: !requireSave, announceUnlocks: !requireSave });
         } catch (error) {
             console.error('[RuneLauncher] 符文装配界面刷新失败:', error);
         }
@@ -583,11 +637,11 @@ export const rune_launcher_system = {
             console.error('[RuneLauncher] 符文装配存档失败:', error);
         }
         if (requireSave && !saved) {
-            this.runeInventory = previousInventory;
-            this._selectedRuneIndices = previousSelection;
-            this._ui_updateRuneInventoryDisplay();
+            Object.assign(this, rollback);
+            this.ui_updateRuneGrid({ announceUnlocks: false, recordDiscovery: false });
             return false;
         }
+        if (requireSave) this._ui_recordRuneDiscoveries(this._activeRunewordIds || []);
         return true;
     },
 
@@ -625,7 +679,7 @@ export const rune_launcher_system = {
         const runeId = getRuneId(rune);
         const def = runeId ? RUNE_DB.find(r => r.id === runeId) : null;
         if (!def) {
-            previewEl.innerHTML = `<span class="rune-preview-empty">${hintText || '点选下方符文后点击 3×3 槽位镶嵌；点击已镶嵌符文可移动/交换，再点卸下。'}</span>`;
+            previewEl.innerHTML = `<span class="rune-preview-empty">${hintText || '选符文后点槽位装入，再点已选槽位卸下'}</span>`;
             previewEl.dataset.hasRune = '0';
             return;
         }
@@ -634,192 +688,197 @@ export const rune_launcher_system = {
         const layers = (def.baseStatPerLevel || 1) * lv;
         previewEl.dataset.hasRune = '1';
         previewEl.innerHTML = `
-            <span class="rune-preview-icon">${def.icon || '◆'}</span>
+            <span class="rune-preview-icon">${renderAttrSvgIcon(def.element, { size: 18 })}</span>
             <span class="rune-preview-body">
                 <strong class="rune-preview-name">${def.name} <em>Lv.${lv}</em></strong>
-                <small class="rune-preview-meta">${statInfo.icon} ${statInfo.name} +${layers}${hintText ? ` · ${hintText}` : ''}</small>
+                <small class="rune-preview-meta">${statInfo.name} ${layers} 层${hintText ? ` · ${hintText}` : ''}</small>
             </span>
         `;
     },
 
-    /**
-     * ui_initRuneGrid - 初始化符文网格 DOM 并绑定点击事件
-     * 生成 9 个格子，每格绑定点击逻辑：
-     *   - 空格：打开符文选择器
-     *   - 已有符文：将符文移除并放回库存
-     */
+    _ui_unequipCell(index) {
+        const rune = this.runeGrid[index];
+        if (!rune) return false;
+        return this._ui_commitRuneLoadoutChange(() => {
+            this.runeInventory.push(rune);
+            this.runeGrid[index] = null;
+            return true;
+        });
+    },
+
+    _ui_placeRune(index, source, from) {
+        const fromGrid = source === 'grid';
+        const rune = (fromGrid ? this.runeGrid : this.runeInventory)[from];
+        if (!rune || (fromGrid && from === index)) return;
+        const changed = this._ui_commitRuneLoadoutChange(() => {
+            const displaced = this.runeGrid[index];
+            if (fromGrid) {
+                this.runeGrid[from] = displaced || null;
+            } else {
+                this.runeInventory.splice(from, 1);
+                if (displaced) this.runeInventory.push(displaced);
+            }
+            this.runeGrid[index] = rune;
+            return true;
+        });
+        if (changed) {
+            this._ui_updateRuneInlinePreview(rune, `已装入第 ${index + 1} 格`);
+            audio.playTone(600, 'sine', 0.1, 0.2);
+        }
+    },
+
+    _ui_selectRuneCell(i) {
+        if (this._pendingPlacementRuneIdx != null) {
+            return this._ui_placeRune(i, 'inventory', this._pendingPlacementRuneIdx);
+        }
+        if (this._selectedGridCellIdx === i) return this._ui_unequipCell(i);
+        if (this._selectedGridCellIdx != null) {
+            return this._ui_placeRune(i, 'grid', this._selectedGridCellIdx);
+        }
+        const drawer = document.getElementById('rune-reforge-drawer');
+        if (drawer?.open) drawer.open = false;
+        this._targetCellForHighlight = null;
+        if (this.runeGrid[i]) {
+            this._selectedGridCellIdx = i;
+        } else {
+            this._targetCellForHighlight = i;
+            this._runeInventoryFilter = 'all';
+            this._ui_updateRuneInlinePreview(null, `选择仓库符文装入第 ${i + 1} 格，金框可激活或升级词条`);
+        }
+        this._ui_drawRuneMatrix();
+        this._ui_renderLauncherInventory();
+        if (!this.runeGrid[i]) {
+            const vault = document.getElementById('rune-inventory-container');
+            vault?.focus({ preventScroll: true });
+            vault?.scrollIntoView({ block: 'nearest' });
+        }
+    },
+
     ui_initRuneGrid() {
         const container = document.getElementById('rune-grid-container');
         if (!container) return;
+        const tabs = document.querySelector?.('#phase-rune-launcher .rune-workbench-tabs');
+        if (tabs) {
+            tabs.onkeydown = event => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                const visible = [...tabs.querySelectorAll('[role="tab"]')].filter(tab => tab.offsetWidth);
+                const current = visible.indexOf(event.target);
+                if (current < 0) return;
+                event.preventDefault();
+                const step = event.key === 'ArrowRight' ? 1 : -1;
+                let target = (current + step + visible.length) % visible.length;
+                if (event.key === 'Home') target = 0;
+                if (event.key === 'End') target = visible.length - 1;
+                visible[target].focus();
+                visible[target].click();
+            };
+        }
         container.innerHTML = '';
-
+        container.insertAdjacentHTML?.('afterbegin', '<div id="rune-conduits" aria-hidden="true"></div>');
         for (let i = 0; i < 9; i++) {
             const cell = document.createElement('div');
             cell.id = `rune-cell-${i}`;
             cell.dataset.index = i;
-            cell.dataset.state = 'idle'; // [bitmap-rune-grid] CSS 用 [data-state] 切换 idle/hover/filled 位图
+            cell.dataset.state = 'idle';
             cell.setAttribute('role', 'button');
             cell.setAttribute('aria-label', `符文配置格 ${i + 1}`);
             cell.tabIndex = 0;
-            cell.className = [
-                'rune-grid-cell',
-                'w-16 h-16 flex items-center justify-center',
-                'cursor-pointer select-none',
-                'transition-all duration-200',
-                'text-2xl',
-            ].join(' ');
-
-            const activateCell = () => {
-                const runeEntry = this.runeGrid[i];  // [Mixin 正常用法：读取 Game 实例状态]
-                if (this._pendingPlacementRuneIdx != null) {
-                    // 已选中库存符文：直接放置（若该格已有符文则自动替换回库存）
-                    const pIdx = this._pendingPlacementRuneIdx;
-                    const pEntry = this.runeInventory[pIdx];
-                    if (pEntry) {
-                        const changed = this._ui_commitRuneLoadoutChange(() => {
-                            const displaced = this.runeGrid[i];
-                            this.runeInventory.splice(pIdx, 1);
-                            if (displaced) this.runeInventory.push(displaced);
-                            this.runeGrid[i] = pEntry;
-                            this._pendingPlacementRuneIdx = null;
-                            this._selectedGridCellIdx = null;
-                            return true;
-                        });
-                        if (changed) {
-                            this._ui_updateRuneInlinePreview(pEntry, '已镶嵌至槽位');
-                            audio.playTone(600, 'sine', 0.1, 0.2);
-                        }
-                    } else {
-                        this._pendingPlacementRuneIdx = null;
-                    }
-                    return;
-                }
-
-                if (this._selectedGridCellIdx != null) {
-                    const fromIdx = this._selectedGridCellIdx;
-                    if (fromIdx === i) {
-                        // 再次点击当前选中的已镶嵌格：卸下并放回库存
-                        if (runeEntry) {
-                            const changed = this._ui_commitRuneLoadoutChange(() => {
-                                this.runeGrid[i] = null;
-                                this.runeInventory.push(runeEntry);
-                                this._selectedGridCellIdx = null;
-                                return true;
-                            });
-                            if (changed) {
-                                this._ui_updateRuneInlinePreview(null, '已卸下符文并放回库存');
-                                audio.playTone(400, 'sine', 0.08, 0.15);
-                            }
-                        } else {
-                            this._selectedGridCellIdx = null;
-                            this.ui_updateRuneGrid({ announceUnlocks: false });
-                        }
-                    } else {
-                        // 点击另一格：移动或交换
-                        const movedRune = this.runeGrid[fromIdx];
-                        const changed = this._ui_commitRuneLoadoutChange(() => {
-                            const targetRune = this.runeGrid[i];
-                            this.runeGrid[i] = movedRune;
-                            this.runeGrid[fromIdx] = targetRune || null;
-                            this._selectedGridCellIdx = null;
-                            return true;
-                        });
-                        if (changed) {
-                            this._ui_updateRuneInlinePreview(movedRune, '已调整槽位');
-                            audio.playTone(540, 'sine', 0.08, 0.15);
-                        }
-                    }
-                    return;
-                }
-
-                if (runeEntry) {
-                    // 选中已镶嵌符文：支持移动/交换，再点卸下
-                    this._selectedGridCellIdx = i;
-                    this._ui_updateRuneInlinePreview(runeEntry, '已选中：点其他格移动/交换，再点本格卸下');
-                    this.ui_updateRuneGrid({ announceUnlocks: false });
-                    audio.playTone(520, 'sine', 0.05, 0.1);
-                } else {
-                    // 空格：打开符文选择器
-                    this._pendingRuneGridIndex = i;
-                    this.ui_openRunePicker(i);
-                }
-            };
-            cell.addEventListener('click', activateCell);
-            cell.addEventListener('mouseenter', () => {
-                if (this.runeGrid[i]) {
-                    this._ui_updateRuneInlinePreview(this.runeGrid[i], '点击移动或再点卸下');
-                }
+            cell.className = 'rune-grid-cell';
+            cell.addEventListener('click', () => this._ui_selectRuneCell(i));
+            cell.addEventListener('dblclick', () => this._ui_unequipCell(i));
+            cell.addEventListener('contextmenu', e => {
+                e.preventDefault();
+                this._ui_unequipCell(i);
+            });
+            cell.addEventListener('keydown', e => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                if (e.shiftKey && !this.runeGrid[i]) this.ui_openRunePicker(i);
+                else this._ui_selectRuneCell(i);
             });
             cell.addEventListener('dragstart', e => {
-                if (!this.runeGrid[i]) {
-                    e.preventDefault();
-                    return;
-                }
+                if (!this.runeGrid[i]) return e.preventDefault();
                 e.dataTransfer?.setData('text/plain', JSON.stringify({ source: 'grid', index: i }));
                 cell.classList.add('rune-cell-dragging');
             });
-            cell.addEventListener('dragend', () => {
-                cell.classList.remove('rune-cell-dragging');
-            });
+            cell.addEventListener('dragend', () => cell.classList.remove('rune-cell-dragging'));
             cell.addEventListener('dragover', e => {
                 e.preventDefault();
                 cell.classList.add('rune-cell-dragover');
             });
-            cell.addEventListener('dragleave', () => {
-                cell.classList.remove('rune-cell-dragover');
-            });
+            cell.addEventListener('dragleave', () => cell.classList.remove('rune-cell-dragover'));
             cell.addEventListener('drop', e => {
                 e.preventDefault();
                 cell.classList.remove('rune-cell-dragover');
-                let payload = null;
-                try {
-                    payload = JSON.parse(e.dataTransfer?.getData('text/plain') || 'null');
-                } catch (_) {
-                    payload = null;
-                }
-                if (!payload) return;
-                if (payload.source === 'inventory') {
-                    const invIdx = Number(payload.index);
-                    const invRune = this.runeInventory?.[invIdx];
-                    if (!invRune) return;
-                    const changed = this._ui_commitRuneLoadoutChange(() => {
-                        const displaced = this.runeGrid[i];
-                        this.runeInventory.splice(invIdx, 1);
-                        if (displaced) this.runeInventory.push(displaced);
-                        this.runeGrid[i] = invRune;
-                        this._pendingPlacementRuneIdx = null;
-                        this._selectedGridCellIdx = null;
-                        return true;
-                    });
-                    if (changed) {
-                        this._ui_updateRuneInlinePreview(invRune, '已拖入槽位');
-                        audio.playTone(600, 'sine', 0.1, 0.2);
-                    }
-                } else if (payload.source === 'grid') {
-                    const fromIdx = Number(payload.index);
-                    if (Number.isInteger(fromIdx) && fromIdx >= 0 && fromIdx < 9 && fromIdx !== i && this.runeGrid[fromIdx]) {
-                        const moved = this.runeGrid[fromIdx];
-                        const changed = this._ui_commitRuneLoadoutChange(() => {
-                            const displaced = this.runeGrid[i];
-                            this.runeGrid[i] = moved;
-                            this.runeGrid[fromIdx] = displaced || null;
-                            this._selectedGridCellIdx = null;
-                            return true;
-                        });
-                        if (changed) {
-                            this._ui_updateRuneInlinePreview(moved, '已交换槽位');
-                            audio.playTone(540, 'sine', 0.08, 0.15);
-                        }
-                    }
+                const data = readRuneDrag(e);
+                if (data?.source === 'inventory' || data?.source === 'grid') {
+                    this._ui_placeRune(i, data.source, data.index);
                 }
             });
-            cell.addEventListener('keydown', event => {
-                if (event.key !== 'Enter' && event.key !== ' ') return;
-                event.preventDefault();
-                activateCell();
-            });
-
             container.appendChild(cell);
+        }
+        const vault = document.getElementById('rune-inventory-container');
+        if (vault) {
+            vault.ondragover = e => e.preventDefault();
+            vault.ondrop = e => {
+                e.preventDefault();
+                const data = readRuneDrag(e);
+                if (data?.source === 'grid') this._ui_unequipCell(data.index);
+            };
+        }
+    },
+
+    _ui_drawRuneMatrix() {
+        const grid = this.runeGrid;
+        const from = this._selectedGridCellIdx;
+        const pending = from != null ? grid[from] : this.runeInventory?.[this._pendingPlacementRuneIdx];
+        const before = from != null ? parseRuneGrid(grid, RUNEWORD_DB).activatedRunewords : [];
+        const axes = analyzeRuneGridAxes(grid, this.runeInventory, RUNEWORD_DB);
+        renderConduits(document.getElementById('rune-conduits'), axes);
+        const almost = axes.flatMap(axis => axis.almostMatches);
+        const risks = new Set();
+        for (let i = 0; i < 9; i++) {
+            const cell = document.getElementById(`rune-cell-${i}`);
+            if (!cell) continue;
+            const def = runeDefinition(grid[i]);
+            const level = runeLevelOf(grid[i]);
+            const selected = i === from || i === this._targetCellForHighlight;
+            const missing = almost.filter(match => match.missingCell === i);
+            const target = Boolean(pending && i !== from);
+            let prediction;
+            if (target) {
+                prediction = from != null ? predictSwap(grid, from, i, before)
+                    : predictPlacementDetails(this.runeGrid, i, pending, RUNEWORD_DB);
+            }
+            const added = prediction?.newRunewords[0];
+            const upgrade = prediction?.upgradedRunewords[0];
+            const losses = prediction?.lostRunewords || [];
+            const badge = added?.name || (upgrade ? `↑Lv.${upgrade.level}` : '');
+            const warning = losses.length ? `将失去或降级：${losses.map(word => word.name).join('、')}` : '';
+            losses.forEach(word => risks.add(word.name));
+            const label = `${i === 4 ? '核心槽' : '符文配置格'} ${i + 1}，${def ? `${def.name} Lv.${level}` : '空槽'}`;
+            cell.title = [label, badge, warning].filter(Boolean).join(' · ');
+            cell.setAttribute('aria-label', cell.title);
+            cell.setAttribute('aria-pressed', String(selected));
+            cell.draggable = Boolean(def);
+            cell.dataset.state = def ? 'filled' : 'idle';
+            cell.className = [
+                'rune-grid-cell',
+                selected && 'rune-cell-selected',
+                target && 'rune-cell-targetable',
+                badge && 'rune-cell-will-trigger',
+                missing.length && 'rune-cell-almost',
+                missing.some(match => match.ownedInInventory) && 'rune-cell-owned',
+            ].filter(Boolean).join(' ');
+            const empty = i === 4 ? '<span class="rune-core-mark">✦ 核心</span>' : '';
+            cell.innerHTML = (def ? _ui_buildRuneIconHTML(def, level) : empty)
+                + (badge ? `<span class="rune-cell-trigger-badge">${badge}</span>` : '')
+                + (warning ? '<span class="rune-loss">!</span>' : '');
+        }
+        if (pending) {
+            const hint = from != null ? '点其他格交换，再点卸下' : '点槽位装入';
+            this._ui_updateRuneInlinePreview(pending, risks.size
+                ? `! 标记格会失去或降级：${[...risks].join('、')}` : hint);
         }
     },
 
@@ -917,7 +976,7 @@ export const rune_launcher_system = {
                         <div class="rune-picker-detail-name">${runeDef.name}</div>
                         <div class="rune-picker-detail-meta">
                             <span class="rune-picker-pill ea-rarity" data-rarity="${rarity}">${rarityMeta.name || rarity}</span>
-                            <span class="rune-picker-pill">${elementMeta.icon || '✦'} ${elementMeta.name || runeDef.element}</span>
+                            <span class="rune-picker-pill">${renderAttrSvgIcon(runeDef.element)} ${elementMeta.name || runeDef.element}</span>
                             <span class="rune-picker-pill">Lv.${runeLevel}</span>
                         </div>
                     </div>
@@ -1100,64 +1159,7 @@ export const rune_launcher_system = {
      * ui_updateRuneGrid - 更新网格 DOM 显示，重新解析词条，更新 activeRunewordStats
      * 每次网格内容变化时调用。
      */
-    ui_updateRuneGrid({ announceUnlocks = true } = {}) {
-        // 1. 更新每个格子的显示
-        const pendingRune = this._pendingPlacementRuneIdx != null
-            ? this.runeInventory?.[this._pendingPlacementRuneIdx]
-            : null;
-        for (let i = 0; i < 9; i++) {
-            const cell = document.getElementById(`rune-cell-${i}`);
-            if (!cell) continue;
-
-            const runeEntry = this.runeGrid[i];  // [Mixin 正常用法：读取 Game 实例状态]
-            // 兼容新旧格式：提取符文 ID
-            const runeId = getRuneId(runeEntry);
-            const prevState = cell.dataset.state || 'idle';
-            cell.classList.remove('rune-cell-targetable', 'rune-cell-will-trigger', 'rune-cell-selected');
-            if (this._selectedGridCellIdx === i && runeId) {
-                cell.dataset.selected = '1';
-                cell.classList.add('rune-cell-selected');
-            } else {
-                delete cell.dataset.selected;
-            }
-            if (runeId) {
-                cell.draggable = true;
-                const runeDef = RUNE_DB.find(r => r.id === runeId);
-                // 获取符文等级（新格式有 level，旧格式默认为 1）
-                const runeLevel = (typeof runeEntry === 'object' && runeEntry.level) ? runeEntry.level : 1;
-                if (runeDef) {
-                    // 使用统一的符文图标框架，黑底+稀有度边框+等级角标
-                    cell.innerHTML = `<span title="${runeDef.name} Lv.${runeLevel}" style="font-size:26px;">${_ui_buildRuneIconHTML(runeDef, runeLevel)}</span>`;
-                } else {
-                    cell.innerHTML = '?';
-                }
-                cell.dataset.state = 'filled';
-                // [bitmap-rune-grid] 从空→填的转换触发一次性 highlight 光圈动画
-                if (prevState !== 'filled') {
-                    cell.classList.remove('rune-slot-place');
-                    // 强制 reflow 以重启动画
-                    void cell.offsetWidth;
-                    cell.classList.add('rune-slot-place');
-                }
-            } else {
-                cell.draggable = false;
-                let previewHtml = '';
-                if (pendingRune) {
-                    cell.classList.add('rune-cell-targetable');
-                    const willTrigger = getNewRunewordsOnPlacement(this.runeGrid, i, pendingRune, RUNEWORD_DB);
-                    if (willTrigger.length > 0) {
-                        cell.classList.add('rune-cell-will-trigger');
-                        previewHtml = '<span class="rune-cell-trigger-badge">✦ 激活</span>';
-                    }
-                } else if (this._selectedGridCellIdx != null) {
-                    cell.classList.add('rune-cell-targetable');
-                }
-                cell.innerHTML = previewHtml;
-                cell.dataset.state = 'idle';
-                cell.classList.remove('rune-slot-place');
-            }
-        }
-
+    ui_updateRuneGrid({ announceUnlocks = true, recordDiscovery = true } = {}) {
         // 2. 解析词条，计算 activeRunewordStats
         const { activeStats, activatedRunewords, activatedCells } = parseRuneGrid(this.runeGrid, RUNEWORD_DB);  // [Mixin 正常用法：读取 Game 实例状态]
         this.activeRunewordStats = activeStats;
@@ -1179,40 +1181,8 @@ export const rune_launcher_system = {
         });
         this.activeRunewordEffects = newEffects;
 
-        // 2.5 记录已发现词条（写入存档）
-        if (activatedRunewords.length > 0 && this.saveData) {
-            if (!this.saveData.discoveredRunewords) this.saveData.discoveredRunewords = [];
-            let newDiscovery = false;
-            activatedRunewords.forEach(rw => {
-                if (rw.id && !this.saveData.discoveredRunewords.includes(rw.id)) {
-                    this.saveData.discoveredRunewords.push(rw.id);
-                    newDiscovery = true;
-                }
-            });
-            if (newDiscovery) this.sys_saveData();
-        }
-
-        // 3. 高亮激活词条对应的格子
-        for (let i = 0; i < 9; i++) {
-            const cell = document.getElementById(`rune-cell-${i}`);
-            if (!cell) continue;
-            // [bitmap-rune-grid] 用 data-active 而非 Tailwind 类标记激活态，CSS 控制视觉
-            if (activatedCells.has(i)) {
-                cell.dataset.active = '1';
-            } else {
-                delete cell.dataset.active;
-            }
-        }
-
-        // 4. 更新库存显示
-        this._ui_updateRuneInventoryDisplay();
-
-        // 5. 更新激活词条列表
-        this._ui_updateActivatedRunewordsDisplay(activatedRunewords);
-        this._ui_updatePinboardFusionDisplay();
-
-        // 6. 计算符文基础属性层数加成
-        const baseStats = calcRuneBaseStats(this.runeGrid, RUNE_DB);  // [Mixin 正常用法：读取 Game 实例状态]
+        if (recordDiscovery) this._ui_recordRuneDiscoveries(activatedRunewords.map(word => word.id));
+        this._ui_renderRuneWorkbench({ activatedCells, activatedRunewords });
 
         // 6.5 [Ver 17.2] 属性共鸣已全面取消（ELEMENT_RESONANCE_DB 已空表）。
         //     所有非加属性效果迁入「子弹属性分阶专属强化（1/10/20/35/50 层）」
@@ -1223,9 +1193,6 @@ export const rune_launcher_system = {
 
         // 6.6 兼容旧调用：本函数现在只负责收起已退役的共鸣面板
         this._ui_updateResonanceDisplay();
-
-        // 7. [Ver 17.2] 更新符文盘属性层数汇总（已与共鸣脱钩）
-        this._ui_updateRuneStatsDisplay(baseStats);
 
         // 8. 更新 meta 页面的激活徽章
         const badge = document.getElementById('meta-rune-active-badge');
@@ -1263,6 +1230,30 @@ export const rune_launcher_system = {
     },
 
 
+    _ui_recordRuneDiscoveries(ids) {
+        if (!this.saveData) return;
+        const known = this.saveData.discoveredRunewords ??= [];
+        const added = [...ids].filter(id => id && !known.includes(id));
+        if (!added.length) return;
+        known.push(...added);
+        this.sys_saveData?.();
+    },
+
+    _ui_renderRuneWorkbench({ activatedCells, activatedRunewords }) {
+        if (!document.getElementById('rune-cell-4')) this.ui_initRuneGrid();
+        this._ui_drawRuneMatrix();
+        for (let i = 0; i < 9; i++) {
+            const cell = document.getElementById(`rune-cell-${i}`);
+            if (!cell) continue;
+            if (activatedCells.has(i)) cell.dataset.active = '1';
+            else delete cell.dataset.active;
+        }
+        this._ui_updateRuneInventoryDisplay();
+        this._ui_updateActivatedRunewordsDisplay(activatedRunewords);
+        this._ui_updatePinboardFusionDisplay();
+        this._ui_updateRuneStatsDisplay(calcRuneBaseStats(this.runeGrid, RUNE_DB));
+    },
+
     /**
      * 更新符文库存显示
      * @private
@@ -1281,174 +1272,184 @@ export const rune_launcher_system = {
         }
 
         this._ui_renderLauncherInventory();
-        this._ui_renderManagementInventory();
+        this._ui_renderRuneRecommendations();
         this._ui_updateRuneActionButtons();
         if (typeof this.ui_updatePotionAlchemyPanel === 'function') this.ui_updatePotionAlchemyPanel();
     },
 
 
-    /**
-     * 渲染发射器（配置 Tab）的符文库存
-     * 点击行为：选中符文进入「待放置」模式，再点 3×3 空格即放置
-     * @private
-     */
-    _ui_renderLauncherInventory() {
-        const container = document.getElementById('rune-inventory-container');
-        const countEl = document.getElementById('rune-inventory-count');
-        const emptyEl = document.getElementById('rune-inventory-empty');
-        const hintEl = document.getElementById('rune-placement-hint');
-        if (!container) return;
-
-        Array.from(container.children).forEach(child => {
-            if (child.id !== 'rune-inventory-empty') child.remove();
-        });
-
-        if (countEl) countEl.textContent = `(${this.runeInventory.length})`;
-
-        if (!this.runeInventory || this.runeInventory.length === 0) {
-            if (emptyEl) emptyEl.classList.remove('hidden');
-            if (hintEl) {
-                hintEl.textContent = '点击符文选中，再点空格放置';
-                hintEl.className = 'text-xs text-slate-500';
-            }
-            return;
+    _ui_renderRuneRecommendations() {
+        const strip = document.getElementById('rune-recommended-runewords');
+        if (!strip) return;
+        const options = findFormableRunewords(this.runeGrid, this.runeInventory, RUNEWORD_DB)
+            .filter(item => !item.isCurrentlyActive).slice(0, 3);
+        strip.hidden = !options.length;
+        strip.innerHTML = options.length ? '<h3>可配推荐</h3>' : '';
+        for (const rw of options) {
+            const button = runeButton('', () => this.ui_applyRunewordPreset(rw.id));
+            button.dataset.applyRuneword = rw.id;
+            button.innerHTML = `<strong>${rw.runeword.name}</strong><span>可达 Lv.${rw.maxLevel}</span><b>装配</b>`;
+            strip.appendChild(button);
         }
-        if (emptyEl) emptyEl.classList.add('hidden');
-
-        // 更新提示
-        if (hintEl) {
-            if (this._pendingPlacementRuneIdx != null) {
-                const pe = this.runeInventory[this._pendingPlacementRuneIdx];
-                const pid = getRuneId(pe);
-                const pdef = RUNE_DB.find(r => r.id === pid);
-                hintEl.textContent = pdef ? `已选中 ${pdef.name}，请点击 3×3 空格放置` : '已选中符文，请点击 3×3 空格放置';
-                hintEl.className = 'text-xs text-amber-300 font-bold';
-            } else {
-                hintEl.textContent = '点击符文选中，再点空格放置';
-                hintEl.className = 'text-xs text-slate-500';
-            }
-        }
-
-        this.runeInventory.forEach((runeEntry, idx) => {
-            const runeId = getRuneId(runeEntry);
-            if (!runeId) return;
-            const runeDef = RUNE_DB.find(r => r.id === runeId);
-            if (!runeDef) return;
-            const runeLevel = (typeof runeEntry === 'object' && runeEntry.level) ? runeEntry.level : 1;
-            const isPending = this._pendingPlacementRuneIdx === idx;
-
-            const card = document.createElement('div');
-            card.draggable = true;
-            card.className = [
-                'rune-list-card cursor-pointer select-none',
-                isPending
-                    ? 'rune-list-card--pending'
-                    : '',
-            ].join(' ');
-            const statInfo = _ui_getStatInfo(runeDef.baseStat || runeDef.element);
-            const layers = (runeDef.baseStatPerLevel || 1) * runeLevel;
-            card.innerHTML = `
-                <div class="rune-list-card__icon" style="font-size:22px;">
-                    ${_ui_buildRuneIconHTML(runeDef, runeLevel)}
-                </div>
-                <div class="rune-list-card__body">
-                    <div class="rune-list-card__title">${runeDef.name}</div>
-                    <div class="rune-list-card__meta">${statInfo.icon} ${statInfo.name} +${layers}</div>
-                </div>
-                ${isPending ? '<span class="text-amber-300 text-sm shrink-0">→</span>' : ''}
-            `;
-            card.addEventListener('mouseenter', () => {
-                this._ui_updateRuneInlinePreview(runeEntry, '点击选中后点 3×3 槽位镶嵌，或直接拖入');
-            });
-            card.addEventListener('dragstart', e => {
-                e.dataTransfer?.setData('text/plain', JSON.stringify({ source: 'inventory', index: idx }));
-                this._pendingPlacementRuneIdx = idx;
-                this._selectedGridCellIdx = null;
-                this._ui_updateRuneInlinePreview(runeEntry, '拖到目标 3×3 槽位松手即可镶嵌');
-            });
-            card.addEventListener('click', () => {
-                this._selectedGridCellIdx = null;
-                if (this._pendingPlacementRuneIdx === idx) {
-                    this._pendingPlacementRuneIdx = null;
-                    this._ui_updateRuneInlinePreview(null);
-                } else {
-                    this._pendingPlacementRuneIdx = idx;
-                    this._ui_updateRuneInlinePreview(runeEntry, '已选中：点击上方高亮槽位镶嵌');
-                }
-                this._ui_renderLauncherInventory();
-                this.ui_updateRuneGrid({ announceUnlocks: false });
-                try { audio.playTone(700, 'sine', 0.06, 0.08); } catch(e) {}
-            });
-            container.appendChild(card);
-        });
     },
 
+    ui_applyRunewordPreset(id) {
+        const next = arrangeForRuneword(this.runeGrid, this.runeInventory || [], id);
+        if (!next.applied) {
+            showToast('材料不足，无法装配', 'rune-arrange');
+            return false;
+        }
+        const saved = this._ui_commitRuneLoadoutChange(() => {
+            this.runeGrid = next.grid;
+            this.runeInventory = next.inventory;
+            return true;
+        }, { requireSave: true });
+        if (!saved) {
+            showToast('无法保存，已还原法阵', 'rune-arrange');
+            return false;
+        }
+        this.ui_switchRuneTab('launcher');
+        const content = document.getElementById('rune-launcher-content');
+        if (content) content.scrollTop = 0;
+        document.getElementById('rune-conduits')?.querySelectorAll('[data-axis="active"]').forEach(line => {
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                line.animate([{ stroke: '#fff9dc', strokeWidth: 2 }, { stroke: '#62e6b0', strokeWidth: 1 }], 650);
+            }
+        });
+        const word = RUNEWORD_DB.find(rw => rw.id === id);
+        showToast(`已装配 ${word.name} Lv.${next.targetLevel}`, 'rune-arrange');
+        return true;
+    },
 
-    /**
-     * 渲染管理 Tab 的符文仓库（带多选用于熔炼/重铸）
-     * @private
-     */
-    _ui_renderManagementInventory() {
-        const container = document.getElementById('rune-management-inventory');
-        const countEl = document.getElementById('rune-management-inventory-count');
-        const emptyEl = document.getElementById('rune-management-inventory-empty');
+    _ui_renderLauncherInventory() {
+        const container = document.getElementById('rune-inventory-container');
         if (!container) return;
-
-        Array.from(container.children).forEach(child => {
-            if (child.id !== 'rune-management-inventory-empty') child.remove();
+        const inventory = this.runeInventory || [];
+        const groups = findMergeableRuneGroups(this.runeGrid, inventory);
+        this._ui_renderQuickMergeBar(groups);
+        const stacks = new Map();
+        const elements = new Set();
+        inventory.forEach((entry, index) => {
+            const def = runeDefinition(entry);
+            if (!def) return;
+            const level = runeLevelOf(entry);
+            const key = `${def.id}:${level}`;
+            elements.add(def.element);
+            if (!stacks.has(key)) stacks.set(key, { def, level, indices: [] });
+            stacks.get(key).indices.push(index);
         });
 
-        if (countEl) countEl.textContent = `(${this.runeInventory.length})`;
-
-        if (!this.runeInventory || this.runeInventory.length === 0) {
-            if (emptyEl) emptyEl.classList.remove('hidden');
-            this._selectedRuneIndices.clear();
-            return;
+        const filters = document.getElementById('rune-inventory-filter-bar');
+        const choices = ['all', 'merge', ...elements];
+        if (!choices.includes(this._runeInventoryFilter)) this._runeInventoryFilter = 'all';
+        const filter = this._runeInventoryFilter;
+        if (filters) {
+            filters.innerHTML = '';
+            for (const key of choices) {
+                const label = { all: '全部', merge: '可合成' }[key];
+                const name = label || _ui_getStatInfo(key).name;
+                const choice = runeButton(name, () => {
+                    this._runeInventoryFilter = key;
+                    this._ui_renderLauncherInventory();
+                    filters.querySelector(`[data-filter="${key}"]`)?.focus({ preventScroll: true });
+                });
+                choice.dataset.filter = key;
+                choice.title = name;
+                choice.setAttribute('aria-label', name);
+                choice.setAttribute('aria-pressed', String(filter === key));
+                if (!label) choice.innerHTML = renderAttrSvgIcon(key, { size: 17 });
+                filters.appendChild(choice);
+            }
         }
-        if (emptyEl) emptyEl.classList.add('hidden');
 
-        this.runeInventory.forEach((runeEntry, idx) => {
-            const runeId = getRuneId(runeEntry);
-            if (!runeId) return;
-            const runeDef = RUNE_DB.find(r => r.id === runeId);
-            if (!runeDef) return;
-            const runeLevel = (typeof runeEntry === 'object' && runeEntry.level) ? runeEntry.level : 1;
-            const isSelected = this._selectedRuneIndices.has(idx);
-
-            const card = document.createElement('div');
-            card.className = [
-                'rune-list-card cursor-pointer select-none',
-                isSelected
-                    ? 'rune-list-card--selected'
-                    : '',
-            ].join(' ');
-            const statInfo = _ui_getStatInfo(runeDef.baseStat || runeDef.element);
-            const layers = (runeDef.baseStatPerLevel || 1) * runeLevel;
-            card.innerHTML = `
-                <div class="rune-list-card__icon" style="font-size:22px;">
-                    ${_ui_buildRuneIconHTML(runeDef, runeLevel)}
-                </div>
-                <div class="rune-list-card__body">
-                    <div class="rune-list-card__title">${runeDef.name}</div>
-                    <div class="rune-list-card__meta">${statInfo.icon} ${statInfo.name} +${layers}</div>
-                </div>
-                ${isSelected ? '<span class="text-purple-300 text-sm shrink-0">✓</span>' : ''}
-            `;
-            card.addEventListener('click', () => {
-                if (this._selectedRuneIndices.has(idx)) {
-                    this._selectedRuneIndices.delete(idx);
-                } else {
-                    if (this._selectedRuneIndices.size >= 3) {
-                        if (window.showToast) showToast('最多选中 3 个符文');
+        const picking = document.getElementById('rune-reforge-drawer')?.open;
+        const target = this._targetCellForHighlight;
+        const count = document.getElementById('rune-inventory-count');
+        if (count) count.textContent = `(${inventory.length})`;
+        const hint = document.getElementById('rune-placement-hint');
+        if (hint) hint.textContent = picking ? '点符文选入重铸炉' : target != null
+            ? `选择符文装入第 ${target + 1} 格` : '金框可激活或升级';
+        container.innerHTML = '';
+        const cells = target != null ? [target] : Array.from({ length: 9 }, (_, i) => i);
+        for (const { def, level, indices } of stacks.values()) {
+            const merge = groups.some(group => group.id === def.id && group.level === level);
+            if (filter === 'merge' ? !merge : filter !== 'all' && filter !== def.element) continue;
+            const entry = inventory[indices[0]];
+            const triggers = cells.some(i => gainsWord(predictPlacementDetails(this.runeGrid, i, entry, RUNEWORD_DB)));
+            const picked = indices.filter(i => this._selectedRuneIndices?.has(i)).length;
+            const selected = picking ? picked > 0 : indices.includes(this._pendingPlacementRuneIdx);
+            const label = `${def.name} Lv.${level} ×${indices.length}`;
+            const tile = runeButton('', () => {
+                if (picking) {
+                    const free = indices.find(i => !this._selectedRuneIndices.has(i));
+                    if (free == null || this._selectedRuneIndices.size >= 3) {
+                        showToast('点重铸槽中的符文可移除', 'rune-arrange');
                         return;
                     }
-                    this._selectedRuneIndices.add(idx);
+                    this._selectedRuneIndices.add(free);
+                    this._ui_updateRuneActionButtons();
+                    this._ui_renderLauncherInventory();
+                } else if (target != null) {
+                    this._ui_placeRune(target, 'inventory', indices[0]);
+                } else {
+                    this._selectedGridCellIdx = null;
+                    this._pendingPlacementRuneIdx = selected ? null : indices[0];
+                    if (selected) this._ui_updateRuneInlinePreview(null);
+                    this._ui_drawRuneMatrix();
+                    this._ui_renderLauncherInventory();
+                    document.getElementById('rune-grid-container')?.scrollIntoView({ block: 'nearest' });
                 }
-                this._ui_renderManagementInventory();
-                this._ui_updateRuneActionButtons();
+                container.querySelector(`[data-inventory-idx="${indices[0]}"]`)?.focus({ preventScroll: true });
             });
-            container.appendChild(card);
-        });
+            tile.className = 'rune-stack' + (triggers ? ' rune-glow-active' : '');
+            tile.dataset.inventoryIdx = indices[0];
+            tile.setAttribute('aria-pressed', String(selected));
+            tile.setAttribute('aria-label', label + (merge ? '，可合成' : '') + (triggers ? '，可激活或升级' : '')
+                + (picking && picked ? `，已选入重铸 ${picked} 枚` : ''));
+            tile.title = label;
+            tile.draggable = !picking;
+            tile.addEventListener('dragstart', e => {
+                e.dataTransfer?.setData('text/plain', JSON.stringify({ source: 'inventory', index: indices[0] }));
+            });
+            tile.innerHTML = _ui_buildRuneIconHTML(def, level)
+                + `<b class="rune-stack-count">×${indices.length}</b>`
+                + (merge ? '<b class="rune-stack-merge">可合</b>' : '')
+                + (picking && picked ? `<b class="rune-stack-picked">${picked}</b>` : '');
+            container.appendChild(tile);
+        }
+        if (!container.children.length) {
+            container.innerHTML = `<span id="rune-inventory-empty">${inventory.length ? '没有符合筛选的符文' : '暂无符文'}</span>`;
+        }
+    },
+
+    _ui_renderQuickMergeBar(groups) {
+        const bar = document.getElementById('rune-quick-merge-bar');
+        if (!bar) return;
+        bar.innerHTML = '';
+        bar.hidden = !groups.length;
+        if (!groups.length) return;
+        // 同一种同等级符文也可能凑齐多组，仍需保留批量合成入口。
+        const count = groups.reduce((sum, group) => sum + group.mergeCount, 0);
+        if (count > 1) {
+            const all = runeButton(`全合(${count})`, () => this.ui_doQuickMergeAll());
+            all.title = `一键合成全部 (${count}组)`;
+            all.setAttribute('aria-label', all.title);
+            all.className = 'rune-brass';
+            bar.appendChild(all);
+        }
+        for (const { id, level, usesGrid } of groups) {
+            const name = runeDefinition(id)?.name || id;
+            const hint = usesGrid ? ' (盘上)' : '';
+            const shortName = name.replace(/符文$/, '');
+            const label = count === 1
+                ? `合成 ${shortName} Lv.${level + 1}${hint}`
+                : `${shortName}→Lv.${level + 1}${usesGrid ? '(盘)' : ''}`;
+            const button = runeButton(label, () => this.ui_doSmartMerge(id, level));
+            button.title = `合成 ${name} Lv.${level} → Lv.${level + 1}${hint}`;
+            button.setAttribute('aria-label', button.title);
+            if (count === 1) button.className = 'rune-brass';
+            bar.appendChild(button);
+        }
     },
 
 
@@ -1472,7 +1473,8 @@ export const rune_launcher_system = {
         if (noRunewordsEl) noRunewordsEl.classList.add('hidden');
 
         activatedRunewords.forEach(rw => {
-            const card = document.createElement('div');
+            const card = document.createElement('button');
+            card.type = 'button';
             card.className = [
                 'rune-list-card rune-list-card--active',
                 'cursor-pointer hover:bg-purple-900/40 hover:border-purple-500/60 transition-all duration-150',
@@ -1515,6 +1517,9 @@ export const rune_launcher_system = {
             const statsText = rw.stats
                 ? Object.entries(rw.stats).map(([k, v]) => `${_ui_getStatInfo(k).name} +${v}`).join('、')
                 : '';
+            // 窄屏卡片只显示摘要，完整效果仍可通过读屏或点开详情查看。
+            card.setAttribute('aria-label', [rw.name, `Lv.${level}`, rw.effect_desc, dynamicDesc, statsText, '查看详情']
+                .filter(Boolean).join('，'));
             card.innerHTML = `
                 <div class="rune-list-card__body">
                     <div class="rune-list-card__title">${rw.name} <span class="text-xs text-amber-400 font-normal">${_ui_gemPips(level)}</span></div>
@@ -1544,22 +1549,11 @@ export const rune_launcher_system = {
         summary.classList.toggle('hidden', entries.length === 0);
         if (!entries.length) return;
 
-        const label = document.createElement('div');
-        label.className = 'w-full text-[10px] text-slate-400/70 tracking-widest uppercase mb-1';
-        label.textContent = '同属性层数计入子弹属性分阶强化（1 / 10 / 20 / 35 / 50 层）';
-        list.appendChild(label);
-
-        // [Ver 17.2] 属性共鸣退役后的引导文案（符文盘不再负责加属性）
-        const hint = document.createElement('div');
-        hint.className = 'w-full text-[10px] text-slate-400/60 leading-relaxed mb-1.5';
-        hint.textContent = '属性分阶强化已随子弹层数自动解锁，符文盘专注词条组合与钉板铭刻';
-        list.appendChild(hint);
-
         entries.forEach(([key, count]) => {
             const stat = _ui_getStatInfo(key);
             const tag = document.createElement('div');
-            tag.className = 'px-2 py-1 bg-blue-900/30 border border-blue-600/40 rounded-lg text-xs text-blue-200 font-bold';
-            tag.textContent = `${stat.icon} ${stat.name} ${count} 层`;
+            tag.className = 'rune-layer';
+            tag.textContent = `${stat.name} ${count} 层`;
             list.appendChild(tag);
         });
     },
@@ -1581,77 +1575,140 @@ export const rune_launcher_system = {
      * 更新合成/重铸按钮状态
      * @private
      */
+    ui_toggleRuneReforge(open) {
+        if (open) {
+            this._pendingPlacementRuneIdx = null;
+            this._selectedGridCellIdx = null;
+            this._targetCellForHighlight = null;
+            this._ui_updateRuneInlinePreview(null);
+            this._ui_drawRuneMatrix();
+        }
+        this.ui_clearReforgeSelection();
+        if (open) document.getElementById('rune-reforge-drawer').scrollIntoView({ block: 'nearest' });
+    },
+
+    ui_autoFillReforge() {
+        const { indices } = selectReforgeCandidates(this.runeInventory, this.runeGrid, RUNEWORD_DB);
+        this._selectedRuneIndices = new Set(indices);
+        this._ui_updateRuneActionButtons();
+        this._ui_renderLauncherInventory();
+    },
+
+    ui_clearReforgeSelection() {
+        this._selectedRuneIndices = new Set();
+        this._ui_updateRuneActionButtons();
+        this._ui_renderLauncherInventory();
+    },
+
     _ui_updateRuneActionButtons() {
-        if (!this._selectedRuneIndices) this._selectedRuneIndices = new Set();  // [Mixin 正常用法：读取 Game 实例状态]
-        const selectedCount = this._selectedRuneIndices.size;  // [Mixin 正常用法：读取 Game 实例状态]
-
-        // 同步管理页选中计数
-        const mgCountEl = document.getElementById('rune-management-selected-count');
-        if (mgCountEl) {
-            mgCountEl.textContent = `${selectedCount} / 3`;
-            mgCountEl.style.color = selectedCount > 0 ? '#c4b5fd' : '#64748b';
+        this._selectedRuneIndices ??= new Set();
+        const indices = [...this._selectedRuneIndices];
+        const selected = indices.map(index => this.runeInventory[index]).filter(Boolean);
+        const ready = selected.length === 3;
+        const counter = document.getElementById('rune-management-selected-count');
+        if (counter) counter.textContent = `${selected.length} / 3`;
+        const merge = document.getElementById('rune-merge-btn');
+        if (merge) merge.disabled = !ready || !selected.every(entry =>
+            getRuneId(entry) === getRuneId(selected[0]) && runeLevelOf(entry) === runeLevelOf(selected[0]));
+        const reforge = document.getElementById('rune-reforge-btn');
+        if (reforge) reforge.disabled = !ready;
+        const slots = document.getElementById('rune-reforge-slots');
+        const preview = document.getElementById('rune-reforge-preview');
+        if (!slots || !preview) return;
+        slots.innerHTML = '';
+        for (let i = 0; i < 3; i++) {
+            const def = runeDefinition(selected[i]);
+            const level = runeLevelOf(selected[i]);
+            const button = runeButton('+', () => {
+                if (!def) {
+                    const vault = document.getElementById('rune-inventory-container');
+                    vault.scrollIntoView({ block: 'nearest' });
+                    vault.focus({ preventScroll: true });
+                    return;
+                }
+                this._selectedRuneIndices.delete(indices[i]);
+                this._ui_updateRuneActionButtons();
+                this._ui_renderLauncherInventory();
+            });
+            button.setAttribute('aria-label', def ? `移除 ${def.name} Lv.${level}` : '从仓库选入重铸');
+            if (def) button.innerHTML = _ui_buildRuneIconHTML(def, level);
+            slots.appendChild(button);
         }
+        const expected = Math.floor(selected.reduce((sum, rune) => sum + runeLevelOf(rune), 0) / 3);
+        preview.textContent = ready ? `预期产出：Lv.${expected} 随机符文`
+            : this.runeInventory.length < 3 ? '仓库需至少 3 枚符文' : '点仓库符文填入，点炉槽移除';
+        if (!selected.length) return;
+        const highValue = selected.some(entry => runeLevelOf(entry) >= 2
+            || ['epic', 'legendary'].includes(runeDefinition(entry)?.rarity));
+        const needed = findFormableRunewords(this.runeGrid, this.runeInventory, RUNEWORD_DB)
+            .filter(item => !item.isCurrentlyActive && selected.some(rune => item.runeword.pattern.includes(getRuneId(rune))))
+            .map(item => item.runeword.name);
+        if (highValue || needed.length) {
+            const names = needed.slice(0, 2).join('、') + (needed.length > 2 ? `等 ${needed.length} 种` : '');
+            const warnings = [highValue && '含高价值符文', names && `含可配词条材料：${names}`];
+            const note = document.createElement('strong');
+            note.textContent = warnings.filter(Boolean).join(' · ');
+            note.title = needed.join('、');
+            preview.appendChild(note);
+        }
+    },
 
-        // 获取选中符文对象
-        const selectedRunes = Array.from(this._selectedRuneIndices).map(idx => {  // [Mixin 正常用法：读取 Game 实例状态]
-            const entry = this.runeInventory[idx];  // [Mixin 正常用法：读取 Game 实例状态]
-            if (!entry) return null;
-            return typeof entry === 'object' ? entry : { id: entry, level: 1 };
-        }).filter(Boolean);
+    ui_doSmartMerge(id, level) {
+        return this._ui_commitSmartMerges([{ id, level, mergeCount: 1 }]);
+    },
 
-        // 判断合成条件：3 个同 ID 同等级
-        const mergeBtn = document.getElementById('rune-merge-btn');
-        if (mergeBtn) {
-            const canMerge = selectedCount === 3 &&
-                selectedRunes.length === 3 &&
-                selectedRunes.every(r => r.id === selectedRunes[0].id && r.level === selectedRunes[0].level);
+    ui_doQuickMergeAll() {
+        const groups = findMergeableRuneGroups(this.runeGrid, this.runeInventory);
+        // 高阶先合，避免盘上刚升级的一枚挤掉原本应消耗的仓库材料。
+        return this._ui_commitSmartMerges(groups.sort((a, b) => b.level - a.level));
+    },
 
-            if (canMerge) {
-                mergeBtn.disabled = false;
-                mergeBtn.className = [
-                    'w-full py-2 px-3 rounded-xl text-sm font-bold',
-                    'bg-amber-600/80 text-amber-100 border border-amber-400/60',
-                    'hover:bg-amber-500/80 cursor-pointer transition-all duration-200',
-                    'shadow-[0_0_8px_rgba(251,191,36,0.3)]',
-                ].join(' ');
-                const mergedRuneDef = RUNE_DB.find(r => r.id === selectedRunes[0].id);
-                const mergedRuneName = mergedRuneDef ? mergedRuneDef.name : selectedRunes[0].id.replace('rune_', '').replace(/_\d+$/, '');
-                mergeBtn.textContent = `⚗️ 合成 → ${mergedRuneName} ${_ui_gemPips(selectedRunes[0].level + 1)}`;
-            } else {
-                mergeBtn.disabled = true;
-                mergeBtn.className = [
-                    'w-full py-2 px-3 text-sm font-bold',
-                    'cursor-not-allowed transition-all duration-200',
-                ].join(' ');
-                mergeBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
-                mergeBtn.textContent = '⚗️ 合成（需选中 3 个同 ID 同等级）';
+    _ui_commitSmartMerges(groups) {
+        if (!groups.length) return false;
+        const origin = document.getElementById('rune-quick-merge-bar')?.getBoundingClientRect();
+        const results = [];
+        let error;
+        const saved = this._ui_commitRuneLoadoutChange(() => {
+            // 只消费点击时可见的组。本批产物不自动投入下一级合成。
+            const grid = this.runeGrid.slice();
+            const inventory = this.runeInventory.slice();
+            for (const { id, level, mergeCount } of groups) {
+                for (let n = 0; n < mergeCount; n++) {
+                    const merge = rune_merge_smart(id, level, grid, inventory, RUNEWORD_DB);
+                    if (!merge.success) {
+                        error = merge.error;
+                        return false;
+                    }
+                    results.push(merge.result);
+                }
+            }
+            this.runeGrid = grid;
+            this.runeInventory = inventory;
+            return true;
+        }, { requireSave: true });
+        if (saved) this._ui_rewardRuneMerges(results, origin);
+        else this._ui_showRuneActionResult(`合成失败：${error || '无法保存，已还原法阵和仓库'}`, 'error');
+        return saved;
+    },
+
+    _ui_rewardRuneMerges(results, origin) {
+        const rewards = [0, 1, 3, 6];
+        const shards = isCampaign100fMode(this) ? 0 : results.reduce((sum, entry) =>
+            sum + (rewards[Math.min(entry.level, 3)] || 1), 0);
+        if (shards) this.meta_addCurrency(shards);
+        if (origin) {
+            for (let i = 0; i < shards; i++) {
+                const x = origin.left + origin.width / 2 + (Math.random() - 0.5) * 40;
+                const y = origin.top + origin.height / 2 + (Math.random() - 0.5) * 20;
+                setTimeout(() => this._ui_playMergeShardFlyEffect(x, y, 1), i * 80);
             }
         }
-
-        // 判断重铸条件：任意 3 个
-        const reforgeBtn = document.getElementById('rune-reforge-btn');
-        if (reforgeBtn) {
-            const canReforge = selectedCount === 3;
-            if (canReforge) {
-                reforgeBtn.disabled = false;
-                reforgeBtn.style.cssText = '';
-                reforgeBtn.className = [
-                    'w-full py-2 px-3 rounded-xl text-sm font-bold',
-                    'bg-purple-600/80 text-purple-100 border border-purple-400/60',
-                    'hover:bg-purple-500/80 cursor-pointer transition-all duration-200',
-                    'shadow-[0_0_8px_rgba(168,85,247,0.3)]',
-                ].join(' ');
-                reforgeBtn.textContent = '🔮 重铸（消耗 3 个符文，获得全新符文）';
-            } else {
-                reforgeBtn.disabled = true;
-                reforgeBtn.className = [
-                    'w-full py-2 px-3 text-sm font-bold',
-                    'cursor-not-allowed transition-all duration-200',
-                ].join(' ');
-                reforgeBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
-                reforgeBtn.textContent = '🔮 重铸（消耗 3 个符文，获得全新符文）';
-            }
-        }
+        const first = results[0];
+        const gain = results.length > 1 ? `${results.length} 枚符文`
+            : `${runeDefinition(first)?.name || first.id} Lv.${first.level}`;
+        this._ui_showRuneActionResult(`合成成功！获得 ${gain}${shards ? `，+${shards} 局外符文碎片` : ''}`, 'success');
+        // @section:rune_merge_audio - 符文合成成功音效
+        audio.playTone(880, 'sine', 0.15, 0.3);
     },
 
 
@@ -1675,44 +1732,9 @@ export const rune_launcher_system = {
         }, { requireSave: true });
 
         if (committed) {
-            const runeDef = RUNE_DB.find(r => r.id === result.result.id);
-            const runeName = runeDef ? `${runeDef.icon} ${runeDef.name}` : result.result.id;
-
-            // [局内合成 -> 局外符文碎片奖励]
-            // 奖励公式：Lv.1 得 1 片，Lv.2 得 3 片，Lv.3 得 6 片
-            const mergedLevel = result.result.level;
-            const MERGE_SHARD_REWARDS = [0, 1, 3, 6]; // 索引即符文等级
-            const shardReward = isCampaign100fMode(this) ? 0 : (MERGE_SHARD_REWARDS[Math.min(mergedLevel, 3)] || 1);
-            if (shardReward) this.meta_addCurrency(shardReward);
-
-            // 合成动画：符文碎片从合成按钮飞向局外货币显示区
-            const mergeBtn = document.getElementById('rune-merge-btn');
-            if (mergeBtn) {
-                const rect = mergeBtn.getBoundingClientRect();
-                const startX = rect.left + rect.width / 2;
-                const startY = rect.top + rect.height / 2;
-                // 多片碎片错开飞出，增强视觉层次感
-                for (let i = 0; i < shardReward; i++) {
-                    const offsetX = (Math.random() - 0.5) * 40;
-                    const offsetY = (Math.random() - 0.5) * 20;
-                    setTimeout(() => {
-                        this._ui_playMergeShardFlyEffect(
-                            startX + offsetX,
-                            startY + offsetY,
-                            1
-                        );
-                    }, i * 80); // 每片间隔 80ms 错开飞出
-                }
-            }
-
-            this._ui_showRuneActionResult(
-                `⚗️ 合成成功！获得 ${runeName} Lv.${mergedLevel}${shardReward ? `，+${shardReward} 🔮 局外符文碎片` : ''}`,
-                'success'
-            );
-            // @section:rune_merge_audio - 符文合成成功音效（880Hz 较响，强调成功感）
-            audio.playTone(880, 'sine', 0.15, 0.3);
+            this._ui_rewardRuneMerges([result.result], document.getElementById('rune-merge-btn')?.getBoundingClientRect());
         } else {
-            this._ui_showRuneActionResult(`⚠️ 合成失败：${result?.error || '当前无法保存，请在下一次待瞄时重试'}`, 'error');
+            this._ui_showRuneActionResult(`合成失败：${result?.error || '当前无法保存，请在下一次待瞄时重试'}`, 'error');
         }
     },
 
@@ -1730,23 +1752,26 @@ export const rune_launcher_system = {
 
         let result = null;
         const committed = this._ui_commitRuneLoadoutChange(() => {
-            result = rune_reforge(selectedRunes, this.runeInventory, this);  // [Mixin 正常用法：读取 Game 实例状态]
+            // 旧存档的字符串条目也能参加重铸；引擎按 id 和 level 匹配。
+            const inventory = this.runeInventory.map(entry => typeof entry === 'string' ? { id: entry, level: 1 } : entry);
+            result = rune_reforge(selectedRunes, inventory, this);
             if (!result.success) return false;
+            this.runeInventory = inventory;
             this._selectedRuneIndices = new Set();  // [Mixin 正常用法：读取 Game 实例状态]
             return true;
         }, { requireSave: true });
 
         if (committed) {
             const runeDef = RUNE_DB.find(r => r.id === result.result.id);
-            const runeName = runeDef ? `${runeDef.icon} ${runeDef.name}` : result.result.id;
+            const runeName = runeDef?.name || result.result.id;
             this._ui_showRuneActionResult(
-                `🔮 重铸完成！获得 ${runeName} Lv.${result.result.level}`,
+                `重铸完成！获得 ${runeName} Lv.${result.result.level}`,
                 'success'
             );
             // @section:rune_reforge_audio - 符文重铸完成音效（660Hz triangle，柔和质感）
             audio.playTone(660, 'triangle', 0.12, 0.4);
         } else {
-            this._ui_showRuneActionResult(`⚠️ 重铸失败：${result?.error || '当前无法保存，请在下一次待瞄时重试'}`, 'error');
+            this._ui_showRuneActionResult(`重铸失败：${result?.error || '当前无法保存，请在下一次待瞄时重试'}`, 'error');
         }
     },
 
@@ -1762,7 +1787,7 @@ export const rune_launcher_system = {
      */
     _ui_playMergeShardFlyEffect(startX, startY, amount) {
         const node = document.createElement('div');
-        node.textContent = '🔮';
+        node.innerHTML = renderAttrSvgIcon('fusion', { size: 20 });
         node.style.cssText = [
             'position: fixed;',
             `left: ${startX}px;`,
@@ -2360,18 +2385,28 @@ export const rune_launcher_system = {
         const ledgerRunes = this._ui_getPotionAlchemyLedgerRunes();
         if (ledgerRunes.length <= 0) return true;
         const shouldConfirm = options.confirm !== false;
+        if (!shouldConfirm) return this._ui_abortPotionAlchemyDraft(context).aborted;
+        if (typeof this.ui_showConfirmModal !== 'function') return false;
         const msg = this._ui_getPotionInterruptMessage(context);
-        if (shouldConfirm && typeof this.ui_showConfirmModal === 'function') {
-            return this.ui_showConfirmModal(msg, () => this._ui_abortPotionAlchemyDraft(context));
-        }
-        const ok = !shouldConfirm || typeof window === 'undefined' || typeof window.confirm !== 'function'
-            ? true
-            : window.confirm(msg);
-        if (!ok) {
-            this._ui_showPotionActionResult('炼成仍保留在炉内；已投入符文仍不能撤回。', 'error');
-            return false;
-        }
-        return this._ui_abortPotionAlchemyDraft(context).aborted;
+        // 切页入口只传入上下文，在确认框接管焦点前记下触发的页签。
+        const trigger = typeof document !== 'undefined'
+            ? document.defaultView?.event?.currentTarget || document.activeElement : null;
+        const targetTab = trigger?.id?.match(/^rune-tab-(launcher|codex|management)$/)?.[1];
+        this.ui_showConfirmModal({
+            title: '中断炼成确认',
+            message: msg,
+            confirmText: '确认中断',
+            cancelText: '继续炼成',
+            danger: true,
+            onCancel: () => this._ui_showPotionActionResult('炼成仍保留在炉内；已投入符文仍不能撤回。', 'error'),
+            onConfirm: () => {
+                if (!this._ui_abortPotionAlchemyDraft(context).aborted) return;
+                if (context === 'close_launcher') this.ui_closeRuneLauncher();
+                if (context === 'switch_tab') this.ui_switchRuneTab(targetTab || 'launcher');
+            },
+        });
+        // 打开确认框不等于允许离开。战斗入口由中断成功后的续接逻辑恢复。
+        return false;
     },
 
     _ui_calcPotionDraftRefund(runes, result = null) {
@@ -2430,7 +2465,10 @@ export const rune_launcher_system = {
         const panel = document.getElementById('rune-potion-panel');
         const locked = document.getElementById('potion-alchemy-locked');
         const workbench = document.getElementById('potion-alchemy-workbench');
-        if (tabPotion) tabPotion.style.display = unlocked ? '' : 'none';
+        if (tabPotion) {
+            tabPotion.hidden = !unlocked;
+            tabPotion.style.display = unlocked ? '' : 'none';
+        }
         if (!panel) return;
         if (!unlocked) {
             if (locked) locked.classList.remove('hidden');
@@ -2490,7 +2528,7 @@ export const rune_launcher_system = {
                     <div class="flex items-center gap-2.5 min-w-0 flex-1">
                         <span class="potion-bottle-slot is-filled" style="--potion-liquid:${def.color || '#2dd4bf'}; --potion-fill:${fillPct}%;" aria-hidden="true">
                             <span class="potion-bottle-slot__liquid"></span>
-                            <span class="potion-bottle-slot__icon">${def.icon || '🧪'}</span>
+                            <span class="potion-bottle-slot__icon">${renderAttrSvgIcon('fusion', { color: def.color })}</span>
                         </span>
                         <div class="min-w-0 flex-1">
                             <div class="text-sm font-bold truncate" style="color:${def.color || '#f0f3f5'}">${def.name}</div>
@@ -2532,7 +2570,7 @@ export const rune_launcher_system = {
         }
         container.innerHTML = knownPotions.map(potion => `
             <div class="potion-note-entry">
-                <div class="potion-note-entry__icon" style="color:${potion.color || '#6ee7b7'}">${potion.icon || '🧪'}</div>
+                <div class="potion-note-entry__icon">${renderAttrSvgIcon('fusion', { color: potion.color })}</div>
                 <div class="potion-note-entry__body">
                     <div class="potion-note-entry__name" style="color:${potion.color || '#e2e8f0'}">${potion.name}</div>
                     <div class="potion-note-entry__meta">装药 ${potion.baseCharges || 1}-${potion.maxCharges || potion.baseCharges || 1} · 已揭示</div>
@@ -2573,7 +2611,7 @@ export const rune_launcher_system = {
                 <div class="rune-list-card__icon" style="font-size:22px;">${_ui_buildRuneIconHTML(info.def, info.level)}</div>
                 <div class="rune-list-card__body">
                     <div class="rune-list-card__title">${info.def.name}</div>
-                    <div class="rune-list-card__meta">${pStat.icon} ${pStat.name}</div>
+                    <div class="rune-list-card__meta">${renderAttrSvgIcon(info.def.element)} ${pStat.name}</div>
                 </div>
                 <span class="text-emerald-300 text-[10px] shrink-0">投入</span>
             `;
@@ -2735,7 +2773,7 @@ export const rune_launcher_system = {
             confirmBtn.disabled = true;
             confirmBtn.className = 'w-full py-2 px-3 text-sm font-bold cursor-not-allowed transition-all duration-200';
             confirmBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
-            confirmBtn.textContent = '⏳ 继续投料';
+            confirmBtn.textContent = '继续投料';
             return;
         }
         if (result.rejectedBy === 'potion_nesting' && result.status !== 'collapse') {
@@ -2758,7 +2796,7 @@ export const rune_launcher_system = {
             confirmBtn.disabled = true;
             confirmBtn.className = 'w-full py-2 px-3 text-sm font-bold cursor-not-allowed transition-all duration-200';
             confirmBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
-            confirmBtn.textContent = '⏳ 调整法阵';
+            confirmBtn.textContent = '调整法阵';
             return;
         }
         confirmBtn.disabled = false;
@@ -2857,13 +2895,15 @@ export const rune_launcher_system = {
         if (!options._skipOverwriteConfirm && result.success && this.preparedPotionSpell && (this.preparedPotionSpell.charges || 0) > 0) {
             const currentCharges = `${this.preparedPotionSpell.charges || 0}/${this.preparedPotionSpell.maxCharges || this.preparedPotionSpell.charges || 0}`;
             const overwriteMsg = `封装新药剂会废弃当前药剂（剩余装药 ${currentCharges}），旧药剂和装药不返还。确认继续？`;
-            if (typeof this.ui_showConfirmModal === 'function') {
-                return this.ui_showConfirmModal(overwriteMsg, () => this.ui_confirmPotionAlchemy({ ...options, _skipOverwriteConfirm: true }));
-            }
-            const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
-                ? window.confirm(overwriteMsg)
-                : true;
-            if (!ok) return;
+            if (typeof this.ui_showConfirmModal !== 'function') return false;
+            return this.ui_showConfirmModal({
+                title: '覆盖药剂确认',
+                message: overwriteMsg,
+                confirmText: '覆盖封装',
+                cancelText: '保留旧药剂',
+                danger: true,
+                onConfirm: () => this.ui_confirmPotionAlchemy({ ...options, _skipOverwriteConfirm: true }),
+            });
         }
 
         const refund = result.success ? 0 : this._ui_calcPotionDraftRefund(this._ui_getPotionAlchemyLedgerRunes(), result);
@@ -2955,15 +2995,14 @@ export const rune_launcher_system = {
             return false;
         }
 
-        const activeClass = ['bg-purple-700/60', 'text-purple-100', 'border-purple-500/60'];
-        const inactiveClass = ['bg-slate-800/60', 'text-slate-400', 'border-slate-700/40'];
-
+        const openReforge = tab === 'management';
+        if (openReforge) tab = 'launcher';
+        const drawer = document.getElementById('rune-reforge-drawer');
+        if (drawer && tab !== 'launcher') drawer.open = false;
         const setActive = (btn, on) => {
             if (!btn) return;
-            btn.dataset.active = on ? 'true' : 'false';
-            btn.setAttribute('aria-selected', on ? 'true' : 'false');
-            if (on) { btn.classList.add(...activeClass); btn.classList.remove(...inactiveClass); }
-            else    { btn.classList.remove(...activeClass); btn.classList.add(...inactiveClass); }
+            btn.dataset.active = String(on);
+            btn.setAttribute('aria-selected', String(on));
         };
 
         // 默认隐藏全部内容
@@ -2979,18 +3018,9 @@ export const rune_launcher_system = {
             setActive(tabPotion, false);
             setActive(tabCodex, false);
             if (typeof this._ui_updatePinboardFusionDisplay === 'function') this._ui_updatePinboardFusionDisplay();
-        } else if (tab === 'management') {
-            if (managementPanel) managementPanel.classList.remove('hidden');
-            setActive(tabLauncher, false);
-            setActive(tabManagement, true);
-            setActive(tabPotion, false);
-            setActive(tabCodex, false);
-            // 更新管理页选中计数
-            if (typeof this._ui_updateRuneActionButtons === 'function') this._ui_updateRuneActionButtons();
-            const sel = document.getElementById('rune-management-selected-count');
-            if (sel) {
-                const c = this._selectedRuneIndices ? this._selectedRuneIndices.size : 0;
-                sel.textContent = `${c} / 3`;
+            if (openReforge && drawer) {
+                drawer.open = true;
+                drawer.scrollIntoView?.({ block: 'nearest' });
             }
         } else if (tab === 'potion') {
             if (!this._ui_isPotionAlchemyUnlocked()) {
@@ -3056,7 +3086,7 @@ export const rune_launcher_system = {
         card.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
                 <div style="display:flex;align-items:center;gap:8px;">
-                    <span style="font-size:22px;">✨</span>
+                    ${renderAttrSvgIcon('book', { size: 22 })}
                     <span style="font-size:16px;font-weight:bold;color:#e9d5ff;">${rw.name}</span>
                     <span style="font-size:10px;color:#94a3b8;background:rgba(30,41,59,0.7);padding:2px 6px;border-radius:4px;">${rw.effect_desc.match(/【(.+?)】/)?.[1] || ''}</span>
                 </div>
@@ -3161,7 +3191,7 @@ export const rune_launcher_system = {
             const cellBorder = info.isCore
                 ? (isActive ? '1.5px solid #34d399' : '1.5px solid #fbbf24')
                 : (info.hasMaterial ? '1.5px solid #4ade80' : '1.5px solid #f87171');
-            const glyph = info.runeDef?.icon || (isUndiscovered ? '?' : '🔮');
+            const glyph = isUndiscovered ? '?' : renderAttrSvgIcon(info.runeDef?.element);
             const runeImgSrc = info.runeId ? getRuneIconSrc(info.runeId) : null;
             const visualInner = runeImgSrc
                 ? `<img src="${_ui_escapeHtml(runeImgSrc)}" alt="" style="width:16px;height:16px;object-fit:contain;image-rendering:pixelated;display:block;" />`
@@ -3227,7 +3257,7 @@ export const rune_launcher_system = {
                 breakdown.push({
                     runeId,
                     name: runeDef?.name || '未知符文',
-                    icon: runeDef?.icon || '🔮',
+                    element: runeDef?.element,
                     owned: Math.min(owned, count),
                     required: count,
                     shortage,
@@ -3279,17 +3309,17 @@ export const rune_launcher_system = {
         });
 
         const groupMeta = [
-            { key: 'active',       title: '✅ 已激活', color: '#6ee7b7', border: '#3d8c70', bg: '#102a22' },
-            { key: 'activatable',  title: '⚡ 可激活', color: '#f3dfaa', border: '#a6823c', bg: '#291f0d' },
-            { key: 'insufficient', title: '🧪 缺材料', color: '#fecaca', border: '#9e4b4b', bg: '#2b1416' },
-            { key: 'undiscovered', title: '🔒 未发现', color: '#cbd5e1', border: '#4a576c', bg: '#141923' },
+            { key: 'active',       title: '已激活', color: '#6ee7b7', border: '#3d8c70', bg: '#102a22' },
+            { key: 'activatable',  title: '可激活', color: '#f3dfaa', border: '#a6823c', bg: '#291f0d' },
+            { key: 'insufficient', title: '缺材料', color: '#fecaca', border: '#9e4b4b', bg: '#2b1416' },
+            { key: 'undiscovered', title: '未发现', color: '#cbd5e1', border: '#4a576c', bg: '#141923' },
         ];
 
         const renderRuneIconCountChips = (items, locked = false) => items.map(item => {
             const runeSrc = getRuneIconSrc(item.runeId);
             const iconHtml = runeSrc
                 ? `<img src="${_ui_escapeHtml(runeSrc)}" alt="${_ui_escapeHtml(item.name)}" class="codex-mat-img" style="width:18px;height:18px;object-fit:contain;image-rendering:pixelated;display:block;" />`
-                : `<span style="font-size:13px;line-height:1;">${item.icon || '🔮'}</span>`;
+                : renderAttrSvgIcon(item.element);
             if (locked) {
                 return `<span class="codex-mat-chip is-locked" title="${_ui_escapeHtml(item.name)}" style="display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:#141923;border:1.5px solid #4a576c;color:#cbd5e1;font-size:11px;font-weight:900;">${iconHtml}<span>×${item.required}</span></span>`;
             }
@@ -3326,13 +3356,13 @@ export const rune_launcher_system = {
                     (rw.pattern || []).forEach(rid => reqCounts.set(rid, (reqCounts.get(rid) || 0) + 1));
                     const clueItems = Array.from(reqCounts.entries()).map(([runeId, required]) => {
                         const rd = RUNE_DB.find(r => r.id === runeId);
-                        return { runeId, name: rd?.name || '符文', icon: rd?.icon || '?', required };
+                        return { runeId, name: rd?.name || '符文', element: rd?.element, required };
                     });
                     card.innerHTML = `
                         <div class="flex items-center gap-3 w-full">
                             ${miniMatrix}
                             <div class="flex-1 min-w-0">
-                                <div class="text-sm font-extrabold text-slate-200 tracking-wider">🔒 ???</div>
+                                <div class="text-sm font-extrabold text-slate-200 tracking-wider">未发现</div>
                                 <div class="flex flex-wrap gap-1.5 mt-1.5">${renderRuneIconCountChips(clueItems, true)}</div>
                             </div>
                         </div>
@@ -3341,11 +3371,6 @@ export const rune_launcher_system = {
                     const { isActive, materialStatus } = entry;
                     const defaultLevel = activeLevels.get(rw.id) ?? 1;
                     const actionLabel = isActive ? '已激活' : (materialStatus.enough ? '可激活' : '缺材料');
-                    const actionStyle = isActive
-                        ? 'color:#e6faf1;background:#102a22;border-color:#3d8c70;'
-                        : materialStatus.enough
-                            ? 'color:#07060c;background:#d4a644;border-color:#f4c856;'
-                            : 'color:#fde8e8;background:#2b1416;border-color:#9e4b4b;';
 
                     card.className = 'rune-list-card rune-codex-card '
                         + (isActive ? 'rune-list-card--active' : 'rune-list-card--discovered');
@@ -3379,13 +3404,14 @@ export const rune_launcher_system = {
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     <span class="text-sm font-extrabold text-slate-50">${rw.name}</span>
-                                    <span class="text-[10px] font-extrabold border px-1.5 py-0.5" style="${actionStyle}">${actionLabel}</span>
+                                    <span class="rcx-status-badge is-${codexState}">${actionLabel}</span>
                                 </div>
                                 <div class="flex flex-wrap gap-1.5 mt-1.5">${materialChipsHtml}</div>
                             </div>
                         </div>
+                        ${codexState === 'activatable' ? `<button type="button" data-codex-apply-runeword="${rw.id}" onclick="game.ui_applyRunewordPreset('${rw.id}')">一键装配</button>` : ''}
                         <details class="rcx-detail-drawer mt-2">
-                            <summary class="rcx-detail-toggle">📖 详情 · Lv.${defaultLevel}</summary>
+                            <summary class="rcx-detail-toggle">详情 · Lv.${defaultLevel}</summary>
                             <div class="rcx-detail-body">
                                 <div class="text-[11px] text-slate-200 leading-relaxed mb-1.5">${_ui_getRunewordBaseDescription(rw)}</div>
                                 <div id="codex-desc-${rw.id}" class="text-[11px] text-emerald-300 font-extrabold mb-2 min-h-[16px]">${dynamicDesc}</div>
@@ -3412,15 +3438,6 @@ export const rune_launcher_system = {
         const bar = document.getElementById('rune-codex-filter-bar');
         if (!bar) return;
         bar.innerHTML = '';
-        if (bar.style) {
-            bar.style.display = 'flex';
-            bar.style.flexWrap = 'nowrap';
-            bar.style.overflowX = 'auto';
-            bar.style.overflowY = 'hidden';
-            bar.style.gap = '6px';
-            bar.style.paddingBottom = '4px';
-            bar.style.alignItems = 'center';
-        }
 
         // 收集所有出现在词条 pattern 中的符文 id（去重，按 RUNE_DB 顺序）
         const usedIds = new Set();
@@ -3433,18 +3450,13 @@ export const rune_launcher_system = {
             const isActive = current === runeId;
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-extrabold transition-all duration-150 border';
-            if (btn.style) {
-                btn.style.flex = '0 0 auto';
-                btn.style.whiteSpace = 'nowrap';
-                btn.style.background = isActive ? '#fbbf24' : '#111827';
-                btn.style.color = isActive ? '#090d16' : '#f8fafc';
-                btn.style.borderColor = isActive ? '#fef08a' : '#94a3b8';
-            }
+            btn.className = 'flex items-center gap-1 rounded-lg';
+            btn.setAttribute('aria-pressed', String(isActive));
             btn.innerHTML = (iconHTML ? iconHTML + ' ' : '') + `<span>${label}</span>`;
             btn.onclick = () => {
                 this._codexRuneFilter = runeId;
                 this.ui_renderRuneCodex();
+                bar.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
             };
             return btn;
         };
@@ -3608,23 +3620,9 @@ export const rune_launcher_system = {
      * 应在每次获得新符文后调用（如 phase_claimPendingRunes 后）
      */
     _ui_checkRunewordBubble() {
-        if (!this.runeInventory || this.runeInventory.length === 0) return;
-
-        // 检测库存中是否有任意词条可以组成
-        const emptyGrid = new Array(9).fill(null);
-        let formableRunewords = [];
-
-        // 对每个网格位置，尝试每个库存符文
-        for (let cellIdx = 0; cellIdx < 9; cellIdx++) {
-            for (const runeEntry of this.runeInventory) {
-                const newWords = getNewRunewordsOnPlacement(emptyGrid, cellIdx, runeEntry, RUNEWORD_DB);
-                newWords.forEach(rw => {
-                    if (!formableRunewords.find(r => r.id === rw.id)) {
-                        formableRunewords.push(rw);
-                    }
-                });
-            }
-        }
+        const formableRunewords = findFormableRunewords(this.runeGrid, this.runeInventory, RUNEWORD_DB)
+            .filter(item => !item.isCurrentlyActive)
+            .map(item => item.runeword);
 
         if (formableRunewords.length === 0) {
             this._ui_hideRunewordBubble();
@@ -3669,7 +3667,7 @@ export const rune_launcher_system = {
         const moreText = formableRunewords.length > 2 ? ` 等${formableRunewords.length}个` : '';
         bubble.innerHTML = `
             <div class="flex items-center gap-1.5">
-                <span class="text-amber-300 text-sm animate-pulse">✨</span>
+                ${renderAttrSvgIcon('book')}
                 <span class="text-xs font-bold text-amber-100">可组成词条！</span>
                 <span class="text-[10px] text-amber-300/80">${names}${moreText}</span>
                 <button id="runeword-bubble-close" class="ml-1 text-slate-400 hover:text-white text-xs leading-none">×</button>
@@ -3749,14 +3747,14 @@ export const rune_launcher_system = {
      */
     ui_autoArrangeRunes() {
         const placement = 'rune-arrange';
-        if (!this.runeInventory || this.runeInventory.length === 0) {
+        const previousGrid = this.runeGrid || [];
+        const inventory = this.runeInventory || [];
+        const next = arrangeRunes(previousGrid, inventory);
+        const changed = next.grid.some((entry, cell) => entry !== (previousGrid[cell] ?? null));
+        if (!changed && !inventory.length) {
             showToast('库存中没有符文', placement);
             return;
         }
-
-        const previousGrid = this.runeGrid || [];
-        const next = arrangeRunes(previousGrid, this.runeInventory);
-        const changed = next.grid.some((entry, cell) => entry !== (previousGrid[cell] ?? null));
         if (changed && !this._ui_commitRuneLoadoutChange(() => {
             this.runeGrid = next.grid;
             this.runeInventory = next.inventory;

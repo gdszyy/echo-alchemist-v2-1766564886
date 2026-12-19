@@ -1,3 +1,8 @@
+import {
+    hasRelic, countRelic, calcDoomsdayTimerDamage, relicSkillCap, laserWidthMult,
+    explosionMult, burnMult, frozenHitMult, venomLayers, venomTickMult, bounceHitMult
+} from './relic_passives.js';
+import { getPinballLedger, pinballComboMultFromPoints } from './pinball_mechanisms.js';
 import { applyFiringModifiers, applyBeamModifiers } from './combat/emplacement_recipe.js';
 import { recordAmmo } from './combat/ammo_diagnostics.js';
 import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
@@ -492,6 +497,17 @@ function buildDeathSourceSnapshot(enemy, supplied = null) {
     return Object.freeze(snapshot);
 }
 
+// spawn_addScore applies the current score multiplier and then adds a 0.2 combo step.
+// Keep quarter steps exact instead of compounding its one-decimal display rounding.
+function awardKillScore(game, enemy) {
+    const before = game.scoreMultiplier || 1;
+    game.spawn_addScore(enemy.maxHp, enemy);
+    if (hasRelic(game, 'stars_shines')) {
+        game.scoreMultiplier = before + 0.25;
+        game.ui_updateMultiplierUI?.();
+    }
+}
+
 export const combat_system = {
 // [已迁移至 src/combat/damage_calc.js] combat_calculatePlayerExpectedDamage
     // DDA 核心算法 —— 通过文件底部的 Object.assign(combat_system, DamageCalc) 注入
@@ -561,6 +577,10 @@ export const combat_system = {
 
         const applied = this.combat_applyPotionSpell(potionDef, prepared);
         if (!applied) return;
+        if (hasRelic(this, 'relic_sage_apothecary')) {
+            this._potionCastDamageBuffRound = this.round;
+            this._potionNextShotAttrBoost = 2;
+        }
 
         prepared.charges = Math.max(0, (Number(prepared.charges) || 0) - 1);
         if (!Array.isArray(this.knownPotionSpellIds)) this.knownPotionSpellIds = [];
@@ -1665,11 +1685,11 @@ export const combat_system = {
         const quality = Math.max(1, Math.min(3, Number(tower.prepared?.quality) || 1));
         const damage = Math.max(1, Math.round(round * quality * (reason === 'death' ? 3.2 : 1.45)));
         targets.forEach(target => {
-            const result = target.takeDamage(damage);
+            const result = target.takeDamage(damage * frozenHitMult(this, target));
             const hp = result.hpDamage ?? result.actualDamage ?? 0;
             this.combat_recordDamage?.(hp, tower.potionDef?.spellType || 'skill', 'main', this._currentDamageShotId);
             if (tower.potionDef?.id === 'potion_frost_seal' && typeof target.applyTemp === 'function') target.applyTemp(-18 * quality);
-            if (tower.potionDef?.id === 'potion_venom_mist' && typeof target.applyVenom === 'function') target.applyVenom(quality + (reason === 'death' ? 2 : 0));
+            if (tower.potionDef?.id === 'potion_venom_mist' && typeof target.applyVenom === 'function') target.applyVenom(venomLayers(this, quality + (reason === 'death' ? 2 : 0)));
             if (tower.potionDef?.id === 'potion_molten_flask' && typeof target.applyTemp === 'function') target.applyTemp(16 * quality);
             if (hp > 0) this.spawn_createFloatingText?.(target.pos.x, target.pos.y - 16, `-${Math.ceil(hp)}`, tower.color, 11);
             if (result.killed) this.spawn_addScore?.(target.maxHp, target);
@@ -1849,6 +1869,7 @@ export const combat_system = {
         } else {
             this.skillPoints -= BETA_GOLEM_COMBAT.spCost;
         }
+        if (hasRelic(this, 'rune_resonance_core')) this._skillCastDamageBuffRound = this.round;
         this.ui?.updateSkillPoints?.(this.skillPoints);
         this.ui?.updateSkillBar?.(this.skillPoints, this.activeSkills || []);
         this.ui_renderMobileCombatDock?.();
@@ -1931,11 +1952,11 @@ export const combat_system = {
         };
         const damage = (mult = 1) => Math.max(1, Math.round(round * mult * quality));
         const dealTo = (e, dmg, attr = 'skill') => {
-            const result = e.takeDamage(dmg);
+            const result = e.takeDamage(dmg * frozenHitMult(this, e));
             const hp = result.hpDamage ?? result.actualDamage ?? 0;
             this.combat_recordDamage(hp, attr, 'main', this._currentDamageShotId);
             if (hp > 0) this.spawn_createFloatingText(e.pos.x, e.pos.y, `-${Math.ceil(hp)}`, color);
-            if (result.killed) this.spawn_addScore(e.maxHp, e);
+            if (result.killed) awardKillScore(this, e);
             return result;
         };
         const flash = (duration = 180) => {
@@ -2044,7 +2065,7 @@ export const combat_system = {
             flash(180);
             playReleaseVfx(list, { radius: 128 + quality * 8 });
             list.forEach(e => {
-                if (typeof e.applyVenom === 'function') e.applyVenom((p.venomStacks || 3) * quality);
+                if (typeof e.applyVenom === 'function') e.applyVenom(venomLayers(this, (p.venomStacks || 3) * quality));
                 this.spawn_createParticle(e.pos.x, e.pos.y, color, 'venom');
                 dealTo(e, damage(p.roundMult || 1), 'venom');
             });
@@ -2328,6 +2349,7 @@ export const combat_system = {
             skillLevel: this.combat_getSkillLevel(skill.id),
         });
         this._skillPipelineCtx = pipeline && pipeline.ok ? pipeline : null;
+        if (pipeline?.ok && hasRelic(this, 'rune_resonance_core')) this._skillCastDamageBuffRound = this.round;
         if (Number.isFinite(pipeline?.catalystMult)) {
             // 出膛快照读 `game.skillCatalystMult`（cat 层上游值；已按 Upc_cat / 阶位硬钳）
             this.skillCatalystMult = pipeline.catalystMult;
@@ -2379,7 +2401,7 @@ export const combat_system = {
 
                     // 2. 造成主伤害
                     // @section:skill_cooldown_and_cost - 冷却时间检查与能量消耗
-                    const damageResult = e.takeDamage(dmg);
+                    const damageResult = e.takeDamage(dmg * frozenHitMult(this, e));
                     const hpDamage = damageResult.hpDamage ?? damageResult.actualDamage ?? 0;
                     this.combat_recordDamage(hpDamage, 'lightning', 'main', this._currentDamageShotId);
                     if (hpDamage > 0) this.spawn_createFloatingText(e.pos.x, e.pos.y, `-${Math.ceil(hpDamage)}`, '#c084fc');
@@ -2394,7 +2416,7 @@ export const combat_system = {
                     const skillChainLevel = p.chainLevel || 15;
                     this.combat_lightning_triggerChain(e, dmg, [e], skillChainLevel);
 
-                    if (damageResult.killed) this.spawn_addScore(e.maxHp, e);
+                    if (damageResult.killed) awardKillScore(this, e);
                 }
             }
             audio.playLightning();
@@ -2480,14 +2502,14 @@ export const combat_system = {
                     if (this.lightningBolts.length < CONFIG.performance[this.perfQualityLevel || 'high'].lightningLimit) {
                         this.lightningBolts.push(new LightningBolt(startX, 0, e.pos.x, e.pos.y));
                     }
-                    const damageResult = e.takeDamage(dmg);
+                    const damageResult = e.takeDamage(dmg * frozenHitMult(this, e));
                     const hpDamage = damageResult.hpDamage ?? damageResult.actualDamage ?? 0;
                     this.combat_recordDamage(hpDamage, 'lightning', 'main', this._currentDamageShotId);
                     if (hpDamage > 0) this.spawn_createFloatingText(e.pos.x, e.pos.y, `-${Math.ceil(hpDamage)}`, p.boltColor);
                     e.applyTemp(CONFIG.balance.lightningTempIncrease || 3);
                     const skillChainLevel = p.chainLevel || 10;
                     this.combat_lightning_triggerChain(e, dmg, [e], skillChainLevel);
-                    if (damageResult.killed) this.spawn_addScore(e.maxHp, e);
+                    if (damageResult.killed) awardKillScore(this, e);
                 }
             }
             this.combat_playSkillImpactVFX(skill, this.enemies, { color: p.boltColor || p.particleColor });
@@ -2977,11 +2999,11 @@ export const combat_system = {
         };
         const activeEnemies = () => this.enemies.filter(e => e.active);
         const dealTo = (e, dmg, color) => {
-            const r = e.takeDamage(dmg * ocMult);
+            const r = e.takeDamage(dmg * ocMult * frozenHitMult(this, e));
             const hp = r.hpDamage ?? r.actualDamage ?? 0;
             this.combat_recordDamage(hp, 'skill', 'main', this._currentDamageShotId);
             if (hp > 0) this.spawn_createFloatingText(e.pos.x, e.pos.y, `-${Math.ceil(hp)}`, color || '#fff');
-            if (r.killed) this.spawn_addScore(e.maxHp, e);
+            if (r.killed) awardKillScore(this, e);
             return r;
         };
         const playImpact = (targets, options = {}) => {
@@ -3337,7 +3359,7 @@ export const combat_system = {
             });
             playImpact(list, { color: p.particleColor });
             // 返还 SP（受上限约束）
-            const maxSP = (CONFIG.gameplay.maxSkillPoints || 0) + getCampaignModifier(this, 'sp_capacity');
+            const maxSP = relicSkillCap(this, (CONFIG.gameplay.maxSkillPoints || 0) + getCampaignModifier(this, 'sp_capacity'));
             this.skillPoints = Math.min(maxSP, (this.skillPoints || 0) + (p.spRefund || 0));
             this.ui.updateSkillPoints(this.skillPoints);
             this.ui.updateSkillBar(this.skillPoints, this.activeSkills);
@@ -4851,7 +4873,7 @@ export const combat_system = {
         // 1. 叠加剑痕 + 剑痕斩击（严格守恒：0.6 × min(dmg, 12)）
         enemy._swordScars = (Number(enemy._swordScars) || 0) + 1;
         const scarDmg = Math.max(1, Number((0.6 * cappedBase).toFixed(2)));
-        const scarRes = enemy.takeDamage(scarDmg);
+        const scarRes = enemy.takeDamage(scarDmg * frozenHitMult(this, enemy));
         const scarHp = scarRes?.hpDamage ?? scarRes?.actualDamage ?? 0;
         if (scarHp > 0 && typeof this.combat_recordDamage === 'function') {
             this.combat_recordDamage(scarHp, 'flying_sword', 'flying_sword', shotId);
@@ -4898,7 +4920,7 @@ export const combat_system = {
             }
             for (const item of targets) {
                 if (!item.target || !item.target.active) continue;
-                const bRes = item.target.takeDamage(item.dmg);
+                const bRes = item.target.takeDamage(item.dmg * frozenHitMult(this, item.target));
                 const bHp = bRes?.hpDamage ?? bRes?.actualDamage ?? 0;
                 burstTotal += bHp;
                 if (bHp > 0 && typeof this.combat_recordDamage === 'function') {
@@ -5002,7 +5024,7 @@ export const combat_system = {
                     const dist = _pointToSegmentDist(e.pos.x, e.pos.y, wall.x1, wall.y1, wall.x2, wall.y2);
                     const hitRadius = Math.max(16, Math.min(e.width || 40, e.height || 40) * 0.55) + 8;
                     if (dist <= hitRadius) {
-                        const res = e.takeDamage(wall.dmg);
+                        const res = e.takeDamage(wall.dmg * frozenHitMult(this, e));
                         const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
                         if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
                             this.combat_recordDamage(hpDmg, 'flying_sword', 'flying_sword', wall.shotId);
@@ -5129,7 +5151,7 @@ export const combat_system = {
 
             for (const e of colTargets) {
                 if (!e || !e.active) continue;
-                const res = e.takeDamage(meteorDmg);
+                const res = e.takeDamage(meteorDmg * frozenHitMult(this, e));
                 const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
                 totalDamage += hpDmg;
                 hitEvents++;
@@ -5226,7 +5248,7 @@ export const combat_system = {
                 if (dist <= hitRadius) {
                     struckSet.add(other);
                     if (rank >= 3) _stripEnemyShieldLayer(other);
-                    const res = other.takeDamage(fenceDmg);
+                    const res = other.takeDamage(fenceDmg * frozenHitMult(this, other));
                     const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
                     hits++;
                     totalDamage += hpDmg;
@@ -5310,10 +5332,10 @@ export const combat_system = {
                     ? EnemyGridTools.venomLayersToDamage(enemy.venomStacks || 0)
                     : Number(enemy.venomStacks) || 0));
             const earlyDotMult = Math.max(1, Number(enemy._venomDotMultiplier) || 1);
-            let earlyRaw = earlyPrincipal * earlyDotMult * (Number(enemy.temp) >= 100 ? 2 : 1);
+            let earlyRaw = earlyPrincipal * earlyDotMult * venomTickMult(this) * (Number(enemy.temp) >= 100 ? 2 : 1);
             if (enemy._venomIgnoreShield === true && enemy.affixes?.includes('shield')) earlyRaw *= 2;
             const earlyDmg = Math.max(1, Math.ceil(earlyRaw));
-            const res = enemy.takeDamage(earlyDmg, null, true);
+            const res = enemy.takeDamage(earlyDmg * frozenHitMult(this, enemy), null, true);
             const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
             if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
                 this.combat_recordDamage(hpDmg, 'venom', 'main', null);
@@ -5344,9 +5366,9 @@ export const combat_system = {
             if (match && enemy._scorchedTickKey !== cellKey) {
                 enemy._scorchedTickKey = cellKey;
                 scorched = true;
-                const burnDmg = Math.max(1, Number(match.dmg) || 2);
+                const burnDmg = Math.max(1, Number(match.dmg) || 2) * burnMult(this);
                 enemy.applyTemp?.(12);
-                const res = enemy.takeDamage(burnDmg);
+                const res = enemy.takeDamage(burnDmg * frozenHitMult(this, enemy));
                 const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
                 if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
                     this.combat_recordDamage(hpDmg, 'pyro', 'main', match.shotId || null);
@@ -5385,9 +5407,9 @@ export const combat_system = {
             if (match.createdRound === roundKey && !this.isEnemyTurn && e._scorchedOriginEnemy === match) continue;
             if (match.createdRound === roundKey && !this.isEnemyTurn) continue;
             e._scorchedTickKey = cellKey;
-            const burnDmg = Math.max(1, Number(match.dmg) || 2);
+            const burnDmg = Math.max(1, Number(match.dmg) || 2) * burnMult(this);
             e.applyTemp?.(12);
-            const res = e.takeDamage(burnDmg);
+            const res = e.takeDamage(burnDmg * frozenHitMult(this, e));
             const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
             if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
                 this.combat_recordDamage(hpDmg, 'pyro', 'main', match.shotId || null);
@@ -5531,7 +5553,7 @@ export const combat_system = {
                     for (const other of (this.enemies || [])) {
                         if (!other || !other.active) continue;
                         other.applyTemp?.(18);
-                        const wRes = other.takeDamage(waveDmg);
+                        const wRes = other.takeDamage(waveDmg * frozenHitMult(this, other));
                         const wHp = wRes?.hpDamage ?? wRes?.actualDamage ?? 0;
                         if (wHp > 0 && typeof this.combat_recordDamage === 'function') {
                             this.combat_recordDamage(wHp, 'pyro', 'main', shotId);
@@ -5569,7 +5591,7 @@ export const combat_system = {
                 for (const other of chillNeighbors) {
                     if (!other || !other.active) continue;
                     other.applyTemp?.(chillTemp);
-                    const sRes = other.takeDamage(splashDmg);
+                    const sRes = other.takeDamage(splashDmg * frozenHitMult(this, other));
                     const sHp = sRes?.hpDamage ?? sRes?.actualDamage ?? 0;
                     if (sHp > 0 && typeof this.combat_recordDamage === 'function') {
                         this.combat_recordDamage(sHp, 'cryo', 'main', shotId);
@@ -5588,7 +5610,7 @@ export const combat_system = {
                 if (enemy.type !== 'boss') {
                     if ((enemy.maxHp || 0) > 0 && (enemy.hp / enemy.maxHp) < 0.15) {
                         const execDmg = Math.max(1, Math.ceil(enemy.hp + 1));
-                        const exRes = enemy.takeDamage(execDmg, null, true);
+                        const exRes = enemy.takeDamage(execDmg * frozenHitMult(this, enemy), null, true);
                         const exHp = exRes?.hpDamage ?? exRes?.actualDamage ?? 0;
                         if (exHp > 0 && typeof this.combat_recordDamage === 'function') {
                             this.combat_recordDamage(exHp, 'cryo', 'main', shotId);
@@ -5606,7 +5628,7 @@ export const combat_system = {
                     if (canShatterBoss) {
                         if (shotId != null) enemy._permafrostBossShatterShotId = shotId;
                         const shatterDmg = Math.max(1, Math.round((enemy.maxHp || 20) * 0.05));
-                        const shRes = enemy.takeDamage(shatterDmg, null, true);
+                        const shRes = enemy.takeDamage(shatterDmg * frozenHitMult(this, enemy), null, true);
                         const shHp = shRes?.hpDamage ?? shRes?.actualDamage ?? 0;
                         if (shHp > 0 && typeof this.combat_recordDamage === 'function') {
                             this.combat_recordDamage(shHp, 'cryo', 'main', shotId);
@@ -5648,7 +5670,7 @@ export const combat_system = {
                         this.spawn_createFloatingText?.(rodTarget.pos.x, rodTarget.pos.y - 34, '🌩️破盾 -1', '#c084fc', 12);
                     }
                 }
-                const arcRes = rodTarget.takeDamage(arcDmg);
+                const arcRes = rodTarget.takeDamage(arcDmg * frozenHitMult(this, rodTarget));
                 const arcHp = arcRes?.hpDamage ?? arcRes?.actualDamage ?? 0;
                 if (arcHp > 0 && typeof this.combat_recordDamage === 'function') {
                     this.combat_recordDamage(arcHp, 'lightning', 'main', shotId);
@@ -5724,7 +5746,7 @@ export const combat_system = {
                             ? EnemyGridTools.venomLayersToDamage(other.venomStacks || 0)
                             : Number(other.venomStacks) || 0));
                     const burstDmg = Math.max(1, Math.round(burstPrincipal * 1.45 * (1 + Math.min(0.5, cappedBase * 0.04))));
-                    const bRes = other.takeDamage(burstDmg, null, true);
+                    const bRes = other.takeDamage(burstDmg * frozenHitMult(this, other), null, true);
                     const bHp = bRes?.hpDamage ?? bRes?.actualDamage ?? 0;
                     if (bHp > 0 && typeof this.combat_recordDamage === 'function') {
                         this.combat_recordDamage(bHp, 'venom', 'main', shotId);
@@ -5799,7 +5821,7 @@ export const combat_system = {
                 const finalReactionDmg = Math.max(1, Math.round(Math.min(reactionDmg, cappedBase * 1.8)));
                 enemy._lastPrismReactions = reactions.map(r => r.id);
                 if (enemy.active) {
-                    const rRes = enemy.takeDamage(finalReactionDmg);
+                    const rRes = enemy.takeDamage(finalReactionDmg * frozenHitMult(this, enemy));
                     const rHp = rRes?.hpDamage ?? rRes?.actualDamage ?? 0;
                     if (rHp > 0 && typeof this.combat_recordDamage === 'function') {
                         this.combat_recordDamage(rHp, 'prism', 'main', shotId);
@@ -5832,7 +5854,7 @@ export const combat_system = {
                     if (hasVenom && typeof other.applyVenom === 'function') {
                         other.applyVenom(Math.max(1, Math.floor(calcElementalSoftLayer('venom', config.venom) * 0.6)));
                     }
-                    const refRes = other.takeDamage(refractDmg);
+                    const refRes = other.takeDamage(refractDmg * frozenHitMult(this, other));
                     const refHp = refRes?.hpDamage ?? refRes?.actualDamage ?? 0;
                     if (refHp > 0 && typeof this.combat_recordDamage === 'function') {
                         this.combat_recordDamage(refHp, 'prism', 'main', shotId);
@@ -5866,7 +5888,7 @@ export const combat_system = {
                 for (const other of crossNeighbors) {
                     if (!other || !other.active) continue;
                     other.applyTemp?.(20);
-                    const cRes = other.takeDamage(crossDmg);
+                    const cRes = other.takeDamage(crossDmg * frozenHitMult(this, other));
                     const cHp = cRes?.hpDamage ?? cRes?.actualDamage ?? 0;
                     if (cHp > 0 && typeof this.combat_recordDamage === 'function') {
                         this.combat_recordDamage(cHp, 'pyro', 'main', shotId);
@@ -6250,7 +6272,8 @@ export const combat_system = {
                 const baseDecayRate = 0.35;
                 const decayReduction = Math.min(0.95, Math.max(0, config._pierceDecayReduction || 0));
                 const effectiveDecayRate = baseDecayRate * (1 - decayReduction);
-                const retentionPerHit = 1 - effectiveDecayRate;
+                const retentionBonus = hasRelic(this, 'tactical_kit_pierce') ? 0.12 : 0;
+                const retentionPerHit = Math.min(1, 1 - effectiveDecayRate + retentionBonus);
                 const decayMult = Math.max(0.15, Math.pow(retentionPerHit, piercesUsed));
                 dmg = dmg * decayMult;
             }
@@ -6266,6 +6289,10 @@ export const combat_system = {
         }
 
         // --- [新增] 确定伤害来源类型 (用于统计图表颜色，Ver 13.1 接入八大超凡归因) ---
+        if (bounceCap > 0) dmg *= bounceHitMult(this, bounceCap - projectile.bouncesLeft);
+        if ((config.isScatterChild || config._scatterRole === 'full' || config._scatterRole === 'partial')
+            && hasRelic(this, 'tactical_kit_scatter')) dmg *= 1.20;
+
         let sourceType = 'main';
         if (config._sourceTypeOverride) sourceType = config._sourceTypeOverride;
         else if (config.isScatterChild || config._isClusterChild || _getRefineFormRank(config, 'cluster') > 0) sourceType = 'scatter';
@@ -6408,6 +6435,7 @@ export const combat_system = {
         const freezeTempThreshold = (Number(cryoPerk.tier) >= 2 && Number.isFinite(Number(cryoPerk.freezeTempThreshold)))
             ? Number(cryoPerk.freezeTempThreshold)
             : -34;
+        const frozenAtImpact = frozenHitMult(this, enemy, enemy._cryoFreezeThreshold ?? freezeTempThreshold);
         const effectiveCryo = config.cryo || 0;
         // @section:damage_element_bonus - 分阶倍率：1.0/1.0/1.2/1.5
         const cryoResMult = Math.max(1, Number(cryoPerk.cryoMultiplier) || 1) * (1 + 0.06 * cryoAffixLv);
@@ -6640,7 +6668,7 @@ export const combat_system = {
                     for (const other of this.enemies) {
                         if (!other || other === enemy || !other.active || !other.pos) continue;
                         if (other.pos.dist(enemy.pos) > 80) continue;
-                        const fr = other.takeDamage(fragDmg);
+                        const fr = other.takeDamage(fragDmg * frozenHitMult(this, other));
                         const fragHp = fr?.hpDamage ?? fr?.actualDamage ?? 0;
                         if (fragHp > 0 && this.combat_recordDamage) this.combat_recordDamage(fragHp, 'scatter', 'main', shotId);
                         if (showEffects && this.spawn_createParticle) {
@@ -6659,7 +6687,7 @@ export const combat_system = {
             const venomAffixParams = (venomAffix.params && typeof venomAffix.params === 'object') ? venomAffix.params : {};
             const venomAffixLv = v172_affixLevel(v172Affixes, 'venom');
             const inheritRatio = (projectile && typeof projectile._scatterInheritRatio === 'number') ? projectile._scatterInheritRatio : 1.0;
-            const rawVenomLayers = Math.max(0, Number(config.venom) || 0) * Math.max(0, inheritRatio);
+            const rawVenomLayers = venomLayers(this, Math.max(0, Number(config.venom) || 0) * Math.max(0, inheritRatio));
             // 分阶 dotMultiplier（1/1.2/1.4/1.7）×【蚀脉瘟种】词条倍率（1/1.1/1.2/1.35/1.5，契约 C 参数）
             // 分阶倍率优先读引擎写入的 config._venomDotMultiplier（projectile_recipe 已从 perks 落盘）
             const perkDotMult = Math.max(1, Number(config._venomDotMultiplier) || Number(venomPerk.dotMultiplier) || 1);
@@ -6759,7 +6787,8 @@ export const combat_system = {
         // [修改] 调用 takeDamage 时传入 projectile 作为源，用于方向判定
         const shieldChargesBefore = enemy.shieldCharges || 0;
         const wardBarrierBefore = enemy.wardBarrier || 0;
-        const damageResult = enemy.takeDamage(dmg, projectile, false, { elementChannel: channel });
+        const frozenBonus = Math.max(frozenAtImpact, frozenHitMult(this, enemy, freezeTempThreshold));
+        const damageResult = enemy.takeDamage(dmg * frozenBonus, projectile, false, { elementChannel: channel });
 
         // [v15.4 · 03 §A.8] 弹射洞灌注：命中时解成元素状态 + `infusion_<element>` 反应 id
         if (projectile && projectile.infusion && typeof this.combat_applyProjectileInfusion === 'function') {
@@ -6875,10 +6904,10 @@ export const combat_system = {
                     const novaCenter = new Vec2(hitX, hitY);
                     this.enemies.forEach(other => {
                         if (other.active && other.pos.dist(novaCenter) < slashRadius) {
-                            const slashResult = other.takeDamage(slashDmg);
+                            const slashResult = other.takeDamage(slashDmg * frozenHitMult(this, other));
                             const slashHpDamage = slashResult.hpDamage ?? slashResult.actualDamage ?? 0;
                             this.combat_recordDamage(slashHpDamage, 'pyro', 'main', shotId);
-                            if (slashResult.killed) this.spawn_addScore(other.maxHp, other);
+                            if (slashResult.killed) awardKillScore(this, other);
                             if (tempAmount > 0) other.applyTemp(tempAmount);
                             other._pyroHitThisRound = true;
                         }
@@ -6917,10 +6946,10 @@ export const combat_system = {
                         if (ne.active && ne.pos.dist(new Vec2(hitX, hitY)) < STATIC_FIELD_RADIUS) {
                             // 造成静电场伤害
                             if (staticDmg > 0) {
-                                const staticResult = ne.takeDamage(staticDmg);
+                                const staticResult = ne.takeDamage(staticDmg * frozenHitMult(this, ne));
                                 const staticHpDamage = staticResult.hpDamage ?? staticResult.actualDamage ?? 0;
                                 this.combat_recordDamage(staticHpDamage, 'lightning', 'main', shotId);
-                                if (staticResult.killed) this.spawn_addScore(ne.maxHp, ne);
+                                if (staticResult.killed) awardKillScore(this, ne);
                             }
                             // 施加 shockStacks 层感电状态（升温）
                             ne.applyTemp(CONFIG.balance.lightningTempIncrease * shockStacks);
@@ -7108,8 +7137,9 @@ export const combat_system = {
             // Step 1: 计算当前的基础额外火伤（[v12.0] 应用对数软上限，低温/低层数 100% 保持原值）
             const baseFireDmg = calcEffectivePyroBurnDamage(effectivePyro, enemy.temp);
             // Step 2: 造成基础燃烧伤害（应用热毁倍率 × 分阶/词条倍率）
-            if (baseFireDmg >= 1) {
-                const fireResult = enemy.takeDamage(baseFireDmg * meltdownMult * pyroResMult);
+            const burnDamage = baseFireDmg * burnMult(this);
+            if (burnDamage >= 1) {
+                const fireResult = enemy.takeDamage(burnDamage * meltdownMult * pyroResMult * frozenHitMult(this, enemy));
                 const fireHpDamage = fireResult.hpDamage ?? fireResult.actualDamage ?? 0;
                 this.combat_recordDamage(fireHpDamage, 'pyro', sourceType, shotId);
                 // 显示橙色燃烧字样（高阶/词条激活时展示火焰标记）
@@ -7122,12 +7152,12 @@ export const combat_system = {
             }
             // Step 2.5: [Ver 17.2] 火焰四阶（apexSplashRatio 0.35）：焰爆余波溅射邻近敌人
             if (apexSplashRatio > 0 && baseFireDmg >= 1 && Array.isArray(this.enemies)) {
-                const splashDmg = baseFireDmg * apexSplashRatio * pyroResMult;
+                const splashDmg = burnDamage * apexSplashRatio * pyroResMult;
                 if (splashDmg >= 1) {
                     for (const other of this.enemies) {
                         if (!other || other === enemy || !other.active || !other.pos) continue;
                         if (other.pos.dist(enemy.pos) > 110) continue;
-                        const sr = other.takeDamage(splashDmg);
+                        const sr = other.takeDamage(splashDmg * frozenHitMult(this, other));
                         const sHp = sr?.hpDamage ?? sr?.actualDamage ?? 0;
                         if (sHp > 0 && this.combat_recordDamage) this.combat_recordDamage(sHp, 'pyro', sourceType, shotId);
                         other._pyroHitThisRound = true;
@@ -7140,9 +7170,11 @@ export const combat_system = {
             // Step 3: [遗物 Hook] 余烬保险丝 (ember_fuse) - 过热爆炸机制 (Small Explosion)
             // [Ver 17.2] 分阶 explodeThreshold（200 → 200 → 200 → 100）
             const pyroCfg = CONFIG.mechanics.pyro;
-            const EXPLODE_THRESHOLD = Number.isFinite(Number(pyroPerk.explodeThreshold))
+            let EXPLODE_THRESHOLD = Number.isFinite(Number(pyroPerk.explodeThreshold))
                 ? Number(pyroPerk.explodeThreshold)
                 : pyroCfg.explodeThreshold;
+            const emberFuse = hasRelic(this, 'ember_fuse');
+            if (emberFuse) EXPLODE_THRESHOLD = Math.max(60, EXPLODE_THRESHOLD - 35);
             let explodeChance = 0;
             if (enemy.temp > EXPLODE_THRESHOLD) {
                 // 线性插值计算概率
@@ -7152,26 +7184,25 @@ export const combat_system = {
                 explodeChance = Math.min(pyroCfg.maxExplodeChance, explodeChance); // 最高限制
             }
 
-            if (explodeChance > 0 && this.ownedRelics && this.ownedRelics.includes('ember_fuse') && random() < explodeChance) {
+            if (explodeChance > 0 && emberFuse && random() < explodeChance) {
 
-                // A. 计算消耗量
-                const consumedHeat = enemy.temp * pyroCfg.heatConsumptionRate;
+                const explosive = explosionMult(this);
+                const explodeDmg = baseFireDmg * pyroCfg.damageMult * meltdownMult * pyroResMult * 1.20 * explosive;
+                const EXPLODE_RADIUS = pyroCfg.radius * explosive;
 
-                // B. 执行消耗：先扣除
-                enemy.temp -= consumedHeat;
-
-                // C. 计算爆炸伤害（应用热毁倍率 × 分阶/词条倍率）
-                const explodeDmg = baseFireDmg * pyroCfg.damageMult * meltdownMult * pyroResMult;
-
-                if (explodeDmg >= 1) {
+                // Fractional hits are valid. A low-layer proc must deal damage when it consumes heat.
+                if (explodeDmg > 0) {
+                    const consumedHeat = enemy.temp * pyroCfg.heatConsumptionRate;
+                    enemy.temp -= consumedHeat;
+                    // @perf-impact: reuse the tier-limited explosion effects for fractional procs.
                     // --- 1. 视觉特效 (冲击爆破) ---
                     this.spawn_createShockwave(enemy.pos.x, enemy.pos.y, '#f97316'); // 橙色冲击波
                     this.spawn_createImpactBlast(enemy.pos.x, enemy.pos.y, '#fdba74');
                     if (playGlobalAudio) audio.playExplosion({ x: enemy.pos.x, width: this.width });
-                    this.combat_applyExplosionKnockback(enemy.pos.x, enemy.pos.y, pyroCfg.radius, 10);
+                    this.combat_applyExplosionKnockback(enemy.pos.x, enemy.pos.y, EXPLODE_RADIUS, 10);
 
                     // --- 2. 核心伤害 (对当前敌人) ---
-                    const expResult = enemy.takeDamage(explodeDmg);
+                    const expResult = enemy.takeDamage(explodeDmg * frozenHitMult(this, enemy));
                     const expHpDamage = expResult.hpDamage ?? expResult.actualDamage ?? 0;
                     this.combat_recordDamage(expHpDamage, 'pyro', sourceType, shotId);
                     if (expHpDamage > 0 && typeof this.spawn_createExplosionHitGust === 'function') {
@@ -7184,12 +7215,11 @@ export const combat_system = {
                     if (expHpDamage > 0) this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 50, `爆炸 ${Math.ceil(expHpDamage)}`, '#dc2626');
 
                     // --- 3. 范围伤害 (AOE) ---
-                    const EXPLODE_RADIUS = pyroCfg.radius; // 爆炸半径
                     const explodeTargets = [];
                     this.enemies.forEach(other => {
                         if (other !== enemy && other.active && enemy.pos.dist(other.pos) < EXPLODE_RADIUS) {
                             const aoeDmg = explodeDmg * pyroCfg.aoeDamageMult; // 范围伤害
-                            const aoeResult = other.takeDamage(aoeDmg);
+                            const aoeResult = other.takeDamage(aoeDmg * frozenHitMult(this, other));
                             const aoeHpDamage = aoeResult.hpDamage ?? aoeResult.actualDamage ?? 0;
                             this.combat_recordDamage(aoeHpDamage, 'pyro', sourceType, shotId);
                             if (aoeHpDamage > 0 && typeof this.spawn_createExplosionHitGust === 'function') {
@@ -7301,7 +7331,7 @@ export const combat_system = {
 
 	                    // 2. 造成额外伤害
 	                    if (extraDmg > 0) {
-	                        const swordResult = enemy.takeDamage(extraDmg);
+	                        const swordResult = enemy.takeDamage(extraDmg * frozenHitMult(this, enemy));
 	                        const swordHpDamage = swordResult.hpDamage ?? swordResult.actualDamage ?? 0;
 	                        this.combat_recordDamage(swordHpDamage, 'flying_sword', 'flying_sword', shotId);
 	                        if (swordHpDamage > 0) {
@@ -7405,7 +7435,9 @@ export const combat_system = {
                 theme.particleMode = 'normal';
             }
 
-            const explosionRadius = 100 * (config._explosionRadiusMult || 1.0);
+            // @perf-impact: share the adjusted hit radius with the existing budgeted blast.
+            const explosive = explosionMult(this);
+            const explosionRadius = 100 * (config._explosionRadiusMult || 1.0) * explosive;
             // --- 2. 播放视觉特效 ---
             // 子弹爆炸使用专用前向冲击/弹片表现，不再复用通用 Shockwave 扩散圈。
             this.spawn_createProjectileExplosion(projectile.pos.x, projectile.pos.y, theme, {
@@ -7424,8 +7456,8 @@ export const combat_system = {
                 if (other !== enemy && other.active && projectile.pos.dist(other.pos) < explosionRadius) {
 
                     // 造成 AOE 伤害 (减半)
-                    const aoeDmg = dmg * 0.5;
-                    const aoeResult = other.takeDamage(aoeDmg);
+                    const aoeDmg = dmg * 0.5 * explosive;
+                    const aoeResult = other.takeDamage(aoeDmg * frozenHitMult(this, other));
                     const aoeHpDamage = aoeResult.hpDamage ?? aoeResult.actualDamage ?? 0;
                     this.combat_recordDamage(aoeHpDamage, 'explosive', 'main', shotId);
                     if (aoeHpDamage > 0 && typeof this.spawn_createExplosionHitGust === 'function') {
@@ -7436,7 +7468,7 @@ export const combat_system = {
                         });
                     }
                     if (aoeResult.killed) {
-                        this.spawn_addScore(other.maxHp, other);
+                        awardKillScore(this, other);
                         // One resolved kill, same statistics/charge/reward route as a direct hit.
                         if (emitGlobalEvents) eventBus.emit(EVENT_TYPES.COMBAT_ENEMY_KILLED, {
                             enemy: other, maxHp: other.maxHp, shotId,
@@ -7479,7 +7511,7 @@ export const combat_system = {
         const minTargetMaxHp = Math.max(1, Number(smCfg.minTargetMaxHp ?? 10));
         const hadActiveSlowMo = (this.slowMotionTimer || 0) > 0;
         const prevTimeScale = this.timeScale;
-        this.spawn_addScore(enemy.maxHp, enemy);
+        awardKillScore(this, enemy);
         // [v12.0] 低血杂兵（maxHp < 10）击杀严禁触发慢动作/顿帧拉低时间缩放
         if (!hadActiveSlowMo
             && enemy.type !== 'boss' && enemy.type !== 'elite'
@@ -7529,8 +7561,8 @@ export const combat_system = {
                 Math.ceil((relicBudget.relicCinematicDelayMs || 300) / 16.67)
             );
             this.isVisualEffectActive = true;
-            const burstDmg = Math.max(2, Math.floor((enemy.maxHp || 0) * 0.10));
-            const burstRadius = Math.max(60, (enemy.width || 40) * 2);
+            const burstDmg = Math.max(2, Math.floor((enemy.maxHp || 0) * 0.10)) * explosionMult(this);
+            const burstRadius = Math.max(60, (enemy.width || 40) * 2) * explosionMult(this);
             const cx = enemy.pos.x;
             const cy = enemy.pos.y;
 
@@ -7571,7 +7603,7 @@ export const combat_system = {
                 const dx = (other.pos.x - cx);
                 const dy = (other.pos.y - cy);
                 if (dx * dx + dy * dy <= burstRadius * burstRadius) {
-                    const aoeResult = other.takeDamage(burstDmg);
+                    const aoeResult = other.takeDamage(burstDmg * frozenHitMult(this, other));
                     const aoeHpDamage = aoeResult.hpDamage ?? aoeResult.actualDamage ?? 0;
                     if (aoeHpDamage > 0 && typeof this.spawn_createExplosionHitGust === 'function') {
                         this.spawn_createExplosionHitGust(other, cx, cy, {
@@ -7610,6 +7642,7 @@ export const combat_system = {
         // ============================================================
         // [分级死亡特效系统] v2 - 区分普通/精英/Boss，支持冰冻/燃烧状态
         // ============================================================
+        this.combat_grantSmugglerKillRune?.(enemy);
         this._triggerDeathFX(enemy, shotId);
         // 殒命爆裂可能清掉最后一批敌人，由最初的击杀统一清理弹丸。
         if (!isRelicChainKill) {
@@ -7822,6 +7855,17 @@ export const combat_system = {
             : null;
 
         applyFiringModifiers(this, finalRecipe, this.ammoQueue, isRoundOpeningShot);
+        if (this._potionNextShotAttrBoost > 0) this._potionNextShotAttrBoost = 0;
+        if (isRoundOpeningShot && hasRelic(this, 'stars_shines')) {
+            const ledger = getPinballLedger(this);
+            this.scoreMultiplier = (this.scoreMultiplier || 1) + 2 * 0.25;
+            this.ui_updateMultiplierUI?.();
+            ledger.chain += 2;
+            ledger.comboPoints += 2;
+            const combo = Math.max(this.pinboardComboMult || 1, pinballComboMultFromPoints(ledger.comboPoints, this.round));
+            this.pinboardComboMult = combo;
+            this.pinboardResonanceSnapshot = Math.min(4, 1 + (combo - 1) * 1.25);
+        }
 
         // [v15.4 · 05 §A.5] 出膛快照（唯一采样时刻）：
         //   ① 先按当前 `skillCatalystMult` 冻结五层快照（爆发窗内前 2 发都吃得到加成）
@@ -7913,6 +7957,19 @@ export const combat_system = {
             this._cannonRecoil = Math.min(15, (this._cannonRecoil || 0) + 11);
             this._cannonBrakeFlashAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
             this._cannonRecoilDir = { x: Math.cos(recoilAngle), y: Math.sin(recoilAngle) };
+        }
+
+        // @perf-impact: one opening echo per trigger, outside the multicast and wheel loops.
+        if (isRoundOpeningShot && hasRelic(this, 'russian_doll')) {
+            this.burstQueue.push({
+                delay: 3, x: fireOrigin?.x, y: fireOrigin?.y, shotId, isLast: false,
+                vel: new Vec2(fireVel.x, fireVel.y).rotate(0.09),
+                recipe: {
+                    ...finalRecipe, damage: finalRecipe.damage * 0.5, _isEchoChild: true,
+                    echo: 0, _echoShotChance: 0, multicast: 0, _originalMulticast: 0, scatter: 0,
+                    isMatryoshka: false, nestedPayload: null, _greedyWheelEnabled: false
+                }
+            });
         }
 
         this.burstQueue.push({
@@ -8146,13 +8203,15 @@ export const combat_system = {
             const numeric = Number(value);
             return Number.isFinite(numeric) ? numeric : fallback;
         };
-        const pierceLevel = Math.max(0, toFiniteNumber(recipe.pierce, 0));
+        let pierceLevel = Math.max(0, toFiniteNumber(recipe.pierce, 0));
+        if (pierceLevel > 0 && hasRelic(this, 'tactical_kit_pierce')) pierceLevel++;
         // [射程] 基础 500 * 1.35 + 每层穿透 250 (决定光线能跑多远)
         const maxLen = (500 * 1.35) + (pierceLevel * 250) + (CONFIG.gameplay.laserLengthBonus || 0)
             + getCampaignModifier(this, 'laser_focus');
 
         // [粗细] 基础 3px + 每层激光 4px + 爆破加成 (决定光线视觉宽度)
-        const mainWidth = getLaserBeamWidth(recipe);
+        // @perf-impact: widen the same beam geometry used by collision, no additional render pass.
+        const mainWidth = getLaserBeamWidth(recipe) * laserWidthMult(this);
 
         // [颜色] 优先级：元素 > 爆破 > 默认青蓝
         let color = '#38bdf8';
@@ -8171,6 +8230,8 @@ export const combat_system = {
         let refractionCount = 0;
         // 同一束的所有墙撞和折射共用一次预算，分支不能复制剩余次数。
         let bouncesLeft = Math.min(PHYSICAL_ATTR_CAPS.bounce, readCappedAttrLayers(effectiveRecipe, 'bounce'));
+        if (bouncesLeft > 0 && hasRelic(this, 'surge_bounce')) bouncesLeft += 2;
+        const bounceBudget = bouncesLeft;
 
         // 所有射线的路径点集合，用于批量绘制
         // 每条折射光线单独绘制，以支持不同宽度
@@ -8215,7 +8276,7 @@ export const combat_system = {
                 if (refractionCount < maxRefractionTotal) {
                     const penetrationResult = this.combat_laser_processPenetration(
                         currPos, nextPos, taskRecipe,
-                        remainLen, bouncesLeft, hitEnemiesSet, width, refractionDepth, skipDmg, chargeShotId
+                        remainLen, bouncesLeft, hitEnemiesSet, width, refractionDepth, skipDmg, chargeShotId, bounceBudget - bouncesLeft
                     );
                     // 接收折射任务并加入队列
                     if (penetrationResult.refractionTasks && penetrationResult.refractionTasks.length > 0) {
@@ -8232,7 +8293,7 @@ export const combat_system = {
                     // 已达折射上限，仅处理穿透伤害，不再生成折射
                     this.combat_laser_processPenetration(
                         currPos, nextPos, taskRecipe,
-                        0, 0, hitEnemiesSet, width, refractionDepth, skipDmg, chargeShotId
+                        0, 0, hitEnemiesSet, width, refractionDepth, skipDmg, chargeShotId, bounceBudget - bouncesLeft
                     );
                 }
 
@@ -8408,7 +8469,7 @@ export const combat_system = {
             ne._cryoHitThisRound = true;
 
             if (novaDmg > 0) {
-                const novaResult = ne.takeDamage(novaDmg);
+                const novaResult = ne.takeDamage(novaDmg * frozenHitMult(this, ne));
                 const novaHpDamage = novaResult.hpDamage ?? novaResult.actualDamage ?? 0;
                 this.combat_recordDamage(novaHpDamage, 'cryo', 'main', null);
                 if (novaResult.killed) {
@@ -8490,7 +8551,7 @@ export const combat_system = {
             this.enemies.forEach(e => {
                 if (!e.active) return;
                 if (Math.hypot(e.pos.x - cx, e.pos.y - cy) < radius) {
-                    const slashResult = e.takeDamage(slashDmg);
+                    const slashResult = e.takeDamage(slashDmg * frozenHitMult(this, e));
                     const slashHpDamage = slashResult.hpDamage ?? slashResult.actualDamage ?? 0;
                     this.combat_recordDamage(slashHpDamage, 'wind', 'main', shotId);
                     // [修复] 去掉伤害跳字，改为纯视觉特效
@@ -8706,24 +8767,36 @@ export const combat_system = {
 
     // ==================== [v2 即时感重塑] 遗物回合开始钩子 ====================
 
-    /**
-     * @method relic_runRoundStartHooks
-     * @description 由 phase_finalizeRound 在 round++ 之后调用。
-     *   - 末日计时器 (doomsday_timer)：对场上随机一个敌人造成 (round × 5) 固定真实伤害
-     *   - 回廊电弧 (corridor_arc)：对紧贴左右墙壁的敌人各 50% 概率触发闪电链
-     *     · 链层数 = 当前回合数
-     *     · 链伤害 = 当前 ammoQueue 前三颗子弹中最大基础伤害
-     */
+    combat_grantSmugglerKillRune(enemy) {
+        // The death-loot dispatcher also covers DoTs and chained kills outside combat_damageEnemy.
+        if (enemy._smugglerRuneGranted || !(enemy.isElite || enemy.isBoss || enemy.type === 'elite' || enemy.type === 'boss')) return;
+        if (!hasRelic(this, 'smuggler_chest_rare') || typeof this._grantRunesByRarity !== 'function') return;
+        enemy._smugglerRuneGranted = true;
+        this._grantRunesByRarity('rare', 1);
+    },
+
+    // phase_finalizeRound calls this after the round advances.
     relic_runRoundStartHooks() {
         if (!this.ownedRelics) return 0;
         const budget = CONFIG.performance[this.perfQualityLevel || 'high'];
         let cinematicDelayMs = 0;
+        const round = this.round || 1;
+        const barrierStacks = countRelic(this, 'guardian_barrier');
+        if (barrierStacks) {
+            const interval = barrierStacks >= 2 ? 2 : 3;
+            const cap = 5 + (barrierStacks - 1) * 3;
+            if (round % interval === 0 && (this.playerShield || 0) < cap) {
+                this.playerShield = (this.playerShield || 0) + 1;
+            }
+        }
+        if (round % 4 === 0 && hasRelic(this, 'smuggler_pouch_common')) {
+            this._grantRunesByRarity?.('common', 1);
+        }
 
         // --- 末日计时器 ---
-        if (this.ownedRelics.includes('doomsday_timer')) {
+        if (hasRelic(this, 'doomsday_timer')) {
             const candidates = (this.enemies || []).filter(e => e && e.active && e.hp > 0);
             if (candidates.length > 0) {
-                const dmg = (this.round || 1) * 5;
                 const baseDelayMs = budget.relicCinematicDelayMs || 0;
                 this._doomsdayTimerTriggerCount = (this._doomsdayTimerTriggerCount || 0) + 1;
                 const maxRetriggerCount = 1 + Math.floor(this._doomsdayTimerTriggerCount / 5);
@@ -8731,7 +8804,8 @@ export const combat_system = {
                     if (!target || !target.active || target.hp <= 0) return null;
                     const cx = target.pos.x;
                     const cy = target.pos.y;
-                    const result = target.takeDamage(dmg);
+                    const dmg = calcDoomsdayTimerDamage(this.round, target);
+                    const result = target.takeDamage(dmg * frozenHitMult(this, target));
                     const hpDamage = result.hpDamage ?? result.actualDamage ?? 0;
                     cinematicDelayMs = Math.max(cinematicDelayMs, baseDelayMs);
 
@@ -8763,7 +8837,7 @@ export const combat_system = {
                     }
 
                     if (result && result.killed && typeof this.spawn_addScore === 'function') {
-                        this.spawn_addScore(target.maxHp, target);
+                        awardKillScore(this, target);
                     }
                     return result;
                 };
@@ -8792,8 +8866,8 @@ export const combat_system = {
         }
 
         // --- 回廊电弧（回合开始边界电弧） ---
-        if (this.ownedRelics.includes('corridor_arc')) {
-            const wallThreshold = 40; // 紧贴墙壁的像素阈值
+        if (hasRelic(this, 'corridor_arc')) {
+            const wallThreshold = 72; // 紧贴墙壁的像素阈值
             const ammo = this.ammoQueue || [];
             // 取前三颗子弹中基础伤害最高的值
             let maxDmg = 0;
@@ -8805,36 +8879,37 @@ export const combat_system = {
             const w = this.width || 720;
             let arcCount = 0;
             const maxArcCount = budget.relicCinematicBoltCount || 0;
+            let sparksLeft = budget.relicCinematicSparkCount || 0;
             for (const e of (this.enemies || [])) {
                 if (!e || !e.active || e.hp <= 0) continue;
                 const nearLeft = e.pos.x <= wallThreshold;
                 const nearRight = e.pos.x >= (w - wallThreshold);
                 if (!nearLeft && !nearRight) continue;
-                if (Math.random() < 0.5) {
-                    cinematicDelayMs = Math.max(cinematicDelayMs, Math.min(700, budget.relicCinematicDelayMs || 0));
-                    // 直接对该敌人造成层数加成的固定伤害；为避免重写完整闪电链，
-                    // 这里以 stacks × maxDmg / 3 作为合理近似的链伤害。
-                    const arcDmg = Math.max(1, Math.floor(stacks * maxDmg * 0.33));
-                    const result = e.takeDamage(arcDmg);
-                    const arcHpDamage = result.hpDamage ?? result.actualDamage ?? 0;
-                    if (typeof this.spawn_createFloatingText === 'function' && arcHpDamage > 0) {
-                        this.spawn_createFloatingText(e.pos.x, e.pos.y - 18, `电弧 ${Math.ceil(arcHpDamage)}`, '#a78bfa');
+                // @perf-impact: every wall target chains. Existing per-tier bolt and spark budgets still apply.
+                cinematicDelayMs = Math.max(cinematicDelayMs, Math.min(700, budget.relicCinematicDelayMs || 0));
+                const arcDmg = Math.max(1, Math.floor(stacks * maxDmg * 0.33));
+                const result = e.takeDamage(arcDmg * frozenHitMult(this, e));
+                if (typeof this.combat_lightning_triggerChain === 'function') {
+                    this.combat_lightning_triggerChain(e, arcDmg, [], stacks, null, 1.0, false, { _guaranteedLightningChains: 1 });
+                }
+                const arcHpDamage = result.hpDamage ?? result.actualDamage ?? 0;
+                if (typeof this.spawn_createFloatingText === 'function' && arcHpDamage > 0) {
+                    this.spawn_createFloatingText(e.pos.x, e.pos.y - 18, `电弧 ${Math.ceil(arcHpDamage)}`, '#a78bfa');
+                }
+                if (Array.isArray(this.lightningBolts) && arcCount < maxArcCount && this.lightningBolts.length < (budget.lightningLimit || 0)) {
+                    const sx = nearLeft ? 0 : w;
+                    this.lightningBolts.push(new LightningBolt(sx, e.pos.y, e.pos.x, e.pos.y));
+                    arcCount++;
+                }
+                const arcSparkCount = Math.min(sparksLeft, Math.max(2, Math.floor((budget.relicCinematicSparkCount || 0) / 3)));
+                sparksLeft -= arcSparkCount;
+                for (let i = 0; i < arcSparkCount; i++) {
+                    if (typeof this.spawn_createParticle === 'function') {
+                        this.spawn_createParticle(e.pos.x, e.pos.y, '#d8b4fe', 'spark');
                     }
-                    // @perf-impact: 遗物回合开始动画（回廊电弧）- 闪电条数受 relicCinematicBoltCount/lightningLimit 双重限制
-                    if (Array.isArray(this.lightningBolts) && arcCount < maxArcCount && this.lightningBolts.length < (budget.lightningLimit || 0)) {
-                        const sx = nearLeft ? 0 : w;
-                        this.lightningBolts.push(new LightningBolt(sx, e.pos.y, e.pos.x, e.pos.y));
-                        arcCount++;
-                    }
-                    const arcSparkCount = Math.max(2, Math.floor((budget.relicCinematicSparkCount || 0) / 3));
-                    for (let i = 0; i < arcSparkCount; i++) {
-                        if (typeof this.spawn_createParticle === 'function') {
-                            this.spawn_createParticle(e.pos.x, e.pos.y, '#d8b4fe', 'spark');
-                        }
-                    }
-                    if (result && result.killed && typeof this.spawn_addScore === 'function') {
-                        this.spawn_addScore(e.maxHp, e);
-                    }
+                }
+                if (result && result.killed && typeof this.spawn_addScore === 'function') {
+                    awardKillScore(this, e);
                 }
             }
             if (arcCount > 0 && typeof this.triggerScreenShakeAdvanced === 'function') {
@@ -8917,11 +8992,11 @@ export const combat_system = {
         let chargeAmount = baseCharge * multiplier;
 
         // 技能充能遗物加成：保留旧 ID 以兼容存档，实际推进技能充能条。
-        if (isKill && this.ownedRelics && this.ownedRelics.includes('rune_resonance_core')) {
-            chargeAmount += 0.08;
+        if (isKill && hasRelic(this, 'rune_resonance_core')) {
+            chargeAmount += 0.15;
         }
-        if (this.ownedRelics && this.ownedRelics.includes('rune_siphon')) {
-            chargeAmount += isKill ? 0.04 : 0.02;
+        if (hasRelic(this, 'rune_siphon')) {
+            chargeAmount += isKill ? 0.10 : 0.04;
         }
 
         this.combat_skillCharge_add(chargeAmount);
@@ -8976,8 +9051,8 @@ export const combat_system = {
         }
 
         const configuredMaxSkillPoints = Number(CONFIG.gameplay?.maxSkillPoints ?? 3);
-        const maxSkillPoints = Math.max(0, (Number.isFinite(configuredMaxSkillPoints) ? configuredMaxSkillPoints : 3)
-            + getCampaignModifier(this, 'sp_capacity'));
+        const maxSkillPoints = relicSkillCap(this, Math.max(0, (Number.isFinite(configuredMaxSkillPoints) ? configuredMaxSkillPoints : 3)
+            + getCampaignModifier(this, 'sp_capacity')));
         if ((this.skillPoints || 0) >= maxSkillPoints) {
             this.skillChargeActualValue = 1;
             this.skillChargeTempValue = 0;
@@ -8988,7 +9063,7 @@ export const combat_system = {
         let awarded = 0;
         while (totalValue >= 1 && (this.skillPoints || 0) < maxSkillPoints) {
             const before = this.skillPoints || 0;
-            if (!isCampaign100fMode(this) && typeof this.spawn_addSkillPoint === 'function') {
+            if (!isCampaign100fMode(this) && !hasRelic(this, 'rune_siphon') && typeof this.spawn_addSkillPoint === 'function') {
                 this.spawn_addSkillPoint(1);
             } else {
                 this.skillPoints = Math.min(maxSkillPoints, before + 1);
@@ -9342,7 +9417,7 @@ export const combat_system = {
                 if (other.active && other !== enemy && enemy.pos.dist(other.pos) < CONFIG.gameplay.fireSpreadRadius) {
                     other.applyTemp(CONFIG.gameplay.fireSpreadTempIncrease);
                     const spreadDmg = enemy.maxHp * CONFIG.gameplay.fireSpreadDamagePercent;
-                    const spreadResult = other.takeDamage(spreadDmg);
+                    const spreadResult = other.takeDamage(spreadDmg * frozenHitMult(this, other));
                     const spreadHpDamage = spreadResult.hpDamage ?? spreadResult.actualDamage ?? 0;
                     this.combat_recordDamage(spreadHpDamage, 'pyro', 'main', shotId);
                     if (other.active) fireSpreadTargets.push(other);
@@ -10022,6 +10097,20 @@ export const combat_system = {
 // ─────────────────────────────────────────────────────────────────────────────
 Object.assign(combat_system, DamageCalc, CollisionSystem);
 
+// DamageCalc passes the proc key on recursive jumps. Scale the seed once, not every hop.
+// @perf-impact: use the existing bounded chain scheduler, jump cap and lightning budgets.
+combat_system.combat_lightning_triggerChain = function (
+    source, damage, history, level, shotId, chanceBonus = 0, extra, state, procKey
+) {
+    const stone = hasRelic(this, 'lightning_stone');
+    if (!procKey) {
+        if (stone) damage *= 1.20;
+        damage *= 1 + (state?._thunderCoilDmgBonus || 0);
+    }
+    return DamageCalc.combat_lightning_triggerChain.call(this, source, damage, history, level, shotId,
+        chanceBonus + (stone ? 0.15 : 0), extra, state, procKey);
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // [v15.4 · 05 C.4 N9] 数值安全阀：`roundDamage` 超 1e15 停累加并打 `cblOverflow`
 // ─────────────────────────────────────────────────────────────────────────────
@@ -10070,9 +10159,9 @@ combat_system.boss_onAuthPylonConverted = function boss_onAuthPylonConverted(ter
 combat_system.boss_onArcheMemoryPillarBroken = function boss_onArcheMemoryPillarBroken(terrain) {
     this._archeTempMulticastBonus = (this._archeTempMulticastBonus || 0) + 1;
     this._archeGuaranteedRefineProc = true;
-    this.skillPoints = isCampaign100fMode(this)
+    this.skillPoints = relicSkillCap(this, isCampaign100fMode(this)
         ? (Number(CONFIG.gameplay?.maxSkillPoints ?? 3) + getCampaignModifier(this, 'sp_capacity'))
-        : (this.maxSkillPoints || 3);
+        : (this.maxSkillPoints || 3));
     const arche = (this.enemies || []).find(e => e && e.active && e.type === 'boss' && e.bossType === 'arche');
     if (arche) {
         arche._archeMemoryGrantTimer = 26;

@@ -346,6 +346,8 @@ await waitFor('document.readyState === "complete" && !!window.game');
 await evaluate(`(() => {
     game.sys_resetGame();
     game.phase_startGatheringPhase();
+    game.runeInventory = [{ id: 'rune_pyro_1', level: 1, uid: 'browser-desktop-rune' }];
+    game.ui_showModuleEditorEntry();
     return true;
 })()`);
 await waitFor('!!document.getElementById("me-edit-entry-btn")');

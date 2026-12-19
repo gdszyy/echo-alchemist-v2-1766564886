@@ -9,6 +9,8 @@
 import { CONFIG } from '../config.js';
 import {
     MODULE_DEFS,
+    buildModuleEntities,
+    calcModuleSlotRect,
     getActiveModuleSlotSet,
     getActiveModuleSlots,
     getCoveredSlots,
@@ -103,6 +105,79 @@ export function getPlacementStatusForLayout(
     return { ok: true, reason: '', covered, span };
 }
 
+// Keep the original snapshot for undo. Count changed anchors, not clicks
+// or covered cells of a multi-slot component.
+class WorkshopEditorDraft {
+    constructor(snapshot) {
+        Object.assign(this, snapshot);
+    }
+
+    withOperation({ layout, inventory }) {
+        return new WorkshopEditorDraft({ ...this, layout, inventory });
+    }
+
+    changesSince(original) {
+        const changes = [];
+        for (const slotIdx of this.activeSlots) {
+            const before = getModuleInstance(original.layout[slotIdx]);
+            const after = getModuleInstance(this.layout[slotIdx]);
+            if (before?.id === after?.id && before?.uid === after?.uid) continue;
+            changes.push({
+                slotIdx, kind: after ? 'equip' : 'remove',
+                previousModuleId: before?.id, nextModuleId: after?.id,
+                componentUid: after?.uid,
+            });
+        }
+        return changes;
+    }
+
+    // Restore by instance, never by type. Do not duplicate a component
+    // moved elsewhere or silently revert a dependent edit.
+    undoSlot(original, slotIdx) {
+        const before = getModuleInstance(original.layout[slotIdx]);
+        if (!before) return previewSlotOperation(this, { slotIdx, kind: 'remove' });
+        const owner = this.layout.findIndex(entry => entry?.id && entry.uid === before.uid);
+        if (owner !== -1) {
+            return { ok: false, reason: `原组件已装入槽位 ${owner + 1}，请先取下该组件或撤回全部。` };
+        }
+        return previewSlotOperation(this, { slotIdx, kind: 'equip', componentUid: before.uid });
+    }
+
+    // Circle engraving and cleaning persist immediately. Carry their updated
+    // peg states along with the affected instances, even those now in storage.
+    refreshInstances(snapshot) {
+        const instances = new Map();
+        for (const part of [...snapshot.layout, ...snapshot.inventory]) {
+            if (part?.uid) instances.set(part.uid, part);
+        }
+        const refresh = part => instances.get(part?.uid) || part;
+        return new WorkshopEditorDraft({
+            ...snapshot,
+            layout: this.layout.map(refresh),
+            inventory: this.inventory.map(refresh),
+        });
+    }
+
+    // For auto-fusion only, simulate changed modules on detached instances.
+    // Their builders write peg metadata, so never pass the formal layout.
+    fusionPegs(game, changes) {
+        if (!changes.length) return game.pegs || [];
+        const changed = new Set(changes.map(change => change.slotIdx));
+        const pegs = (game.pegs || []).filter(peg => !changed.has(peg.moduleSlotIdx));
+        for (const slotIdx of changed) {
+            const part = this.layout[slotIdx];
+            if (!part?.id) continue;
+            const rect = calcModuleSlotRect(slotIdx, game.width || 400, game.height || 600, this.cfg, getModuleSpan(part.id));
+            const built = buildModuleEntities(cloneEditorEntry(part), rect.x, rect.y, rect.w, rect.h, game, slotIdx);
+            for (const peg of built.pegs) {
+                peg.moduleSlotIdx = slotIdx;
+                pegs.push(peg);
+            }
+        }
+        return pegs;
+    }
+}
+
 /**
  * Create a snapshot for one editor session. The formal arrays are never edited.
  */
@@ -121,6 +196,7 @@ export function createWorkshopEditorDraft(game, cfg = CONFIG.gameplay || {}) {
         if (!instance?.id) continue;
         const index = counts.get(slot) || 0;
         counts.set(slot, index + 1);
+        if (peg.type === 'mech') continue;
         setModulePegState(instance, { ...peg, modulePegIdx: peg.modulePegIdx ?? index }, {
             type: peg.type, level: peg.level || 1,
             infusedRuneId: peg.infusedRuneId || null,
@@ -139,7 +215,7 @@ export function createWorkshopEditorDraft(game, cfg = CONFIG.gameplay || {}) {
         ))
         : [];
 
-    return {
+    return new WorkshopEditorDraft({
         layout,
         inventory,
         runes,
@@ -151,7 +227,7 @@ export function createWorkshopEditorDraft(game, cfg = CONFIG.gameplay || {}) {
                 cfg
             )
         ),
-    };
+    });
 }
 
 /**

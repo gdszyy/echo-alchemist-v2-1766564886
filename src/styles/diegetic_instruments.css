@@ -1,0 +1,439 @@
+/* M1–M5 · Brass instruments. Loaded after both art modes. */
+/* Original seven-segment numerals only. Units and labels use the UI font. */
+@font-face {
+    font-family: "Alchemy Seven";
+    src: url("data:font/woff;base64,d09GRgABAAAAAAOgAAoAAAAABzwAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAABZAAAADEAAABgRRBE9WNtYXAAAAGwAAAALgAAADQADACMZ2x5ZgAAAfgAAAEMAAAEhMfYJiJoZWFkAAAA9AAAADYAAAA2MAcvZmhoZWEAAAEsAAAAIAAAACQF3gIwaG10eAAAAZgAAAAYAAAAGAN6AyZsb2NhAAAB4AAAABgAAAAYBW4Ga21heHAAAAFMAAAAGAAAACAAEwAsbmFtZQAAAwQAAABeAAAAch4W6kpwb3N0AAADZAAAADkAAABWoPtuWwABAAAAAQAAj8qPb18PPPUAAwPoAAAAAOdL9bMAAAAA50v1swA6/9YCHgNKAAAAAwACAAAAAAAAeJxjYGRgYG75P4eBgSmCwYrBikmOgZEBFTACAFVpAxR4nGNgZGBg4GbQYmBnAAEmMIkEAAZFAEB4nGNgZopgnMDAysDCQBgwInPs7e3tGRgYDBgsmVv+z2FgYG5hSEFTr8DAAADTgAWLAAAAAlgAAAA6AcoAOgB0ADoAOgA6AHQAOgA6eJwdx0ENwDAMBDC3CYQBKIR9xx9BEd2kvCxjo/Aoa2wHredfgjfJnfsBUcsGlQAAAAAAAABFAGEAnADXAQgBQwGIAa4B/QJCeJyVk7ENwjAQRb9jQgqaRBSRIkAgCoQHIFIGSMEAGYEJMhA1IzACAzABI9BikB0HnWMDJoVlXWT/9/+dMUb1vEYLvkeMCTLkmGMNTMtVnqzYJivzjOs11pUNqbSCzYSQN9aI7pONqVSmwJeqejJVWZPfVX/4YDaI2AVptOCpJgHVZndzITsO7wJijwOLn1FyvbfILerC7AfkO0qsDiFG+12VpuZRtfISflWaFzsr1REqkpFStXPSa9JR9JnJmvhyA3w3QKkEpGkcEaXANB8FtXOxVAOm0J2/X+riK4EzgB0JR6sT7kk8PXX6+KFtSLyutmGvK/kxM16HgW9NW/3z5YdTBRBZ7X8B1Gn/JHicLcYxCoNAFEDBWSOEFKZKlcoTpEzvFfQEIh8tVgtBwdsHJVM8HkpfySmprp4Kd5WbVD4kb6//F54+TR6mmI+6iz2WNsYt96tGNpiE2aHWCbuwaIXRJuutP2XvEFwAAHicfcEJAYAgFETBv088gDLeQp/tn8EGzAQxViOEJiXNWrRqU1ZRxTs+8IkvfOMHv/jDDfcfaP8GYgAAAA==") format("woff");
+    unicode-range: U+0030-0039;
+    font-display: swap;
+}
+
+.alch-lcd,
+#phase-pause .alch-lcd,
+#phase-truth-book #truth-sim-time {
+    display: inline-block;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    background: #051011;
+    border: 2px solid #7a4e14;
+    border-radius: 0;
+    color: #5eead4;
+    font: 16px/1.1 "Alchemy Seven", Consolas, monospace !important;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    text-align: right;
+    box-shadow: inset 2px 2px #020507, 0 1px #445062 !important;
+}
+.alch-lcd.is-amber,
+#phase-pause .alch-lcd.is-amber { color: #fde047; }
+
+/* M3 · Set the fill width on the inner element. End caps stay fixed. */
+.alch-tube {
+    position: relative;
+    box-sizing: border-box;
+    height: 16px;
+    padding: 2px;
+    background: #0a0d12;
+    border: 1px solid #455062;
+    border-inline: 5px solid #b38a42;
+    border-radius: 0;
+}
+.alch-tube-fill {
+    height: 100%;
+    background: var(--tube-liquid, #299c8c);
+    border-radius: 0;
+}
+.alch-tube::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(#ffffff45 2px, transparent 2px calc(100% - 2px), #0007 0);
+}
+
+/* M5 · Fixed-scale rivets and a two-tone cut lip. */
+.alch-riveted-panel {
+    --rivet: radial-gradient(circle, #f0d493 1px, #a47834 1px 3px, #080b10 3px 4px, transparent 4px);
+    --panel-metal: #141923;
+    --panel-edge: #3c4657;
+    --panel-face:
+        var(--rivet) left 4px top 4px / 10px 10px no-repeat,
+        var(--rivet) right 4px top 4px / 10px 10px no-repeat,
+        var(--rivet) left 4px bottom 4px / 10px 10px no-repeat,
+        var(--rivet) right 4px bottom 4px / 10px 10px no-repeat,
+        linear-gradient(135deg, #526075 10px, transparent 10px calc(100% - 10px), #05070b 0),
+        var(--panel-metal);
+    background: var(--panel-face);
+    border: 2px solid var(--panel-edge);
+    border-radius: 0;
+    box-shadow: inset 2px 2px #303949, inset -2px -2px #080b11, 0 6px #06080c;
+}
+
+/* M1 · Labels remain text, independent of the position of the lever. */
+.alch-toggle,
+#phase-pause .ps-badge.alch-toggle {
+    --lever: #717d8c;
+    --signal: #536073;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    color: #e0e6ed;
+    font-size: 13px;
+    line-height: 22px;
+}
+.alch-toggle::before {
+    content: "";
+    box-sizing: border-box;
+    width: 44px;
+    height: 20px;
+    background: linear-gradient(var(--signal) 0 0) 50% 50% / 30px 4px no-repeat #080b10;
+    border: 2px solid #4c5561;
+    box-shadow: inset 0 2px #010306, 0 1px #606b78;
+}
+.alch-toggle::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    width: 16px;
+    height: 22px;
+    box-sizing: border-box;
+    border: 2px outset var(--lever);
+    background: linear-gradient(90deg, transparent 40%, #10141c77 40% 60%, transparent 60%) var(--lever);
+    box-shadow: inset 0 2px #ffffff4a, 1px 2px #04060a;
+    transition: transform 100ms steps(3);
+}
+.alch-toggle.active,
+#phase-pause .ps-badge.alch-toggle.active {
+    --lever: #d5a24b;
+    --signal: #ffca55;
+    color: #ffe3a1;
+}
+.alch-toggle.active::after { transform: translateX(22px); }
+
+/* Valve and ten calibrated divisions. Keep the native range keyboard behavior. */
+.alch-slider,
+.pause-volume-slider,
+#phase-pause .pause-volume-slider {
+    --groove: repeating-linear-gradient(90deg, #06080b99 0 2px, transparent 2px 10%),
+        linear-gradient(90deg, #eeb653 var(--slider-pct, 0%), #090d13 0);
+    --valve: linear-gradient(90deg, #bd8537 40%, #603817 40% 60%, #d8a74c 60%);
+    --bevel: inset 2px 2px #ffe39b, inset -2px -2px #785020, 0 2px #080a0e;
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    height: 44px;
+    min-height: 44px;
+    min-width: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    touch-action: pan-y;
+}
+.alch-slider::-webkit-slider-runnable-track {
+    height: 12px;
+    background: var(--groove);
+    border: 2px solid #555e69;
+    border-radius: 0;
+}
+.alch-slider::-moz-range-track {
+    height: 8px;
+    background: var(--groove);
+    border: 2px solid #555e69;
+    border-radius: 0;
+}
+.alch-slider::-moz-range-progress { background: transparent; }
+.alch-slider::-webkit-slider-thumb,
+#phase-pause .alch-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 26px;
+    margin-top: -9px;
+    border: 1px solid #654318;
+    border-radius: 0;
+    background: var(--valve) !important;
+    box-shadow: var(--bevel) !important;
+}
+.alch-slider::-moz-range-thumb {
+    width: 16px;
+    height: 24px;
+    border: 1px solid #654318;
+    border-radius: 0;
+    background: var(--valve);
+    box-shadow: var(--bevel);
+}
+
+/* Keep instrument faces above the pixel kit's filled button frames. */
+:is(#phase-pause, #phase-truth-book, #rune-picker-overlay, #alch-confirm-modal) {
+    --iron-key: linear-gradient(#303949 0 2px, #1b222d 2px calc(100% - 3px), #0a0e14 0);
+    --brass-key: linear-gradient(#fce1a0 0 2px, #d8ac59 2px calc(100% - 4px), #966328 0);
+}
+:is(#phase-pause, #phase-truth-book, #rune-picker-overlay, #alch-confirm-modal)
+    :is(button, input):focus-visible {
+    outline: 2px solid #ffe7a2 !important;
+    outline-offset: -3px;
+}
+#phase-pause .pause-dialog-shell.alch-riveted-panel,
+#rune-picker-overlay .rune-picker-sheet.alch-riveted-panel,
+#alch-confirm-modal .alch-confirm-dialog {
+    background: var(--panel-face) !important;
+    border: 2px solid var(--panel-edge) !important;
+    border-image: none !important;
+    box-shadow: inset 2px 2px #303949, inset -2px -2px #080b11, 0 6px #06080c !important;
+}
+:is(#phase-pause #pause-scroll-region .pause-setting-row,
+#phase-pause .pause-dialog-header .pause-close-button,
+#phase-truth-book #truth-book-close,
+#phase-truth-book #truth-content :where(.truth-view-tab, .truth-demo-speed-btn, .truth-demo-reset, #truth-mobile-back-btn),
+#rune-picker-overlay .rune-picker-sheet .rune-picker-cancel,
+#alch-confirm-modal .alch-confirm-actions :where(button)) {
+    box-sizing: border-box;
+    min-height: 44px;
+    min-width: 44px;
+    background: var(--iron-key) !important;
+    border: 2px solid #4d5869 !important;
+    border-image: none !important;
+    border-radius: 0 !important;
+    color: #f0f3f5 !important;
+    font-size: 14px;
+    cursor: pointer;
+}
+#phase-pause #pause-title,
+#phase-truth-book #truth-book-title,
+#alch-confirm-modal #alch-confirm-title {
+    color: #f3dfaa;
+    font-family: var(--ea-font-ui, "Microsoft YaHei", sans-serif) !important;
+    font-weight: 700 !important;
+}
+#phase-pause :is(#pause-scroll-region, .pause-dialog-actions) :is(button, .ps-label, .ps-badge, .pause-section-title),
+#phase-truth-book :is(#truth-book-close, #truth-entry-action),
+#rune-picker-overlay .rune-picker-sheet :is(.rune-picker-title, .rune-picker-hint, button),
+#alch-confirm-modal .alch-confirm-dialog :is(button, p) {
+    font-family: var(--ea-font-ui, "Microsoft YaHei", sans-serif) !important;
+}
+#phase-pause #pause-scroll-region :is(.pause-section-title, .pause-navigation-status, .pause-empty-relics) {
+    color: #c9d2de !important;
+    font-size: 13px;
+}
+#phase-pause #pause-resume-button,
+#phase-truth-book #truth-entry-action,
+#alch-confirm-modal .alch-confirm-dialog #alch-confirm-ok {
+    min-height: 46px;
+    background: var(--brass-key) !important;
+    border: 2px solid #f1ca78 !important;
+    border-image: none !important;
+    border-radius: 0 !important;
+    color: #100d08 !important;
+    font-weight: 700 !important;
+    text-shadow: none !important;
+    cursor: pointer;
+}
+
+/* Pause · the shell is fixed; only the settings rail scrolls. */
+#phase-pause .pause-dialog-header,
+#phase-pause .pause-dialog-actions { background: #141923; }
+#phase-pause #pause-scroll-region .pause-setting-row,
+#phase-pause #pause-scroll-region .pause-volume-row,
+#phase-pause #pause-scroll-region .pause-perf-row {
+    border: 1px solid #404b5d !important;
+    border-radius: 0;
+    border-image: none !important;
+    background: #191f2a !important;
+    padding: 5px 10px;
+    gap: 8px;
+    min-height: 48px;
+}
+#phase-pause #pause-scroll-region .ps-label {
+    margin: 0;
+    color: #e5eaf0;
+    line-height: 1.4;
+    font-size: 14px;
+}
+#phase-pause #pause-scroll-region .pause-navigation button {
+    justify-content: center;
+    padding: 4px;
+    background: var(--iron-key) !important;
+    color: #f3dfaa !important;
+    font-size: 13px;
+    text-align: center;
+}
+#phase-pause #pause-scroll-region .pause-setting-row:hover { border-color: #bf9a50 !important; }
+#phase-pause #pause-scroll-region .pause-volume-row .ps-label { flex: none; }
+#phase-pause .pause-volume-slider { flex: 1 1 0; }
+#phase-pause .alch-lcd { flex: 0 0 64px; }
+#phase-pause #pause-scroll-region .pause-perf-btns {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(44px, 1fr));
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid #987137;
+    background: #080b10;
+}
+#phase-pause #pause-scroll-region .pause-perf-btns .pause-perf-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 4px;
+    border: 0 !important;
+    border-image: none !important;
+    border-radius: 0;
+    color: #dee6ef !important;
+    font-size: 14px;
+    text-shadow: none !important;
+    transition: none;
+    background: linear-gradient(#637083 0 0) center 5px / 10px 3px no-repeat, var(--iron-key) !important;
+}
+#phase-pause #pause-scroll-region .pause-perf-btns .pause-perf-btn.active {
+    color: #100d08 !important;
+    background: linear-gradient(#5e370c 0 0) center 5px / 10px 3px no-repeat, var(--brass-key) !important;
+}
+#phase-pause #pause-abandon-button,
+#alch-confirm-modal .alch-confirm-dialog.is-danger #alch-confirm-ok {
+    color: #fff2e9 !important;
+    border: 2px solid #bc7264 !important;
+    border-image: none !important;
+    border-radius: 0;
+    background: linear-gradient(#803a30 2px, #54201c 2px calc(100% - 3px), #32110f 0) !important;
+}
+
+/* Confirmation latch */
+#alch-confirm-modal {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    padding: 18px;
+    background: rgba(7, 6, 12, .84);
+    pointer-events: auto;
+}
+.alch-confirm-dialog {
+    --panel-edge: #a6823c;
+    box-sizing: border-box;
+    width: min(100%, 370px);
+    max-height: calc(100dvh - 36px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px;
+    overflow-wrap: anywhere;
+    color: #e0e6ed;
+}
+.alch-confirm-dialog.is-danger { --panel-edge: #ae6953; }
+#alch-confirm-title {
+    margin: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #725832;
+    font-size: 18px;
+}
+#alch-confirm-title::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 10px;
+    background: #d7ae60;
+    border: 3px double #241908;
+    transform: rotate(45deg);
+}
+#alch-confirm-message { margin: 14px 0 18px; font-size: 14px; line-height: 1.65; white-space: pre-line; }
+.alch-confirm-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+/* Truth Book · bound leaves and an inset observation lens */
+#phase-truth-book .truth-book-header,
+#phase-truth-book .truth-detail-header { border-color: #544326; }
+#phase-truth-book #truth-book-title span,
+#phase-truth-book #truth-entry-count,
+#phase-truth-book #truth-empty-state { color: #bac4cf; }
+#phase-truth-book #truth-detail-panel {
+    background: #10131c !important;
+    border: 2px solid #544326 !important;
+    border-image: none !important;
+    border-radius: 0;
+    box-shadow: inset 2px 2px #080b10 !important;
+}
+#phase-truth-book #truth-category-tabs .truth-category-btn,
+#phase-truth-book #truth-entry-list .truth-list-btn {
+    border: 2px solid #444e60 !important;
+    border-image: none !important;
+    background: var(--iron-key) !important;
+    height: auto !important;
+}
+#phase-truth-book #truth-entry-list { grid-auto-rows: max-content; }
+#phase-truth-book #truth-category-tabs .truth-category-btn.active,
+#phase-truth-book #truth-entry-list .truth-list-btn[aria-current="true"],
+#phase-truth-book #truth-content .truth-view-tab.is-active {
+    color: #ffe7aa !important;
+    background: #332710 !important;
+    border-color: #d4a644 !important;
+}
+#phase-truth-book #truth-demo-log {
+    color: #f3dfaa !important;
+    background: #271e10;
+    border-left: 2px solid #a6823c;
+    padding: 2px 5px;
+    font-size: 12px !important;
+}
+#phase-truth-book #truth-demo-log:empty { display: none; }
+#phase-truth-book .truth-demo-canvas-wrap {
+    min-height: 0;
+    background: #080c13;
+    border: 3px double #ad8640;
+    border-radius: 0;
+}
+#phase-truth-book #truth-sim-time { font-size: 14px !important; }
+
+/* Rune picker · tooltip projects above the tray. Detail and choices scroll inside. */
+#rune-picker-overlay .rune-picker-sheet {
+    --panel-metal: #10131c;
+    --panel-edge: #a6823c;
+    box-sizing: border-box;
+    max-width: 448px !important;
+    overflow: visible;
+    color: #f3dfaa;
+    padding: 18px 16px max(16px, env(safe-area-inset-bottom));
+}
+#rune-picker-overlay .rune-picker-title { font-size: 15px; }
+#rune-picker-overlay .rune-picker-hint { font-size: 12px; color: #a9b2bc; }
+#rune-picker-overlay #runeword-preview-tooltip {
+    border: 2px solid #a6823c;
+    background: #10131c;
+    color: #f3dfaa;
+    border-radius: 0;
+    box-shadow: inset 1px 1px #42351f, 0 4px #06080d !important;
+}
+#rune-picker-overlay #rune-picker-detail {
+    min-height: 0;
+    margin-top: 0;
+    background: #0a0d12;
+    border-radius: 0;
+}
+#rune-picker-overlay #rune-picker-detail .text-slate-500,
+#rune-picker-overlay #rune-picker-list button .text-slate-300 {
+    color: #c6cfdb !important;
+    font-size: 12px !important;
+}
+#rune-picker-overlay #rune-picker-detail :is(.rune-picker-pill, .rounded-lg) { border-radius: 0; }
+#rune-picker-overlay #rune-picker-list button {
+    background: var(--iron-key) !important;
+    border: 2px solid #4d5869 !important;
+    border-image: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+#rune-picker-overlay #rune-picker-list button:is(.rune-picker-option-active, .rune-glow-active) {
+    border-color: #e4be71 !important;
+    background: #302510 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    .alch-toggle::after, .alch-slider, .alch-tube-fill,
+    #phase-pause button, #phase-truth-book button, #rune-picker-overlay button, #alch-confirm-modal button {
+        transition: none !important;
+        animation: none !important;
+    }
+}

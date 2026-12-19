@@ -7,8 +7,9 @@ export function relicEchoPreview(recipe) {
     const key = RELIC_ECHO_RULE.attributes.reduce((best, next) =>
         (recipe?.[next] || 0) > (recipe?.[best] || 0) ? next : best, RELIC_ECHO_RULE.attributes[0]);
     const before = recipe?.[key] || 0;
-    return before >= RELIC_ECHO_RULE.threshold
-        ? { key, before, after: before + RELIC_ECHO_RULE.bonus } : null;
+    if (before < RELIC_ECHO_RULE.threshold) return null;
+    const bonus = Math.max(RELIC_ECHO_RULE.minBonus, Math.round(before * RELIC_ECHO_RULE.bonusRatio));
+    return { key, before, after: before + bonus };
 }
 
 export function applyRelicEcho(recipe) {
@@ -16,6 +17,6 @@ export function applyRelicEcho(recipe) {
     const award = relicEchoPreview(recipe);
     if (!award) return recipe;
     recipe[award.key] = award.after;
-    recipe._echoReverberation = { ...award, bonus: RELIC_ECHO_RULE.bonus };
+    recipe._echoReverberation = { ...award, bonus: award.after - award.before };
     return recipe;
 }

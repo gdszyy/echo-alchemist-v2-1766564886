@@ -1,14 +1,13 @@
 /* Inline package -> grind -> emplace station. The live board stays the canvas. */
 
 #phase-gathering .workshop-hud {
-    --ws-ink: #eef8ff;
-    --ws-muted: #a9bdcc;
-    --ws-line: rgba(103, 232, 249, 0.5);
-    --ws-panel: rgba(6, 16, 28, 0.96);
-    --ws-panel-2: rgba(13, 30, 45, 0.98);
-    --ws-cyan: #67e8f9;
-    --ws-gold: #f6c85f;
-    --ws-good: #5eead4;
+    --ws-ink: #f0f3f5;
+    --ws-muted: #cbd3dc;
+    --ws-line: #a6823c;
+    --ws-panel: #10131c;
+    --ws-panel-2: #141923;
+    --ws-gold: #d4a644;
+    --ws-brass: #f3dfaa;
     position: absolute;
     z-index: 58;
     left: max(8px, env(safe-area-inset-left));
@@ -23,12 +22,19 @@
     overscroll-behavior: contain;
     color: var(--ws-ink);
     font-family: "Microsoft YaHei", sans-serif;
-    background:
-        linear-gradient(180deg, rgba(17, 38, 55, 0.98), rgba(5, 14, 25, 0.98)),
-        var(--ws-panel);
+    background: linear-gradient(180deg, #181d25, var(--ws-panel));
     border: 2px solid var(--ws-line);
-    box-shadow: 0 8px 0 rgba(2, 6, 23, 0.46), 0 12px 34px rgba(0, 0, 0, 0.42);
+    box-shadow: inset 1px 1px #3c4657, inset -2px -2px #07060c, 0 4px #07060c;
     pointer-events: auto;
+}
+
+#phase-gathering .workshop-hud,
+#phase-gathering .workshop-hud :is(button, .workshop-kicker, .workshop-marble, .workshop-result, .workshop-context, .workshop-live),
+#workshop-flight-bar > .workshop-action,
+#tutorial-card:is(.is-home-hint, .is-gathering-compact) button,
+#ammo-error-dialog, #ammo-error-dialog :is(button, textarea),
+.ammo-fusion-sheet, .ammo-fusion-sheet :is(button, select), .ammo-fusion-entry {
+    border-radius: 0 !important;
 }
 #phase-gathering .workshop-hud > .workshop-head,
 #phase-gathering .workshop-hud > .workshop-actions {
@@ -100,8 +106,8 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-kicker {
     flex: 0 0 auto;
     padding: 5px 8px;
-    color: #06131d;
-    background: var(--ws-cyan);
+    color: #10131c;
+    background: var(--ws-gold);
     font-size: 12px;
     font-weight: 900;
     letter-spacing: 0.04em;
@@ -115,7 +121,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 
 #phase-gathering .workshop-identity strong {
     overflow: hidden;
-    color: #fff2c8;
+    color: var(--ws-brass);
     font-size: 13px;
     line-height: 1.25;
     text-overflow: ellipsis;
@@ -134,7 +140,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-count {
     flex: 0 0 auto;
     margin-left: auto;
-    color: #c5d6df;
+    color: var(--ws-muted);
     font-size: 11px;
     line-height: 1.3;
     white-space: nowrap;
@@ -153,14 +159,14 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    color: #a9bdcc;
+    color: var(--ws-muted);
     font-size: 11px;
     line-height: 1.3;
 }
 
 #phase-gathering .workshop-material-bar b,
 #phase-gathering .workshop-results-head b {
-    color: #f6d986;
+    color: var(--ws-brass);
     font-size: 12px;
 }
 
@@ -186,21 +192,21 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     min-width: 0;
     min-height: 48px;
     padding: 6px 8px;
-    color: #f4fbff;
-    background: color-mix(in srgb, var(--marble-color) 13%, #091a26);
-    border: 1px solid color-mix(in srgb, var(--marble-color) 58%, #3e5969);
+    color: #f0f3f5;
+    background: var(--ws-panel-2);
+    border: 1px solid color-mix(in srgb, var(--marble-color) 58%, #3c4657);
 }
 
 #phase-gathering .workshop-marble b {
     grid-column: 1 / -1;
-    color: color-mix(in srgb, var(--marble-color) 76%, #ffffff);
+    color: var(--ws-brass);
     font-size: 11px;
     line-height: 1.15;
     letter-spacing: 0.05em;
 }
 
 #phase-gathering .workshop-marble i {
-    color: var(--marble-color);
+    color: color-mix(in srgb, var(--marble-color) 25%, var(--ws-ink));
     font-size: 16px;
     font-style: normal;
     line-height: 1;
@@ -217,7 +223,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 
 #phase-gathering .workshop-explainer {
     min-width: 0;
-    color: #bed0da;
+    color: #cbd3dc;
     font-size: 11px;
     line-height: 1.45;
 }
@@ -227,7 +233,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     min-height: 26px;
     align-items: center;
     gap: 5px;
-    color: #ffe39a;
+    color: #f3dfaa;
     font-weight: 800;
     text-decoration: underline;
     text-decoration-style: dotted;
@@ -242,7 +248,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 
 #phase-gathering .workshop-explainer summary::after {
     content: "▸";
-    color: var(--ws-cyan);
+    color: var(--ws-brass);
     font-size: 10px;
     text-decoration: none;
 }
@@ -254,9 +260,9 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-explainer p {
     margin: 2px 0 1px;
     padding: 7px 9px;
-    color: #c4d7df;
-    background: rgba(14, 35, 49, 0.92);
-    border-left: 3px solid rgba(103, 232, 249, 0.58);
+    color: #cbd3dc;
+    background: var(--ws-panel-2);
+    border-left: 3px solid var(--ws-line);
 }
 
 #phase-gathering .workshop-results {
@@ -272,11 +278,9 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     min-width: 0;
     min-height: 112px;
     padding: 7px;
-    background: color-mix(in srgb, var(--result-color) 10%, #071722);
+    background: var(--ws-panel-2);
+    border: 1px solid #3c4657;
     border-top: 3px solid var(--result-color);
-    border-right: 1px solid color-mix(in srgb, var(--result-color) 36%, #294353);
-    border-bottom: 1px solid color-mix(in srgb, var(--result-color) 24%, #203845);
-    border-left: 1px solid color-mix(in srgb, var(--result-color) 36%, #294353);
 }
 
 #phase-gathering .workshop-result-head {
@@ -288,14 +292,14 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 }
 
 #phase-gathering .workshop-result-head b {
-    color: #e9f7ff;
+    color: #f0f3f5;
     font-size: 11px;
     line-height: 1.25;
 }
 
 #phase-gathering .workshop-result-head span {
     overflow: hidden;
-    color: var(--result-color);
+    color: color-mix(in srgb, var(--result-color) 25%, var(--ws-ink));
     font-size: 11px;
     line-height: 1.25;
     text-overflow: ellipsis;
@@ -316,7 +320,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-result-action {
     min-width: 0;
     margin: 0;
-    color: #b9cdd7;
+    color: #cbd3dc;
     font-size: 11px;
     line-height: 1.4;
 }
@@ -329,24 +333,24 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 
 #phase-gathering .workshop-result-metric b,
 #phase-gathering .workshop-result-action b {
-    color: #dceef7;
+    color: #f0f3f5;
     font-size: 12px;
     font-weight: 800;
 }
 
 #phase-gathering .workshop-result-attrs {
-    color: #d4e7ed;
+    color: #cbd3dc;
 }
 
 #phase-gathering .workshop-result-action {
     display: grid;
     gap: 1px;
     padding-top: 4px;
-    border-top: 1px solid rgba(158, 180, 193, 0.22);
+    border-top: 1px solid #3c4657;
 }
 
 #phase-gathering .workshop-result-action span {
-    color: #94abb7;
+    color: #cbd3dc;
 }
 
 #phase-gathering .workshop-foot {
@@ -357,7 +361,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-hint {
     display: block;
     min-width: 0;
-    color: #b5c8d2;
+    color: #cbd3dc;
     font-size: 12px;
     line-height: 1.45;
 }
@@ -367,9 +371,9 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     flex-wrap: wrap;
     gap: 4px 12px;
     padding: 7px 9px;
-    color: #c4d7df;
-    background: rgba(12, 31, 44, 0.9);
-    border-left: 3px solid rgba(246, 200, 95, 0.72);
+    color: #cbd3dc;
+    background: var(--ws-panel-2);
+    border-left: 3px solid var(--ws-line);
 }
 
 #phase-gathering .workshop-context span {
@@ -378,7 +382,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 
 #phase-gathering .workshop-context b {
     margin-right: 4px;
-    color: #ffe39a;
+    color: #f3dfaa;
 }
 
 #phase-gathering .workshop-actions {
@@ -392,49 +396,54 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     min-width: 96px;
     min-height: 48px;
     padding: 9px 13px;
-    color: #f4fbff;
+    color: #f0f3f5;
     font: inherit;
     font-size: 13px;
     font-weight: 900;
     line-height: 1.25;
-    background: #193246;
-    border: 2px solid #658295;
+    background: #181d25;
+    box-shadow: inset 1px 1px #ffffff1f, inset -1px -2px #07060c66;
+    border: 2px solid #a6823c;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
 }
 
 #phase-gathering .workshop-action-primary {
-    color: #06131d;
+    color: #10131c;
     background: var(--ws-gold);
-    border-color: #fff0b8;
-    outline: 2px solid rgba(246, 200, 95, 0.32);
+    border-color: var(--ws-brass);
+    outline: 2px solid #a6823c;
     outline-offset: -4px;
 }
 
 #phase-gathering .workshop-action:not(.workshop-action-primary) {
-    color: #e5f4fb;
+    color: #f0f3f5;
     font-size: 12px;
 }
 
-#phase-gathering .workshop-action:hover {
+#phase-gathering .workshop-action:enabled:hover {
     filter: brightness(1.08);
 }
 
-#phase-gathering .workshop-action:active {
+#phase-gathering .workshop-action:enabled:active {
     transform: translateY(2px);
 }
 
-#phase-gathering .workshop-action:disabled {
-    color: #7c8e99;
-    background: #14232e;
-    border-color: #3d535f;
+#phase-gathering #workshop-hud .workshop-action:disabled,
+#app-wrapper #workshop-flight-bar > .workshop-action:disabled {
+    opacity: 1 !important;
+    filter: none !important;
+    color: #cbd3dc !important;
+    background: #141923 !important;
+    border-image: none !important;
+    border-color: #3c4657 !important;
     outline: 0;
     cursor: default;
 }
 
 #phase-gathering .workshop-action:focus-visible {
-    outline: 3px solid #fff0c7;
+    outline: 3px solid #f3dfaa;
     outline-offset: 2px;
 }
 
@@ -444,19 +453,19 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     align-items: baseline;
     gap: 7px;
     padding: 5px 6px;
-    background: rgba(8, 36, 47, 0.72);
-    border-left: 3px solid var(--ws-good);
+    background: var(--ws-panel-2);
+    border-left: 3px solid var(--ws-gold);
 }
 
 #phase-gathering .workshop-live strong {
     flex: 0 0 auto;
-    color: #ccfff7;
+    color: #f3dfaa;
     font-size: 12px;
 }
 
 #phase-gathering .workshop-live span {
     min-width: 0;
-    color: #a8c8d0;
+    color: #cbd3dc;
     font-size: 12px;
     line-height: 1.4;
 }
@@ -478,9 +487,9 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     box-sizing: border-box;
     width: min(100%, 310px) !important;
     padding: 7px 10px !important;
-    border: 1px solid #736747 !important;
-    border-radius: 8px !important;
-    background: #15232b !important;
+    border: 1px solid #a6823c !important;
+    border-radius: 0 !important;
+    background: #141923 !important;
     box-shadow: none !important;
     transition: none !important;
 }
@@ -494,7 +503,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     min-block-size: 2lh;
     font-size: 14px !important;
     line-height: 1.4 !important;
-    color: #e2e8f0 !important;
+    color: #f0f3f5 !important;
 }
 
 #tutorial-card.is-home-hint #tutorial-card-inner > div:last-child {
@@ -510,12 +519,12 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     background: transparent !important;
     box-shadow: none !important;
     transform: none !important;
-    color: #f3d084 !important;
+    color: #f3dfaa !important;
     font: 600 13px/1.3 system-ui, sans-serif !important;
 }
 
 #tutorial-card.is-home-hint #tutorial-skip-btn {
-    color: #cbd5e1 !important;
+    color: #cbd3dc !important;
 }
 
 /* The gathering tutorial is a compact in-board note. It remains click-through
@@ -523,16 +532,16 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
    and switches to live copy after the throw. */
 #tutorial-card.is-gathering-compact {
     padding: 9px 10px !important;
-    color: #e8f7ff !important;
-    background: rgba(7, 20, 31, 0.95) !important;
-    border: 2px solid rgba(103, 232, 249, 0.72) !important;
+    color: #f0f3f5 !important;
+    background: #141923 !important;
+    border: 2px solid #a6823c !important;
     border-radius: 0 !important;
-    box-shadow: 4px 4px 0 rgba(2, 6, 23, 0.52) !important;
+    box-shadow: 4px 4px 0 #07060c !important;
     pointer-events: none !important;
 }
 
 #tutorial-card.is-gathering-compact #tutorial-step-indicator {
-    color: #67e8f9 !important;
+    color: #f3dfaa !important;
     font-size: 8px !important;
 }
 
@@ -548,7 +557,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     position: relative;
     min-width: 44px;
     min-height: 28px;
-    color: #a9bdcc !important;
+    color: #cbd3dc !important;
     pointer-events: auto !important;
 }
 
@@ -559,18 +568,18 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 }
 
 #tutorial-card.is-gathering-compact #tutorial-progress-bar {
-    background: linear-gradient(90deg, #22d3ee, #f6c85f) !important;
+    background: linear-gradient(90deg, #a6823c, #d4a644) !important;
 }
 
 #tutorial-card.is-gathering-compact #tutorial-title {
     margin-bottom: 4px !important;
-    color: #ffe39a !important;
+    color: #f3dfaa !important;
     font-family: "Microsoft YaHei", sans-serif !important;
     font-size: 12px !important;
 }
 
 #tutorial-card.is-gathering-compact #tutorial-content {
-    color: #cfe0e8 !important;
+    color: #cbd3dc !important;
     font-family: "Microsoft YaHei", sans-serif !important;
     font-size: 10px !important;
     line-height: 1.45 !important;
@@ -714,7 +723,7 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 }
 
 #phase-gathering.workshop-guided .workshop-hud {
-    border-color: #a88858;
+    border-color: #a6823c;
     max-height: min(44dvh, 340px);
 }
 
@@ -776,9 +785,9 @@ body.workshop-guidance-active #game-container {
     width: 100%;
     padding: 8px;
     box-sizing: border-box;
-    color: #eef8ff;
-    background: #102030;
-    box-shadow: inset 0 -1px #a88858;
+    color: #f0f3f5;
+    background: #10131c;
+    box-shadow: inset 0 -1px #a6823c;
     font: 13px/1.2 "Microsoft YaHei", sans-serif;
 }
 
@@ -794,19 +803,19 @@ body.workshop-guidance-active #game-container {
     min-width: 44px;
     min-height: 44px;
     padding: 0 2px;
-    border: 1px solid #a88858;
-    background: #111b25;
-    color: #eef8ff;
+    border: 1px solid #a6823c;
+    background: #181d25;
+    color: #f0f3f5;
     cursor: pointer;
 }
 
 #workshop-flight-bar > .workshop-action[aria-pressed="true"] {
-    background: #51401b;
-    color: #fff3ca;
+    background: #403219;
+    color: #f3dfaa;
 }
 
 #workshop-flight-bar > .workshop-action:focus-visible {
-    outline: 2px solid #fff3ca;
+    outline: 2px solid #f3dfaa;
     outline-offset: 1px;
 }
 
@@ -854,13 +863,13 @@ body.workshop-guidance-active #game-container {
 }
 
 .workshop-guided .workshop-action[aria-pressed="true"] {
-    border-color: #ffe8a1;
-    background: #51401b;
-    color: #fff3ca;
+    border-color: #d4a644;
+    background: #403219;
+    color: #f3dfaa;
 }
 
 .workshop-guided .workshop-action:focus-visible {
-    outline: 2px solid #fff3ca;
+    outline: 2px solid #f3dfaa;
     outline-offset: 2px;
 }
 
@@ -985,7 +994,7 @@ body.workshop-guidance-active #toast {
     padding: 1.2rem;
     border: 2px solid #e4ad63;
     color: #ecf4ef;
-    background: #172321;
+    background: #141923;
 }
 #ammo-error-dialog::backdrop { background: rgb(0 0 0 / 75%); }
 #ammo-error-dialog h2 { margin: 0; font-size: 1.25rem; }
@@ -997,7 +1006,7 @@ body.workshop-guidance-active #toast {
     margin: .75rem 0;
     padding: .45rem;
     color: #f5f3e8;
-    background: #0e1616;
+    background: #10131c;
     user-select: text;
 }
 #ammo-error-dialog button { min-height: 44px; padding: 0 .8rem; margin-right: .4rem; }
@@ -1036,13 +1045,19 @@ body.workshop-guidance-active #toast {
 }
 .ammo-fusion-entry { font-size: 13px; letter-spacing: normal; }
 .ammo-fusion-sheet select { display: block; width: 100%; min-width: 0; padding-inline: 5px; }
-.ammo-fusion-sheet [data-fusion="confirm"] { color: #251b0d; background: #f4c981; border: 1px solid #e0a957; font-weight: 700; }
-html.art-pixel .ammo-fusion-sheet [data-fusion="confirm"] { border-image: none !important; background: #f4c981 !important; color: #251b0d !important; }
+.ammo-fusion-sheet [data-fusion="confirm"]:enabled { color: #251b0d; background: #f4c981; border: 1px solid #e0a957; font-weight: 700; }
+html.art-pixel .ammo-fusion-sheet [data-fusion="confirm"]:enabled { border-image: none !important; background: #f4c981 !important; color: #251b0d !important; }
 .ammo-fusion-sheet :is(button, select, summary):focus-visible, .ammo-fusion-entry:focus-visible {
-    outline: 3px solid #9ce2e3;
+    outline: 3px solid #f3dfaa;
     outline-offset: 1px;
 }
-.ammo-fusion-sheet button:disabled, .ammo-fusion-entry:disabled { opacity: .6; cursor: default; }
+.ammo-fusion-sheet button:disabled, .ammo-fusion-entry:disabled {
+    opacity: 1 !important;
+    color: #cbd3dc !important;
+    background: #141923 !important;
+    border-color: #3c4657 !important;
+    cursor: default;
+}
 .ammo-fusion-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ammo-fusion-inputs label { display: grid; align-content: start; gap: 4px; color: #e4d6ba; }
 .ammo-fusion-inputs small { font-size: .83rem; }

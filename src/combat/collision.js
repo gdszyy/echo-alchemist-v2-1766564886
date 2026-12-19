@@ -12,6 +12,7 @@
  * 所有方法均以 mixin 形式设计，需绑定到 Game 实例（this）上调用。
  */
 
+import { hasRelic, laserWidthMult, frozenHitMult, bounceHitMult } from '../relic_passives.js';
 import { CONFIG } from '../config.js';
 import { Vec2 } from '../entities.js';
 import { getLaserBeamWidth, traceEnemyContact } from './collision_shapes.js';
@@ -323,10 +324,12 @@ export const CollisionSystem = {
      *   refractionTasks: 折射任务列表，每项为 { startPos, dir, remainLen, recipe, bouncesLeft, hitEnemiesSet, width, refractionDepth }
      *   bouncesLeft: 处理后剩余的反弹次数（已被折射消耗）
      */
-    combat_laser_processPenetration(p1, p2, recipe, remainLen = 0, bouncesLeft = 0, hitEnemiesSet = null, currentWidth = null, refractionDepth = 0, skipDamage = false, chargeShotId = null) {
+    combat_laser_processPenetration(p1, p2, recipe, remainLen = 0, bouncesLeft = 0, hitEnemiesSet = null, currentWidth = null, refractionDepth = 0, skipDamage = false, chargeShotId = null, bouncesUsed = refractionDepth) {
         const random = this.combatRandom || Math.random;
-        const laserVisualWidth = currentWidth ?? getLaserBeamWidth(recipe);
+        // @perf-impact: inherit an already widened refracted beam, never multiply its width twice.
+        const laserVisualWidth = currentWidth ?? (getLaserBeamWidth(recipe) * laserWidthMult(this));
         const laserLogicRadius = laserVisualWidth / 2;
+        const bounceMult = bounceHitMult(this, bouncesUsed);
 
         // 初始化已命中集合（首次调用时创建）
         if (!hitEnemiesSet) hitEnemiesSet = new Set();
@@ -377,7 +380,7 @@ export const CollisionSystem = {
             const pierceBonus = 1 + pierce * 0.01;
             const prismFactor = hit.enemy.affixes?.includes('prism') ? CONFIG.balance.affixes.prismLaserDeflect ?? 0.5 : 1;
             const finalDamage = recipe.damage * pierceBonus * prismFactor;
-            const finalRecipe = { ...recipe, damage: finalDamage };
+            const finalRecipe = { ...recipe, damage: finalDamage * bounceMult };
 
             if (!skipDamage) {
                 // [动画与伤害同步] 只有由状态机 tick 触发或首次发射时才计算伤害。
@@ -416,7 +419,7 @@ export const CollisionSystem = {
                 hit.enemy._irradiationStacks++;
                 const stackDmg = hit.enemy._irradiationStacks * amp * finalDamage;
                 if (stackDmg >= 1) {
-                    const stackResult = hit.enemy.takeDamage(stackDmg);
+                    const stackResult = hit.enemy.takeDamage(stackDmg * frozenHitMult(this, hit.enemy));
                     this.combat_recordDamage(stackResult.actualDamage, 'pyro', 'main', null);
                     this.spawn_createFloatingText(hit.enemy.pos.x, hit.enemy.pos.y - 35, `照射+${Math.ceil(stackResult.actualDamage)}`, '#fbbf24');
                 }
@@ -493,7 +496,10 @@ export const CollisionSystem = {
             (Number(_v172Perks?.pierce?.pierceDecayReduction) || 0) + 0.05 * _v172PierceAffixLv
         );
         // 衰减底数：默认 0.5，宗阶穿透可提升至 0.9（+0.40）
-        const _laserDecayBase = Math.min(0.95, 0.5 + _laserPierceDecayReduction);
+        const retention = recipe.pierce > 0 && hasRelic(this, 'tactical_kit_pierce') ? 0.12 : 0;
+        const _laserDecayBase = Math.min(0.95, 0.5 + _laserPierceDecayReduction + retention);
+        const ramp = hasRelic(this, 'optical_lens') ? 0.15 : 0;
+        const previousHits = hitEnemiesSet.size;
         // [打击感] 激光穿透敌人：小幅高频持续震动 (已降低 40%)
         if (hits.length > 0 && typeof this.triggerScreenShakeAdvanced === 'function') {
             const laserAmp = (1.5 + Math.min(1, recipe.damage / 20) * 3) * 0.6; // 0.9~2.7px
@@ -501,12 +507,14 @@ export const CollisionSystem = {
             this.triggerScreenShakeAdvanced(laserAmp, laserDur);
         }
         hits.forEach((hit, index) => {
+            const penetrationBonus = Math.min(5, previousHits + index) * ramp;
             const damageMultiplier = Math.pow(_laserDecayBase, index);
             // [Ver 17.2] 共鸣取消后 laserMultiplier 恒为 1.0（保留字段供后续词条扩展）
             const prismFactor = hit.enemy.affixes?.includes('prism') ? CONFIG.balance.affixes.prismLaserDeflect ?? 0.5 : 1;
             const attenuatedDamage = recipe.damage * damageMultiplier * laserMultiplier * prismFactor;
             // 构造衰减后的配方，仅覆盖 damage 字段，其余属性保持不变
-            const attenuatedRecipe = { ...recipe, damage: attenuatedDamage };
+            // Refracted children inherit attenuatedDamage, never the previous hit's ramp or bounce bonus.
+            const attenuatedRecipe = { ...recipe, damage: attenuatedDamage * (1 + penetrationBonus) * bounceMult };
             this.combat_damageEnemy(hit.enemy, { config: attenuatedRecipe, pos: new Vec2(hit.projX, hit.projY), isCopy: false, chargeShotId: skipDamage ? null : chargeShotId });
             // 将此敌人加入已命中集合
             hitEnemiesSet.add(hit.enemy);

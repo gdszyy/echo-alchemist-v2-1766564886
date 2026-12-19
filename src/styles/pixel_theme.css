@@ -40,7 +40,7 @@ html.art-pixel body *:not(:where(
     .run-shop-overlay, .run-shop-overlay *, #run-shop-overlay, #run-shop-overlay *,
     #run-shop-offer-overlay, #run-shop-offer-overlay *, .marble-shop-overlay, .marble-shop-overlay *,
     #marble-shop-dialog, #marble-shop-dialog *, #pc-left-sidebar, #pc-left-sidebar *,
-    #pc-right-sidebar, #pc-right-sidebar *
+    #pc-right-sidebar, #pc-right-sidebar *, #phase-rune-launcher, #phase-rune-launcher *
 )) {
     &:not(svg):not(svg *) {
         font-family: var(--px-font) !important;
@@ -71,7 +71,7 @@ html.art-pixel body *:not(:where(
 /* 两种美术模式共用可缩放字形；表单控件不再回退到浏览器默认字体。 */
 :is(.ea-plate, #phase-selection.is-replace-ammo, #bullet-anatomy-overlay, .workshop-hall-overlay,
     #normal-workshop-dispatch-overlay, .run-shop-overlay, #run-shop-overlay, #run-shop-offer-overlay,
-    .marble-shop-overlay, #marble-shop-dialog, #pc-left-sidebar, #pc-right-sidebar) {
+    .marble-shop-overlay, #marble-shop-dialog, #pc-left-sidebar, #pc-right-sidebar, #phase-rune-launcher) {
     font-family: var(--ea-font-ui) !important;
     font-weight: 600;
     letter-spacing: normal;
@@ -394,59 +394,6 @@ html.art-pixel .px-marble-ball {
 }
 html.art-pixel .px-marble-ball::after { display: none !important; }
 
-/* ---- 炼金台（#phase-rune-launcher）：旧位图框 → 像素组件 ---- */
-html.art-pixel.px-kit-ready :is(#rune-launcher-content > div, #rune-management-panel > div:not(#rune-action-result),
-    #rune-potion-panel > div, #rune-codex-panel > div:not(:first-child), #rune-stats-summary, #rune-resonance-summary, .rune-list-card) {
-    border-style: solid !important;
-    border-width: calc(3 * var(--px)) !important;
-    border-image: var(--px-frame-panel) 3 fill / calc(3 * var(--px)) stretch !important;
-    background: none !important;
-}
-html.art-pixel.px-kit-ready :is(#rune-inventory-container, #rune-management-inventory, #potion-rune-inventory) {
-    border-style: solid !important;
-    border-width: calc(3 * var(--px)) !important;
-    border-image: var(--px-frame-inset) 3 fill / calc(3 * var(--px)) stretch !important;
-    background: none !important;
-}
-html.art-pixel.px-kit-ready #rune-grid-container {
-    border-style: solid !important;
-    border-width: calc(4 * var(--px)) !important;
-    border-image: var(--px-frame-panel-trim) 4 fill / calc(4 * var(--px)) stretch !important;
-    background: none !important;
-    gap: calc(3 * var(--px)) !important;
-    padding: calc(3 * var(--px)) !important;
-}
-html.art-pixel.px-kit-ready .rune-grid-cell {
-    border-style: solid !important;
-    border-width: calc(3 * var(--px)) !important;
-    border-image: var(--px-frame-inset) 3 fill / calc(3 * var(--px)) stretch !important;
-    background: none !important;
-    filter: none !important;
-}
-html.art-pixel.px-kit-ready .rune-grid-cell:hover,
-html.art-pixel.px-kit-ready .rune-grid-cell[data-active="1"] {
-    border-image-source: var(--px-frame-button) !important;
-}
-html.art-pixel.px-kit-ready .rune-grid-cell[data-state="filled"] {
-    border-image-source: var(--px-frame-panel) !important;
-}
-html.art-pixel .rune-grid-cell.rune-slot-place::after { display: none !important; }
-html.art-pixel.px-kit-ready :is(#rune-tab-launcher, #rune-tab-management, #rune-tab-potion, #rune-tab-codex) {
-    border-style: solid !important;
-    border-width: calc(3 * var(--px)) !important;
-    border-image: var(--px-frame-inset) 3 fill / calc(3 * var(--px)) stretch !important;
-    background: none !important;
-    filter: none !important;
-}
-html.art-pixel.px-kit-ready :is(#rune-tab-launcher, #rune-tab-management, #rune-tab-potion, #rune-tab-codex)[data-active="true"] {
-    border-image: var(--px-frame-panel-trim) 4 fill / calc(4 * var(--px)) stretch !important;
-    border-width: calc(4 * var(--px)) !important;
-    color: #fde9a6 !important;
-}
-html.art-pixel #phase-rune-launcher .rune-launcher-card > .flex.gap-2 {
-    border: 0 !important;
-    background: none !important;
-}
 
 /* ---- 技能装配 ---- */
 html.art-pixel.px-kit-ready .skill-editor-card {
@@ -641,8 +588,8 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     overflow-y: hidden !important;
     gap: 6px !important;
     padding-bottom: 2px !important;
-    max-height: 42px !important;
-    min-height: 36px !important;
+    max-height: 46px !important;
+    min-height: 46px !important;
     flex: 0 0 auto !important;
     scrollbar-width: none !important;
     -webkit-overflow-scrolling: touch;
@@ -658,8 +605,8 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     gap: 5px !important;
     width: auto !important;
     flex: 0 0 auto !important;
-    min-height: 34px !important;
-    max-height: 38px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
     white-space: nowrap !important;
     padding: 4px 10px !important;
     writing-mode: horizontal-tb !important;
@@ -780,7 +727,9 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
         flex: 0 0 340px !important;
         max-height: none !important;
         height: 100% !important;
-        padding-right: 2px !important;
+        padding-right: 10px !important;
+        border-right: 3px double #725832;
+        box-shadow: inset -3px 0 #0a0d12 !important;
     }
     #phase-truth-book #truth-detail-panel {
         display: flex !important;
@@ -1054,64 +1003,220 @@ dialog.ammo-fusion-sheet footer button:disabled {
     background: rgba(51, 65, 85, 0.92) !important;
 }
 
+/* 古代遗物：品阶只染石板顶沿和徽章，连续金框单独表示选中。 */
+#phase-relic .relic-shell :where(*) {
+    font-family: var(--ea-font-ui) !important;
+    font-synthesis: weight;
+    font-weight: 500 !important;
+    letter-spacing: normal;
+    -webkit-font-smoothing: antialiased;
+}
+#phase-relic .relic-shell :is(h2, h3, button, strong, .relic-name, .relic-grade, .relic-ribbon) {
+    font-weight: 800 !important;
+    text-shadow: none !important;
+}
+#phase-relic #relic-container {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
+}
+#phase-relic:not(.relic-debug-picker) #relic-container .relic-card {
+    display: grid !important;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 12px;
+    align-items: center !important;
+    padding: 25px 15px 18px !important;
+    min-width: 0;
+    max-width: none;
+    min-height: 228px !important;
+    border: 2px solid #465267 !important;
+    border-image: none !important;
+    border-radius: 8px !important;
+    background: var(--ea-stone-face) !important;
+    box-shadow: inset 0 1px #ffffff20, inset 0 -4px #080b1255 !important;
+    animation: none;
+    transform: none;
+    z-index: auto;
+}
+#phase-relic #relic-container .relic-card[data-rarity]::before {
+    content: "";
+    position: absolute;
+    inset: 0 10% auto;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--relic-rarity-border) 25% 75%, transparent);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--relic-rarity-border) 40%, transparent) !important;
+    pointer-events: none;
+    animation: none;
+}
+#phase-relic:not(.relic-debug-picker) #relic-container .relic-card.is-selected {
+    border-color: var(--ea-border-selected) !important;
+    background: linear-gradient(155deg, #423725, #242632 48%, #171923) !important;
+    box-shadow: inset 0 0 16px #efc75a25, inset 0 1px #fff6db4d !important;
+}
+#phase-relic #relic-container .relic-card:focus-visible { outline-offset: -5px; }
+#phase-relic #relic-container .relic-card:hover { filter: brightness(1.09); }
+#phase-relic #relic-container button.relic-card.is-selected .relic-name::before { content: none; }
+#phase-relic #relic-container button.relic-card.is-selected .relic-card-icon-box::after {
+    content: "✓";
+    position: absolute;
+    bottom: -3px;
+    right: -4px;
+    background: var(--ea-border-selected);
+    border-radius: 50% !important;
+    width: 17px;
+    line-height: 17px;
+    text-align: center;
+    font-size: 13px;
+    color: #21190b;
+    font-weight: 900;
+}
+#phase-relic .relic-shell :is(.relic-card-icon-box, .relic-preview-icon, .relic-icon) img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+#phase-relic .relic-shell :is(.relic-card-icon-box, .relic-preview-icon) {
+    display: grid;
+    place-items: center;
+    position: relative;
+    overflow: visible;
+    font-size: 26px;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    padding: 3px;
+    background: var(--ea-well);
+    border: 1px solid var(--relic-rarity-border);
+    border-radius: 6px !important;
+    box-shadow: inset 0 2px 6px #03050b, 0 1px #ffffff14 !important;
+}
+#phase-relic .relic-grade {
+    justify-self: start;
+    padding: 2px 6px;
+    border: 1px solid color-mix(in srgb, var(--relic-rarity-border) 65%, transparent);
+    border-radius: 4px !important;
+    background: color-mix(in srgb, var(--relic-rarity-border) 13%, #080c14);
+    color: color-mix(in srgb, var(--relic-rarity-border) 48%, white);
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+#phase-relic #relic-container button.relic-card .relic-name {
+    grid-column: 1 / -1;
+    font-size: 16px;
+    margin: 0;
+    line-height: 1.35;
+    color: var(--ea-text-primary);
+    text-wrap: balance;
+}
+#phase-relic #relic-container button.relic-card .relic-desc {
+    grid-column: 1 / -1;
+    align-self: start;
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    color: var(--ea-text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+#phase-relic .relic-num { color: #ffe19b; }
+#phase-relic .relic-keywords { display: none; }
+#phase-relic .relic-ribbon {
+    position: absolute;
+    top: 0;
+    left: 10px;
+    background: linear-gradient(#69502c, #402f19);
+    color: #ffe7a5;
+    border: 1px solid #a37e3e;
+    padding: 1px 6px;
+    font-size: 12px;
+    line-height: 1.35;
+    border-radius: 0 0 4px 4px !important;
+}
+#phase-relic #relic-container .relic-info-btn {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: transparent;
+}
+#phase-relic .relic-info-btn > span {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid #927349;
+    background: var(--ea-iron-face);
+    border-radius: 4px !important;
+    color: #ffe4a9;
+    font-size: 13px;
+}
+#phase-relic.relic-debug-picker .relic-shell { grid-template-columns: minmax(0, 1fr); }
+#phase-relic.relic-debug-picker #relic-container {
+    grid-column: 1 / -1;
+    align-items: stretch;
+}
+#phase-relic.relic-debug-picker #relic-action-bar { grid-column: 1 / -1; }
+#phase-relic.relic-debug-picker #relic-container .relic-card { flex: none; }
+@media (min-width: 768px) {
+    #phase-relic:not(.relic-debug-picker) .relic-shell { height: min(704px, 100%); }
+    #phase-relic:not(.relic-debug-picker) #relic-preview-panel { flex: 1 1 auto; }
+}
+@media (min-width: 768px) and (max-width: 873px) {
+    #phase-relic:not(.relic-debug-picker) #relic-container .relic-card {
+        padding: 25px 9px 12px !important;
+        gap: 9px;
+    }
+    #phase-relic #relic-container button.relic-card .relic-name { font-size: 15px; }
+}
+@media (max-width: 767px) {
+    #phase-relic:not(.relic-debug-picker) #relic-container .relic-card {
+        grid-template-columns: 44px minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        gap: 2px 10px;
+        padding: 7px 12px !important;
+        min-height: 62px !important;
+    }
+    #phase-relic #relic-container .relic-card-icon-box {
+        width: 44px;
+        height: 44px;
+        grid-row: 1 / 3;
+    }
+    #phase-relic #relic-container button.relic-card .relic-name {
+        grid-area: 1 / 2;
+        font-size: 15px;
+    }
+    #phase-relic #relic-container button.relic-card .relic-desc,
+    #phase-relic #relic-container .relic-info-btn { display: none; }
+    #phase-relic .relic-keywords {
+        display: block;
+        grid-area: 2 / 2;
+        font-size: 12px;
+        color: var(--ea-text-secondary);
+        white-space: nowrap;
+    }
+    #phase-relic .relic-card .relic-grade { grid-area: 1 / 3; justify-self: end; }
+    #phase-relic .relic-ribbon {
+        position: static;
+        grid-area: 2 / 3;
+        justify-self: end;
+        border: none;
+        padding: 0;
+        background: none;
+    }
+}
+@media (max-height: 520px) {
+    #phase-relic:not(.relic-debug-picker) .relic-title-block p { display: none; }
+    #phase-relic:not(.relic-debug-picker) .relic-shell { gap: 6px !important; }
+    #phase-relic:not(.relic-debug-picker) .relic-shell #relic-container[data-choice-count] {
+        max-height: 38% !important;
+    }
+}
 @media (max-width: 480px) {
-    #phase-relic .relic-shell {
-        justify-content: flex-start !important;
-        padding: 12px 12px max(12px, env(safe-area-inset-bottom)) !important;
-        height: 100% !important;
-        min-height: 0 !important;
-        overflow: hidden !important;
-    }
-    #phase-relic .relic-title-block {
-        margin-bottom: 8px !important;
-        flex: 0 0 auto !important;
-    }
-    #phase-relic .relic-title-block h2 {
-        font-size: 24px !important;
-    }
-    #phase-relic .relic-title-block p {
-        color: #cbd5e1 !important;
-        font-size: 12px !important;
-    }
-    #phase-relic #relic-container {
-        display: grid !important;
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 8px !important;
-        width: 100% !important;
-        flex: 0 1 auto !important;
-        max-height: 44% !important;
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
-        overscroll-behavior: contain !important;
-        padding-bottom: 4px !important;
-    }
-    #phase-relic #relic-preview-panel {
-        flex: 1 1 0 !important;
-        min-height: 0 !important;
-        overflow-y: auto !important;
-        overscroll-behavior: contain !important;
-    }
-    #phase-relic #relic-container > * {
-        width: 100% !important;
-        min-width: 0 !important;
-        max-width: none !important;
-    }
-    #phase-relic #relic-skip-to-shop-btn {
-        position: relative !important;
-        z-index: 10 !important;
-        margin-top: 8px !important;
-        margin-bottom: 4px !important;
-        padding: 8px 14px !important;
-        min-height: 42px !important;
-        flex: 0 0 auto !important;
-        border-radius: 8px !important;
-        border-image: none !important;
-        background-image: none !important;
-        background: rgba(88, 28, 135, 0.55) !important;
-        border: 1.5px solid rgba(192, 132, 252, 0.6) !important;
-        color: #f3e8ff !important;
-        text-decoration: none !important;
-    }
     #phase-shop .shop-header,
     #phase-shop header {
         padding-top: 8px !important;
@@ -1147,7 +1252,6 @@ dialog.ammo-fusion-sheet footer button:disabled {
     min-height: 44px;
     font-size: 12px !important;
 }
-#phase-rune-launcher :is(#rune-tab-launcher, #rune-tab-management, #rune-tab-potion, #rune-tab-codex)[data-active="true"],
 #phase-gameover #gameover-content [data-go-tab][aria-selected="true"] {
     background: var(--ea-iron-face) !important;
     border: 2px solid var(--ea-border-selected) !important;
@@ -1221,88 +1325,461 @@ body.pc-mode.is-selecting #app-wrapper {
 body.pc-mode.is-selecting #game-container {
     box-shadow: 0 4px 40px rgb(0 0 0 / 48%);
 }
-#pc-right-sidebar #phase-rune-launcher {
-    --launcher-text: var(--ea-text-primary);
-    --launcher-muted: var(--ea-text-secondary);
-    font-family: var(--ea-font-ui);
-}
-#pc-right-sidebar #phase-rune-launcher .rune-launcher-card {
-    background: var(--ea-stone-face) !important;
+/* 炼金台：外壳固定，只有当前工作页滚动。 */
+#phase-rune-launcher .rune-launcher-card {
+    --bronze: #98733e;
+    --brass: var(--ea-border-selected);
+    --edge: #424e61;
+    --muted: var(--ea-text-secondary);
+    --bevel: inset 0 1px 0 #ffffff17, 0 2px 4px #0004;
+    color: var(--ea-text-primary);
+    padding: 8px 10px !important;
+    gap: 7px !important;
+    background: linear-gradient(175deg, #202734, #10141e 40%, #0c1018) !important;
     border: 1px solid var(--ea-iron-edge) !important;
+    border-image: none !important;
     box-shadow: var(--ea-stone-shadow) !important;
-    border-radius: 6px !important;
+    font-size: 13px;
 }
-#pc-right-sidebar #phase-rune-launcher #rune-launcher-content > div {
-    background: var(--ea-stone-face) !important;
-    border: 1px solid var(--ea-border-subtle) !important;
-    border-radius: 5px;
-    box-shadow: var(--ea-stone-shadow);
+#phase-rune-launcher .rune-launcher-card :where(*:not(svg, svg *)) {
+    font-family: var(--ea-font-ui) !important;
+    font-weight: 600 !important;
+    letter-spacing: normal !important;
 }
-#pc-right-sidebar #phase-rune-launcher :is(#launcher-shard-display, #rune-inventory-container, #rune-grid-container) {
-    background: var(--ea-well) !important;
-    border: 1px solid var(--ea-iron-edge) !important;
+#phase-rune-launcher .rune-launcher-card :is(button, h2, h3, strong, b, summary) {
+    font-weight: 800 !important;
+}
+#phase-rune-launcher .rune-launcher-card .rune-workbench-head {
+    flex: none;
+    gap: 5px;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+}
+#phase-rune-launcher .rune-workbench-head h2 {
+    margin-right: auto;
+    white-space: nowrap;
+    font-size: 18px !important;
+    color: var(--brass) !important;
+}
+#phase-rune-launcher #launcher-shard-display {
+    display: flex;
+    align-items: center;
+    padding: 4px 6px !important;
+    gap: 4px;
     border-radius: 5px !important;
-    box-shadow: var(--ea-inset-shadow);
+    background: var(--ea-well) !important;
+    border: 1px solid var(--edge) !important;
+    color: var(--muted) !important;
+    font-size: 12px;
+    line-height: 1.2;
 }
-#pc-right-sidebar #rune-launcher-content .rune-grid-actions button {
+#phase-rune-launcher #launcher-shard-display :is(svg, strong) { color: var(--brass); }
+#phase-rune-launcher .rune-workbench-tabs { display: flex; gap: 6px; flex: none; }
+#phase-rune-launcher :is(.rune-workbench-head, .rune-workbench-tabs, #rune-launcher-content) button,
+#phase-rune-launcher [data-codex-apply-runeword] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+    gap: 4px;
+    padding: 5px 9px !important;
+    font-size: 12px !important;
+    line-height: 1.35;
     background: var(--ea-iron-face) !important;
+    color: var(--ea-text-primary) !important;
     border: 1px solid var(--ea-iron-edge) !important;
-    border-radius: 5px;
-    box-shadow: var(--ea-iron-shadow);
+    border-image: none !important;
+    border-radius: 5px !important;
+    box-shadow: var(--bevel) !important;
+    cursor: pointer;
+}
+#phase-rune-launcher .rune-workbench-head .rune-launcher-close-btn {
+    width: 44px; height: 44px;
+}
+#phase-rune-launcher .rune-workbench-tabs :is(#rune-tab-launcher,#rune-tab-codex,#rune-tab-potion) {
+    min-width: 0;
+    flex: 1;
+    min-height: 44px;
+    padding: 4px !important;
+    font-size: 14px !important;
+    white-space: nowrap;
+}
+#phase-rune-launcher .rune-workbench-tabs :is(#rune-tab-launcher,#rune-tab-codex,#rune-tab-potion)[data-active="true"],
+#phase-rune-launcher #rune-launcher-content .rune-brass,
+#phase-rune-launcher #rune-inventory-filter-bar button[aria-pressed="true"],
+#phase-rune-launcher #alchemy-transcendent-codex-btn,
+#phase-rune-launcher #rune-anvil-entry-btn {
+    color: var(--brass) !important;
+    background: linear-gradient(#4e3b22, #2a2016) !important;
+    border-color: var(--bronze) !important;
+    box-shadow: inset 0 1px #ffe79042, inset 0 -2px #19120e !important;
+}
+#phase-rune-launcher .rune-launcher-card :is(button, [role="button"], summary):focus-visible {
+    outline: 2px solid var(--brass) !important;
+    outline-offset: 1px;
+}
+#phase-rune-launcher .rune-launcher-card button:enabled:hover { filter: brightness(1.18); }
+#phase-rune-launcher #rune-launcher-content :is(section, details):not(#rune-anvil-entry-bar) {
+    background: var(--ea-stone-face) !important;
+    border: 1px solid var(--edge) !important;
+    border-image: none !important;
+    box-shadow: var(--bevel) !important;
+    border-radius: 6px !important;
+    padding: var(--rune-section-padding, 7px 9px);
+}
+#rune-launcher-content :is(.rune-grid-actions, .rune-vault-head, .rune-reforge-actions) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+#rune-launcher-content h3 { margin: 0 auto 0 0; font-size: 13px; color: var(--brass); }
+#phase-rune-launcher #rune-launcher-content .rune-matrix {
+    background: radial-gradient(ellipse at 50% 50%, #292b30 0, #161d29 71%), var(--ea-stone-face) !important;
+}
+#rune-conduits, #rune-conduits svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+#rune-conduits line { stroke: #53637b; stroke-width: .4; }
+#rune-conduits [data-axis="almost"] { stroke: #e8b550; stroke-width: .65; stroke-dasharray: 1.35 .8; }
+#rune-conduits [data-axis="active"] {
+    stroke: #62e6b0;
+    stroke-width: 1;
+    filter: drop-shadow(0 0 1px #4ec796);
+}
+#phase-rune-launcher #rune-grid-container .rune-grid-cell {
+    background: var(--ea-well) !important;
+    border: 1px solid #526077 !important;
+    border-radius: 6px !important;
+    box-shadow: inset 0 2px 6px #000a, 0 1px #ffffff15 !important;
+}
+#phase-rune-launcher #rune-grid-container #rune-cell-4 {
+    background: radial-gradient(circle, #4b371c, #1a120c) !important;
+    border: 2px solid #d3a555 !important;
+    outline: 1px solid #83612e;
+    outline-offset: 2px;
+}
+#rune-cell-4 .rune-core-mark { color: var(--brass); font-size: 11px; }
+#phase-rune-launcher #rune-grid-container .rune-cell-almost { border-color: #b28844 !important; }
+#phase-rune-launcher #rune-grid-container :is(.rune-cell-owned,.rune-cell-will-trigger) {
+    box-shadow: inset 0 0 10px #fbbf2445, 0 0 7px #e2b15c75 !important;
+    border-color: var(--brass) !important;
+}
+#phase-rune-launcher #rune-grid-container [data-active="1"] { box-shadow: 0 0 0 1px #68d3aa, 0 0 8px #36ce9145 !important; }
+#phase-rune-launcher #rune-grid-container .rune-cell-targetable { outline: 1px dashed #91dabc; outline-offset: 2px; }
+#phase-rune-launcher #rune-grid-container :is(.rune-cell-selected, .rune-cell-dragover),
+#phase-rune-launcher #rune-inventory-container .rune-stack[aria-pressed="true"] {
+    outline: 2px solid var(--brass) !important;
+    outline-offset: 2px;
+}
+#phase-rune-launcher #rune-launcher-content .rune-icon-frame {
+    width: 100%; height: 100%;
+    border-radius: 5px !important;
+    pointer-events: none;
+}
+#phase-rune-launcher #rune-grid-container .rune-cell-trigger-badge,
+#rune-grid-container .rune-loss, #rune-inventory-container .rune-stack b {
+    position: absolute;
+    z-index: 1;
+    font-size: 11px;
+    padding: 1px 3px;
+    line-height: 1.25;
+    border-radius: 3px !important;
+    white-space: nowrap;
+    pointer-events: none;
+}
+#phase-rune-launcher #rune-grid-container .rune-cell-trigger-badge {
+    top: auto; bottom: 1px; left: 50%; transform: translateX(-50%);
+    background: #f4d578; color: #1c1206;
+}
+#rune-grid-container .rune-loss { right: 0; top: 0; color: white; background: #a43426; }
+#phase-rune-launcher #rune-inline-preview {
+    background: var(--ea-well);
+    padding: 5px 7px;
+    min-height: 30px;
+    margin: 2px 0 0;
+    border: 1px solid #354052;
+    border-radius: 4px !important;
+    text-align: center;
+    line-height: 1.45;
+    justify-content: center;
+}
+#phase-rune-launcher #rune-inline-preview :is(.rune-preview-body, .rune-preview-name, .rune-preview-meta, .rune-preview-empty) {
+    display: inline; color: var(--muted); font-size: 12px; white-space: normal;
+}
+#phase-rune-launcher #rune-inline-preview .rune-preview-name { color: var(--brass); }
+#rune-launcher-content :is(#rune-placement-hint, #rune-no-runewords, #rune-inventory-empty, #rune-management-selected-count) {
+    font-size: 12px; color: var(--muted);
+}
+#phase-rune-launcher #rune-active-runewords .rune-list-card {
+    width: 100%; text-align: left; justify-content: space-between;
+    background: var(--ea-well-jade) !important;
+    border-color: #396a5b !important;
+    margin-top: 4px;
+}
+#rune-active-runewords .rune-list-card__meta { color: var(--muted); font-size: 12px; }
+#rune-active-runewords .text-emerald-400 { color: #86ebbd; font-size: 12px; }
+#rune-recommended-runewords, #rune-inventory-filter-bar, #rune-stats-list {
+    display: flex; flex-wrap: wrap; gap: 5px;
+}
+#rune-recommended-runewords { margin-top: 6px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#rune-recommended-runewords h3 { grid-column: 1 / -1; }
+#phase-rune-launcher #rune-recommended-runewords button {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 5px 4px !important;
+    gap: 3px 1px;
+    background: var(--ea-well) !important;
+    font-size: 11px !important;
+}
+#rune-recommended-runewords strong { grid-column: 1 / -1; font-size: 13px; }
+#rune-recommended-runewords span { color: var(--muted); }
+#rune-recommended-runewords b { color: var(--brass); }
+#phase-rune-launcher #rune-inventory-filter-bar { margin: 6px 0; }
+#phase-rune-launcher #rune-inventory-filter-bar button { min-width: 32px; padding: 4px 6px !important; }
+#phase-rune-launcher #rune-inventory-container {
+    display: flex; flex-wrap: wrap;
+    gap: 9px;
+    padding: 8px !important;
+    background: var(--ea-well) !important;
+    border: 1px solid #364254 !important;
+    border-image: none !important;
+    border-radius: 5px !important;
+    max-height: none; overflow: visible;
+}
+#phase-rune-launcher #rune-inventory-container .rune-stack, #phase-rune-launcher #rune-reforge-slots button {
+    position: relative;
+    flex: none;
+    width: 49px; height: 49px;
+    min-width: 49px; min-height: 49px;
+    padding: 0 !important;
+    border: none !important;
+    background: var(--ea-well) !important;
+}
+#phase-rune-launcher #rune-inventory-container .rune-stack.rune-glow-active {
+    box-shadow: 0 0 0 1px #efc75a, 0 0 7px #f4bf4366 !important;
+}
+.rune-stack-count { right: -2px; bottom: -2px; color: white; background: #101622; }
+.rune-stack-merge { right: -2px; top: -3px; color: #1f1505; background: #efc75a; }
+.rune-stack-picked { left: -2px; top: -3px; color: #092619; background: #7cdeb4; }
+#rune-inventory-container .alch-gem-pip-row {
+    left: 0 !important;
+    gap: 2px !important;
+    transform: none !important;
+}
+#rune-quick-merge-bar { margin-top: 7px; }
+#rune-quick-merge-bar:not([hidden]) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 5px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+}
+#rune-quick-merge-bar::-webkit-scrollbar { display: none; }
+#phase-rune-launcher #rune-quick-merge-bar button {
+    display: block;
+    flex: 1 0 auto;
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 0 6px !important;
+    outline-offset: -3px;
+}
+/* 全合与两个分组同屏，更多分组保留横滑和完整标签。 */
+#phase-rune-launcher #rune-quick-merge-bar:not(:has(button:nth-child(4))) button {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#phase-rune-launcher #rune-quick-merge-bar button:not(.rune-brass) {
+    border-radius: 22px !important;
+}
+#rune-reforge-drawer summary {
+    display: flex; align-items: center; gap: 8px; min-height: 34px;
+    color: var(--brass); cursor: pointer; list-style: none;
+}
+#rune-reforge-drawer summary::after { content: '▾'; margin-left: auto; }
+#rune-reforge-drawer[open] summary::after { transform: rotate(180deg); }
+#rune-reforge-slots { display: flex; justify-content: center; gap: 12px; }
+#phase-rune-launcher #rune-reforge-slots button { border: 1px solid var(--bronze) !important; color: var(--brass) !important; }
+#rune-reforge-preview { padding: 6px; text-align: center; color: var(--muted); font-size: 12px; }
+#rune-reforge-preview strong { display: block; color: #ffc181; }
+#rune-launcher-content .rune-reforge-actions button { flex: auto; min-height: 44px; }
+#phase-rune-launcher #rune-launcher-content #rune-reforge-btn:enabled,
+#phase-rune-launcher #rune-codex-list [data-codex-apply-runeword] {
+    min-height: 44px;
+    color: var(--ea-cta-primary-text) !important;
+    background: var(--ea-cta-primary-bg) !important;
+    border-color: var(--ea-cta-primary-border) !important;
+}
+#phase-rune-launcher #rune-launcher-content #rune-reforge-btn:disabled {
+    background: var(--ea-well) !important; color: var(--muted) !important; cursor: not-allowed;
+}
+#phase-rune-launcher #rune-launcher-content #rune-anvil-entry-btn { width: 100%; min-height: 44px; }
+#phase-rune-launcher #rune-anvil-entry-btn[data-ready="true"] { border-color: var(--brass) !important; }
+#rune-anvil-entry-meta { margin-left: auto; }
+#rune-stats-list .rune-layer { background: var(--ea-well); border-radius: 4px !important; padding: 3px 6px; }
+#phase-rune-launcher #rune-codex-panel > div, #phase-rune-launcher #rune-codex-list .rune-list-card {
+    border-image: none !important; padding: 6px; border: 1px solid var(--edge) !important;
+    border-radius: 5px !important; background: var(--ea-stone-face) !important;
+}
+#phase-rune-launcher #rune-codex-list .rune-codex-card { display: flex; flex-direction: column; align-items: stretch; }
+#phase-rune-launcher #rune-codex-list > * { flex: none; margin: 0; }
+#phase-rune-launcher #rune-codex-panel > div:not(#rune-codex-list) { flex: none; }
+#phase-rune-launcher #rune-codex-panel > div:not(#rune-codex-list) :is(.text-xs, .text-slate-500, span) {
+    color: var(--muted) !important;
+}
+/* 通用像素面板的 border-image 带中心填充，不能覆盖状态色。 */
+#phase-rune-launcher #rune-codex-list .rcx-status-badge {
+    display: inline-block;
+    padding: 2px 6px;
     font-size: 12px;
+    font-weight: 800 !important;
+    line-height: 1.3;
+    white-space: nowrap;
+    border-image: none !important;
+    border-radius: 4px;
+    text-shadow: none !important;
+}
+#phase-rune-launcher #rune-codex-list .rcx-status-badge.is-activatable {
+    background: #d4a644 !important;
+    color: #090d16 !important;
+    border: 1.5px solid #f4c856 !important;
+}
+#phase-rune-launcher #rune-codex-list .rcx-status-badge.is-active {
+    background: #102a22;
+    color: #e6faf1;
+    border: 1.5px solid #3d8c70;
+}
+#phase-rune-launcher #rune-codex-list .rcx-status-badge.is-insufficient {
+    background: #2b1416;
+    color: #fde8e8;
+    border: 1.5px solid #9e4b4b;
+}
+#phase-rune-launcher #rune-codex-filter-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    padding: 3px;
+    gap: 4px;
+}
+#phase-rune-launcher #rune-codex-filter-bar button {
+    flex: none;
+    white-space: nowrap;
+    min-height: 34px;
+    padding: 3px 6px !important;
+    border-image: none !important;
+    background: var(--ea-well) !important;
     color: var(--ea-text-primary) !important;
+    border: 1px solid var(--edge) !important;
+    font-size: 12px !important;
 }
-#pc-right-sidebar #phase-rune-launcher #rune-inline-preview {
-    font-size: 14px;
-    line-height: 1.5;
-    box-shadow: var(--ea-inset-shadow);
+#phase-rune-launcher #rune-codex-filter-bar button[aria-pressed="true"] {
+    color: var(--brass) !important;
+    border-color: var(--brass) !important;
 }
-/* 矮桌面收紧面板留白，符文格与仓库项仍至少有 44px 点击高度。 */
-@media (max-height: 850px) {
-    /* 锻铁台入口出现时，顶部和三处行间距各收回 6px，给两行库存下的激活词条留位。 */
-    #pc-right-sidebar .rune-launcher-card:has(> #rune-anvil-entry-bar ~ #rune-launcher-content:not(.hidden)) {
-        padding-top: 12px !important;
-        row-gap: 6px;
-    }
-    #pc-right-sidebar #rune-launcher-content:not(.hidden) { gap: 6px; }
-    #pc-right-sidebar #phase-rune-launcher #rune-launcher-content > div { padding-block: 7px; }
-    #pc-right-sidebar #rune-launcher-content > div > .mb-3 { margin-bottom: 6px; }
-    #pc-right-sidebar #rune-grid-container {
-        width: min(100%, 212px);
-        padding: 4px !important;
+#phase-rune-launcher #rune-codex-filter-bar .rune-icon-frame { width: 24px; height: 24px; padding: 0 !important; }
+#phase-rune-launcher #rune-codex-filter-bar .rune-icon-frame > :not(img) { display: none; }
+#phase-rune-launcher #rune-codex-list .rune-list-card--locked { opacity: 1; }
+#phase-rune-launcher #rune-codex-list .rcx-detail-toggle { cursor: pointer; color: var(--brass); padding: 6px; }
+#phase-rune-launcher #rune-codex-list [data-codex-apply-runeword] { margin-top: 6px; }
+@media (max-width: 640px) {
+    #phase-rune-launcher .rune-launcher-card {
+        padding: 4px 8px !important;
         gap: 4px !important;
     }
-    #pc-right-sidebar #phase-rune-launcher #rune-launcher-content .rune-list-card {
-        border-width: 1px !important;
+    #phase-rune-launcher #rune-launcher-content:not(.hidden) { gap: 5px; }
+    #rune-launcher-content :is(.rune-matrix, .rune-word-strip, .rune-vault) {
+        --rune-section-padding: 5px 7px;
     }
-    #pc-right-sidebar #phase-rune-launcher #rune-inline-preview {
-        margin-block: 5px 0;
-        padding-block: 4px;
-        line-height: 1.35;
+    #phase-rune-launcher #rune-launcher-content .rune-matrix {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(88px, 26vw, 120px);
+        align-items: center;
+        column-gap: 8px;
     }
-    /* 两行四枚，更多符文沿用仓库内滚动，词条区不随库存向下移动。 */
-    #pc-right-sidebar #rune-inventory-container {
-        max-height: 102px;
-        padding: 4px !important;
+    #rune-launcher-content .rune-grid-actions {
+        grid-area: 1 / 2;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+    #rune-launcher-content .rune-grid-actions h3 { margin: 0; text-align: center; }
+    #phase-rune-launcher #rune-launcher-content .rune-grid-actions button { min-height: 44px; }
+    #phase-rune-launcher #rune-inline-preview {
+        grid-column: 1 / -1;
+        min-height: 0;
+        padding: 4px 8px;
+        line-height: 1.3;
+    }
+    #rune-launcher-content .rune-word-strip {
+        display: grid;
+        grid-template-columns: 60px minmax(0, 1fr);
+        align-items: center;
+        gap: 5px;
+    }
+    #rune-launcher-content .rune-word-strip h3 { font-size: 12px; }
+    #phase-rune-launcher #rune-active-runewords {
+        flex-direction: row;
+        flex-wrap: wrap;
         gap: 4px !important;
+        min-width: 0;
     }
-    #pc-right-sidebar #rune-inventory-container .rune-list-card {
-        width: calc(50% - 2px);
+    #phase-rune-launcher #rune-active-runewords .rune-list-card {
+        flex: 1 1 64px;
+        min-width: 0;
         min-height: 44px;
-        padding: 2px 6px;
-        gap: 6px;
+        padding: 3px 5px !important;
+        margin: 0;
     }
-    #pc-right-sidebar #rune-active-runewords .rune-list-card { padding-block: 4px; }
-    #pc-right-sidebar #rune-no-runewords { padding-block: 6px; }
+    #phase-rune-launcher #rune-active-runewords:has(button:nth-of-type(4)) .rune-list-card {
+        flex-basis: calc(50% - 2px);
+    }
+    #rune-active-runewords .rune-list-card__body > div { margin-top: 0; }
+    #rune-active-runewords .rune-list-card__meta:has(+ div),
+    #rune-active-runewords:has(button ~ button) .rune-list-card__body > :not(.rune-list-card__title),
+    #rune-active-runewords:has(button ~ button) .rune-list-card > span { display: none; }
+    #rune-active-runewords:has(button ~ button) .rune-list-card__title {
+        text-align: center;
+        font-size: 12px;
+        white-space: normal;
+    }
+    #rune-active-runewords:has(button ~ button) .rune-list-card__title span { display: block; }
+    #rune-recommended-runewords {
+        grid-column: 1 / -1;
+        grid-template-columns: 60px repeat(3, minmax(0, 1fr));
+        align-items: center;
+        gap: 4px;
+        margin: 0;
+    }
+    #rune-recommended-runewords h3 { grid-column: 1; }
+    #phase-rune-launcher #rune-recommended-runewords button {
+        min-height: 44px;
+        padding: 3px 2px !important;
+        gap: 1px;
+    }
+    #rune-recommended-runewords strong { font-size: 12px; }
+    #phase-rune-launcher #rune-inventory-filter-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        padding: 3px;
+        gap: 4px;
+        margin: 0;
+    }
+    #phase-rune-launcher #rune-inventory-filter-bar button { flex: none; }
+    #phase-rune-launcher #rune-inventory-container { padding: 6px !important; }
+    #rune-quick-merge-bar { margin-top: 4px; }
 }
-#pc-right-sidebar #phase-rune-launcher :is(.tracking-widest.uppercase, #rune-inventory-count,
-    #rune-management-inventory-count, #rune-inline-preview) {
-    color: var(--ea-text-primary) !important;
-    font-weight: 700;
-}
-#pc-right-sidebar #phase-rune-launcher :is(#launcher-shard-scope-label, #rune-placement-hint, #rune-inventory-empty,
-    #rune-management-inventory-empty, #rune-no-runewords, #potion-rune-empty) {
-    color: var(--ea-text-secondary) !important;
-    font-size: 12px;
-    opacity: 1;
+@media (max-width: 400px) {
+    #phase-rune-launcher #launcher-shard-display { max-width: 124px; font-size: 11px; }
+    #phase-rune-launcher #alchemy-transcendent-codex-btn { padding: 4px 6px !important; }
+    #phase-rune-launcher .rune-workbench-tabs :is(#rune-tab-launcher,#rune-tab-codex,#rune-tab-potion) { font-size: 13px !important; }
 }

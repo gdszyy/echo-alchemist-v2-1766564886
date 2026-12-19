@@ -23,7 +23,9 @@ import { showToast, MarbleDefinition } from '../entities.js';
 import { eventBus } from '../event_bus.js';
 import { getRelicIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A7] 位图遗物图标
 import { createModuleInstance, getActiveModuleSlots } from '../pinboard_modules.js';
-import { drawRelicChoices, relicImpactText, relicUnavailableReason, persistRelicOffer, relicRecipeStrength } from '../relic_choices.js';
+import { drawRelicChoices, relicImpactText, relicUnavailableReason, persistRelicOffer } from '../relic_choices.js';
+import { buildMirrorMagazinePhantomShot, countRelic } from '../relic_passives.js';
+import { applyRelicEcho } from '../relic_echo.js';
 import { openInfoBubble, closeInfoBubble } from './kit/info_bubble.js';
 import { RARITY_TOKENS } from './kit/tokens.js';
 
@@ -193,10 +195,6 @@ function _ensureShopRelicStyles() {
     document.head.appendChild(style);
 }
 
-// ==================== [v2 即时感重塑] 子弹评分与属性操作辅助函数 ====================
-// 这些工具函数被 mirror_magazine / element_injector 调用以判定"最强/最弱"子弹与属性翻倍。
-// 评分采用：基础伤害 + 各属性层数加权 + multicast 加成的简单线性叠加，足以稳定排序。
-
 function firstShotChargeDescription(upgrade, level) {
     const targetLevel = Math.min(level + 1, upgrade.maxLevel);
     const bonusPercent = Math.round(targetLevel * upgrade.effect.valuePerLevel * 100);
@@ -206,17 +204,6 @@ function firstShotChargeDescription(upgrade, level) {
 }
 
 const _ATTR_KEYS = ['cryo', 'pyro', 'lightning', 'laser', 'overcharge', 'wind', 'bounce', 'pierce', 'scatter', 'flying_sword'];
-
-function _scoreRecipeStrength(r) {
-    return relicRecipeStrength(r);
-}
-
-function _doubleRecipeAttrs(r) {
-    if (!r) return;
-    for (const k of _ATTR_KEYS) {
-        if (typeof r[k] === 'number' && r[k] > 0) r[k] *= 2;
-    }
-}
 
 // 工具函数：统计 recipe 中实际持有的"属性种类数"（attribute_protocol 使用）
 export function recipe_countAttributeKinds(r) {
@@ -410,16 +397,45 @@ export const shop_system = {
         _ensureShopRelicStyles();
         closeInfoBubble();
         const showRecommendation = !showAllRelics && this.relicSelectionCount <= 3;
-        const legacyPreview = document.getElementById('relic-preview-panel');
-        if (legacyPreview) {
-            legacyPreview.innerHTML = '';
-            legacyPreview.style.display = 'none';
+        const preview = document.getElementById('relic-preview-panel');
+        if (preview) {
+            preview.hidden = showAllRelics || !choices.length;
+            preview.replaceChildren();
         }
+        const escapeText = value => String(value ?? '').replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+        const highlight = text => escapeText(text).replace(
+            /首次(?:刷新)?免费|免费刷新|每回合首发|首发伤害|每层|击杀时|[+×−-]?\d+(?:\.\d+)?(?:%|°|px|\s*层)?/g,
+            '<strong class="relic-num">$&</strong>'
+        );
+        // 窄屏用机制标签概括，不截取原句，避免丢掉条件或否定词。
+        const effectTags = {
+            pink_peg_up: ['粉钉强化', '命中增伤'],
+            combat_wall: ['底墙反弹'],
+            grant_runes: ['获得符文'],
+            desperation_damage: ['近防线增伤'],
+            mirror_magazine: ['回合开始', '复制强弹'],
+            echo_reverberation: ['属性达标', '追补弹匣'],
+            element_injector: ['首发强化', '属性吸收'],
+            corridor_arc: ['贴墙闪电', '撞墙强化'],
+            chaos_pact: ['伤害翻倍', '禁用研磨'],
+            greedy_wheel: ['连射转伤', '概率补射'],
+            selection_reroll: ['商店刷新', '首次免费'],
+        };
+        const getTags = relic => {
+            if (relic.effect === 'unlock_marble') {
+                const type = CONFIG.ui.attributeDisplay[relic.marbleType]?.name || relic.marbleType;
+                return [type + '强化', '弹珠解锁', '获得碎片'];
+            }
+            const tags = effectTags[relic.effect] || relic.tags || [];
+            return tags.filter(tag => tag && tag !== '新手友好').slice(0, 3);
+        };
 
         let selectedRelic = (!showAllRelics && choices.length > 0) ? choices[0] : null;
         const updateConfirmBtnState = () => {
             const confirmBtn = document.getElementById('relic-confirm-btn');
             if (!confirmBtn) return;
+            confirmBtn.setAttribute('aria-hidden', String(showAllRelics));
             if (showAllRelics) {
                 confirmBtn.style.display = 'none';
                 return;
@@ -428,7 +444,7 @@ export const shop_system = {
             const hasSel = Boolean(selectedRelic);
             confirmBtn.disabled = !hasSel;
             confirmBtn.setAttribute('aria-disabled', hasSel ? 'false' : 'true');
-            confirmBtn.textContent = hasSel ? `确认获取所选遗物（${selectedRelic.name}）` : '确认获取所选遗物';
+            confirmBtn.textContent = hasSel ? `确认获取 · ${selectedRelic.name}` : '确认获取';
         };
 
         const openRelicInfoBubble = (anchorEl, relic) => {
@@ -437,7 +453,7 @@ export const shop_system = {
             const rarityToken = RARITY_TOKENS[rarityKey] || RARITY_TOKENS.common;
             const impactFull = _purifySpText(relicImpactText(this, relic, options));
             const descFull = _purifySpText(relic.desc || '');
-            const count = (this.ownedRelics || []).filter(id => id === relic.id).length;
+            const count = countRelic(this, relic.id);
             const max = relic.maxStacks || 1;
             const items = [];
             if (impactFull) items.push({ label: '本次效果', value: impactFull, tone: 'main' });
@@ -457,7 +473,55 @@ export const shop_system = {
             });
         };
 
-        // 4. 生成 HTML
+        const fillRelicIcon = (frame, relic) => {
+            const src = getRelicIconSrc(relic.id);
+            const fallback = relic.icon || '✦';
+            if (src) {
+                const image = document.createElement('img');
+                image.alt = '';
+                image.loading = 'lazy';
+                image.onerror = () => { frame.textContent = fallback; };
+                image.src = src;
+                frame.replaceChildren(image);
+                return;
+            }
+            // 部分遗物没有旧位图，按遗物 ID 查询像素物件，不能共用同一只箱子。
+            frame.textContent = fallback;
+            import('../pixel/icon_html.js').then(({ pxIconHtml }) => {
+                frame.innerHTML = pxIconHtml({ kind: 'relic', id: relic.id, emoji: relic.icon },
+                    escapeText(fallback), 'relic-art');
+            }).catch(() => { frame.textContent = fallback; });
+        };
+
+        const renderPreview = (relic, token, impact, owned, tags) => {
+            if (!preview || showAllRelics) return;
+            const description = _purifySpText(relic.desc || '');
+            const recommended = showRecommendation && relic.recommended;
+            preview.dataset.relicId = relic.id;
+            preview.dataset.rarity = relic.rarity || 'common';
+            preview.style.setProperty('--relic-rarity-border', token.border);
+            preview.innerHTML = `
+                <div class="relic-preview-header">
+                    <span class="relic-preview-icon" aria-hidden="true"></span>
+                    <div class="relic-preview-identity">
+                        <h3 class="relic-preview-name">${escapeText(relic.name)}</h3>
+                        <span class="relic-grade">${token.label}</span>
+                        ${relic.maxStacks > 1 ? `<span class="relic-preview-stack">已持有 ${owned}/${relic.maxStacks} 层</span>` : ''}
+                    </div>
+                    <button type="button" class="relic-info-btn" aria-label="查看${escapeText(relic.name)}图鉴详情">图鉴详</button>
+                </div>
+                <p class="relic-preview-desc" data-relic-impact="${escapeText(impact)}">${highlight(impact)}</p>
+                <div class="relic-preview-tags">${tags.map(tag => `<span>${escapeText(tag)}</span>`).join('')}</div>
+                ${recommended ? `<p class="relic-preview-tip">★ 推荐${relic.recommendTip ? ' · ' + highlight(_purifySpText(relic.recommendTip)) : ''}</p>` : ''}
+                ${description && description !== impact ? `<p class="relic-mechanism">机制说明 · ${highlight(description)}</p>` : ''}
+            `;
+            fillRelicIcon(preview.querySelector('.relic-preview-icon'), relic);
+            preview.scrollTop = 0;
+            const detail = preview.querySelector('.relic-info-btn');
+            detail.onclick = () => openRelicInfoBubble(detail, relic);
+        };
+
+        // 4. 生成候选卡
         const container = document.getElementById('relic-container');
         if (container) {
             container.innerHTML = '';
@@ -468,14 +532,8 @@ export const shop_system = {
                 const rarityKey = relic.rarity || 'common';
                 const rarityToken = RARITY_TOKENS[rarityKey] || RARITY_TOKENS.common;
                 const impactFull = _purifySpText(relicImpactText(this, relic, options));
-                const shortSummary = _makeShortL0Summary(impactFull, 20);
-                const count = (this.ownedRelics || []).filter(id => id === relic.id).length;
-                const max = relic.maxStacks || 1;
-                const stackInfo = max > 1 ? `<span class="relic-stack" style="font-size:11px;color:#f3dfaa;">层数 ${count}/${max}</span>` : '';
-                const relicBitmapSrc = getRelicIconSrc(relic.id);
-                const relicIconHtml = relicBitmapSrc
-                    ? `<img src="${relicBitmapSrc}" alt="${relic.icon || ''}" style="width:100%;height:100%;object-fit:contain;" loading="lazy" onerror="this.style.display='none';this.insertAdjacentText('afterend','${relic.icon || '🏺'}');"/>`
-                    : (relic.icon || '🏺');
+                const tags = getTags(relic);
+                const count = countRelic(this, relic.id);
 
                 if (showAllRelics) {
                     const el = document.createElement('div');
@@ -491,12 +549,13 @@ export const shop_system = {
                     if (this.relicSelectionContext?.mode === 'debug_start_relics' && debugStartRelicIds.includes(relic.id)) {
                         el.classList.add('selected', 'is-selected');
                     }
+                    el.setAttribute('aria-pressed', String(el.classList.contains('is-selected')));
                     el.innerHTML = `
-                        <div class="relic-icon">${relicIconHtml}</div>
-                        <div class="relic-name">${relic.name}</div>
-                        <div class="relic-desc" data-relic-impact>${shortSummary}</div>
-                        ${stackInfo}
+                        <div class="relic-icon"></div>
+                        <div class="relic-name">${escapeText(relic.name)}</div>
+                        <div class="relic-desc" data-relic-impact="${escapeText(impactFull)}">${highlight(impactFull)}</div>
                     `;
+                    fillRelicIcon(el.querySelector('.relic-icon'), relic);
                     el.onclick = (e) => {
                         e.stopPropagation();
                         this.ui_selectRelic(relic, { sessionId: cardSessionId });
@@ -520,25 +579,20 @@ export const shop_system = {
                 el.dataset.relicId = relic.id;
                 el.dataset.rarity = rarityKey;
 
-                const recommendBadge = (showRecommendation && relic.recommended)
-                    ? `<span style="display:inline-block;padding:1px 4px;font-size:12px;background:#291f0d;border:1px solid #d4a644;color:var(--ea-warning);white-space:nowrap;">★ 推荐</span>`
-                    : '';
-
+                const recommended = showRecommendation && relic.recommended;
+                el.setAttribute('aria-controls', 'relic-preview-panel');
                 el.innerHTML = `
-                    <span class="relic-card-stack">
-                        <span class="relic-card-top">
-                            <span class="relic-card-icon-box" style="border-color:${rarityToken.border};">${relicIconHtml}</span>
-                            <span style="display:inline-flex;align-items:center;gap:4px;">
-                                <span class="ea-rarity" style="--plate-band:var(--relic-rarity-border)">${rarityToken.label}</span>
-                                <span role="button" tabindex="0" class="relic-info-btn" data-relic-info="true" aria-label="查看 ${relic.name} 详情">ⓘ</span>
-                            </span>
-                        </span>
-                        <span class="relic-name" style="font-size:12px;font-weight:700;color:#f0f3f5;line-height:1.25;display:block;">${relic.name}</span>
-                        <span class="relic-desc" data-relic-impact style="font-size:12px;line-height:1.35;color:var(--ea-text-secondary);display:block;word-break:break-word;">${shortSummary}</span>
-                        ${stackInfo}${recommendBadge}
-                    </span>
+                    <span class="relic-card-icon-box" aria-hidden="true"></span>
+                    <span class="relic-grade">${rarityToken.label}</span>
+                    ${recommended ? '<span class="relic-ribbon">★ 推荐</span>' : ''}
+                    <span class="relic-name">${escapeText(relic.name)}</span>
+                    <span class="relic-desc" data-relic-impact="${escapeText(impactFull)}">${highlight(impactFull)}</span>
+                    <span class="relic-keywords">${escapeText(tags.slice(0, 2).join(' · '))}</span>
+                    <span role="button" tabindex="0" class="relic-info-btn" data-relic-info="true"
+                        aria-label="查看 ${escapeText(relic.name)} 详情"><span>详</span></span>
                 `;
 
+                fillRelicIcon(el.querySelector('.relic-card-icon-box'), relic);
                 const infoBtn = el.querySelector('[data-relic-info="true"]');
                 if (infoBtn) {
                     infoBtn.addEventListener('click', (e) => {
@@ -554,19 +608,22 @@ export const shop_system = {
                     });
                 }
 
+                const showPreview = () => renderPreview(relic, rarityToken, impactFull, count, tags);
+                if (idx === 0) showPreview();
                 const selectCard = () => {
+                    closeInfoBubble();
                     selectedRelic = relic;
                     container.querySelectorAll('.relic-card').forEach((card) => {
                         const isMe = card === el;
                         card.classList.toggle('is-selected', isMe);
                         card.setAttribute('aria-pressed', isMe ? 'true' : 'false');
                     });
+                    showPreview();
                     updateConfirmBtnState();
                 };
 
                 el.onclick = (e) => {
                     e.stopPropagation();
-                    closeInfoBubble();
                     selectCard();
                 };
                 el.onkeydown = (e) => {
@@ -591,7 +648,7 @@ export const shop_system = {
             }
             if (subtitleEl) {
                 const countLabel = choices.length === 3 ? '三种' : `${choices.length} 种`;
-                const choiceHint = `${countLabel}取舍，点击卡片选中后确认获取；点 ⓘ 看详情`;
+                const choiceHint = `从${countLabel}遗物中选择一件`;
                 subtitleEl.textContent = showAllRelics ? '点击切换多个开局遗物，返回商店后从首页开始下一局生效' : choiceHint;
             }
 
@@ -608,7 +665,7 @@ export const shop_system = {
                 confirmBtn = document.createElement('button');
                 confirmBtn.type = 'button';
                 confirmBtn.id = 'relic-confirm-btn';
-                confirmBtn.style.cssText = 'width:100%;min-height:44px;padding:0 12px;border-radius:0px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;';
+                confirmBtn.setAttribute('aria-describedby', 'relic-preview-panel');
                 actionBar.appendChild(confirmBtn);
             }
             if (confirmBtn) {
@@ -626,8 +683,9 @@ export const shop_system = {
                     actionBar.appendChild(skipBtn);
                 }
                 skipBtn.className = '';
+                skipBtn.setAttribute('aria-hidden', String(!showAllRelics));
                 if (showAllRelics) {
-                    skipBtn.style.cssText = 'width:100%;min-height:38px;padding:0 12px;background:#141923;border:2px solid #3c4657;border-radius:0px;color:#cbd3dc;font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;margin:0;';
+                    skipBtn.style.display = 'inline-flex';
                     skipBtn.textContent = '返回商店';
                     skipBtn.onclick = () => { closeInfoBubble(); this.ui_closeRelicSelection({ sessionId: session.id }); };
                 } else {
@@ -646,8 +704,9 @@ export const shop_system = {
                 const hasRerollRelic = (this.ownedRelics || []).includes('relic_reroll_seal');
                 const canReroll = !showAllRelics && hasRerollRelic && !this.relicRerollUsed;
                 rerollBtn.className = '';
-                rerollBtn.style.cssText = `width:100%;min-height:36px;padding:0 10px;background:#0d1320;border:1px solid #509fec;border-radius:0px;color:#8fcbff;font-size:12px;font-weight:700;cursor:pointer;display:${canReroll ? 'inline-flex' : 'none'};align-items:center;justify-content:center;`;
-                rerollBtn.textContent = '刷新遗物候选';
+                rerollBtn.style.display = canReroll ? 'inline-flex' : 'none';
+                rerollBtn.setAttribute('aria-hidden', String(!canReroll));
+                rerollBtn.textContent = '刷新候选';
                 rerollBtn.onclick = () => {
                     closeInfoBubble();
                     this.ui_rerollRelicSelection();
@@ -824,7 +883,7 @@ export const shop_system = {
             if (typeof this.phase_gathering_initPachinko === 'function') this.phase_gathering_initPachinko(true);
         } else if (relic.effect === 'flat_damage_up') {
             // 炼金火药管：所有弹珠基础伤害 +N
-            const val = relic.flatDamageValue || 2;
+            const val = relic.flatDamageValue || 3;
             this.flatDamageBonus = (this.flatDamageBonus || 0) + val;
             if (window.showToast) showToast(`炼金火药管已装填！基础伤害 +${val}。`);
         } else if (relic.effect === 'early_temp_shield') {
@@ -905,10 +964,10 @@ export const shop_system = {
             }
 
             const display = CONFIG.ui?.attributeDisplay?.[mt]?.name || mt;
+            const fragments = _grantRelicResourcePack(this);
             if (rewardOnlyTypes.has(mt)) {
-                if (window.showToast) showToast(`已解锁【${display}】弹珠并赠予 1 颗入池，底部奖励区权重提升！`);
+                if (window.showToast) showToast(`已解锁【${display}】弹珠，底部奖励区权重提升，获得 ${fragments} 局内碎片！`);
             } else {
-                const fragments = _grantRelicResourcePack(this);
                 if (!this.assimilationBoostRounds) this.assimilationBoostRounds = {};
                 if (!this.doubleAssimilationBoostRounds) this.doubleAssimilationBoostRounds = {};
                 this.assimilationBoostRounds[mt] = Infinity;
@@ -947,65 +1006,30 @@ export const shop_system = {
             if (window.showToast) showToast(`相关弹珠权重已提升，并获得局内资源补给。`);
         }
 
-        // ==================== [v2 即时感重塑] 新遗物即时效果分支 ====================
-        // 大部分被动遗物（猎人本能/技能共鸣核/末日计时器/余韵回响/混沌爆发/属性协议/殒命爆裂/回廊电弧/贪婪轮盘）
-        // 只需要 ownedRelics 标记，运行时由 combat_system / projectile / round_start 钩子读取。
-        // 这里仅处理需要"立即修改局内状态"的几个：mirror_magazine / element_injector / chaos_pact。
-        if (relic.effect === 'mirror_magazine') {
-            // 立即将当前子弹序列中"最强"那颗子弹复制一份加入末尾。
-            // 优先操作 ammoQueue（战斗中已发射序列），回退到 _chargedAmmoQueue（命运选择后充能序列）。
-            const liveQueue = (this.ammoQueue && this.ammoQueue.length > 0) ? this.ammoQueue : null;
-            const chargedQueue = (this._chargedAmmoQueue && this._chargedAmmoQueue.length > 0) ? this._chargedAmmoQueue : null;
-            const queue = liveQueue || chargedQueue;
-            if (queue) {
-                let bestIdx = 0;
-                let bestScore = -Infinity;
-                for (let i = 0; i < queue.length; i++) {
-                    const s = _scoreRecipeStrength(queue[i]);
-                    if (s > bestScore) { bestScore = s; bestIdx = i; }
+        // 战斗中补发本轮幻影。非战斗阶段交给开战钩子，不往基础弹匣写临时弹药。
+        if (relic.effect === 'mirror_magazine' && this.phase === 'combat') {
+            const queueKey = this.ammoQueue?.length ? 'ammoQueue' : '_chargedAmmoQueue';
+            const queue = this[queueKey];
+            if (queue?.length && !queue.some(shot => shot?._isMirrorPhantom)) {
+                const phantom = buildMirrorMagazinePhantomShot(queue, countRelic(this, 'mirror_magazine'));
+                if (phantom) {
+                    if (queue === this.workshopRun?.baseMagazine) this[queueKey] = queue.slice();
+                    this[queueKey].push(phantom);
+                    this._mirrorMagazineRound = this.round || 1;
+                    this.ui_updateAmmoUI?.();
+                    if (window.showToast) showToast('镜像弹夹已装填幻影弹（此后每回合自动触发）！');
                 }
-                const cloned = JSON.parse(JSON.stringify(queue[bestIdx]));
-                queue.push(cloned);
-                if (window.showToast) showToast(`镜像弹夹：复制了一颗强力子弹！`);
-            } else {
-                if (window.showToast) showToast(`镜像弹夹：当前无弹药可复制。`);
             }
         } else if (relic.effect === 'element_injector') {
-            // 删除当前子弹序列中最强和最弱的子弹，剩下那颗的所有属性层数翻倍。
-            // 优先操作 ammoQueue，回退到 _chargedAmmoQueue。
-            const liveQueue = (this.ammoQueue && this.ammoQueue.length > 0) ? this.ammoQueue : null;
-            const chargedQueue = (this._chargedAmmoQueue && this._chargedAmmoQueue.length > 0) ? this._chargedAmmoQueue : null;
-            const usingCharged = !liveQueue && !!chargedQueue;
-            const queue = liveQueue || chargedQueue || [];
-            if (queue.length >= 3) {
-                const scored = queue.map((r, i) => ({ i, score: _scoreRecipeStrength(r) }));
-                scored.sort((a, b) => a.score - b.score);
-                const minIdx = scored[0].i;
-                const maxIdx = scored[scored.length - 1].i;
-                const removeSet = new Set([minIdx, maxIdx]);
-                const remaining = [];
-                for (let i = 0; i < queue.length; i++) {
-                    if (!removeSet.has(i)) remaining.push(queue[i]);
+            if (window.showToast) showToast('元素注入器已激活：每回合首发自动吸收其余弹药属性！');
+        } else if (relic.effect === 'echo_reverberation') {
+            // 旧存档的队列可能共用同一配方，applyRelicEcho 的回执保证只追补一次。
+            for (const queue of [this.ammoQueue, this._chargedAmmoQueue, this.workshopRun?.baseMagazine]) {
+                for (const shot of queue || []) {
+                    if (shot) applyRelicEcho(shot);
                 }
-                remaining.forEach(_doubleRecipeAttrs);
-                if (usingCharged) { this._chargedAmmoQueue = remaining; }
-                else { this.ammoQueue = remaining; }
-                if (window.showToast) showToast(`元素注入器：剩余子弹属性层数翻倍！`);
-            } else if (queue.length === 2) {
-                // 边界：仅 2 颗，删除最弱，保留最强并翻倍
-                const s0 = _scoreRecipeStrength(queue[0]);
-                const s1 = _scoreRecipeStrength(queue[1]);
-                const survivor = s0 >= s1 ? queue[0] : queue[1];
-                _doubleRecipeAttrs(survivor);
-                if (usingCharged) { this._chargedAmmoQueue = [survivor]; }
-                else { this.ammoQueue = [survivor]; }
-                if (window.showToast) showToast(`元素注入器：仅 2 颗子弹，强者属性翻倍！`);
-            } else if (queue.length === 1) {
-                _doubleRecipeAttrs(queue[0]);
-                if (window.showToast) showToast(`元素注入器：唯一子弹属性翻倍！`);
-            } else {
-                if (window.showToast) showToast(`元素注入器：当前无弹药可注入。`);
             }
+            this.ui_updateAmmoUI?.();
         } else if (relic.effect === 'chaos_pact') {
             // 立即获得 3 个随机稀有符文 + 设置永久伤害倍率
             this._grantRunesByRarity('rare', 3);

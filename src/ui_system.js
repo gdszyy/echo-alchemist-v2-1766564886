@@ -2424,71 +2424,64 @@ export const ui_system = {
         this.ui_updateMetaCurrency();
     },
 
-    ui_showConfirmModal({
-        title = '炼金确认',
-        message = '',
-        confirmText = '确认',
-        cancelText = '取消',
-        danger = false,
-        onConfirm = null,
-    } = {}) {
-        if (typeof document === 'undefined' || !document.body) {
-            if (typeof onConfirm === 'function') onConfirm();
-            return true;
-        }
-        const existing = document.getElementById('alch-confirm-modal');
-        if (existing) existing.remove();
+    ui_showConfirmModal(options = {}, legacyConfirm) {
+        const {
+            title = '炼金确认', message = '', confirmText = '确认', cancelText = '取消',
+            danger = false, onConfirm, onCancel,
+        } = typeof options === 'string' ? { message: options, onConfirm: legacyConfirm } : (options || {});
+        if (typeof document === 'undefined' || !document.body) return false;
+        // Do not replace a pending decision or leave an orphaned keyboard handler.
+        if (document.getElementById('alch-confirm-modal')) return false;
 
+        const previousFocus = document.activeElement;
         const overlay = document.createElement('div');
         overlay.id = 'alch-confirm-modal';
+        overlay.style.zIndex = Z_INDEX.CONFIRM || 4200;
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-label', title);
-        overlay.style.cssText = [
-            'position:fixed', 'inset:0', `z-index:${Z_INDEX.CONFIRM || 4200}`,
-            'background:rgba(7,6,12,0.82)',
-            'display:flex', 'align-items:center', 'justify-content:center',
-            'padding:18px', 'box-sizing:border-box',
-        ].join(';');
-
-        const accent = danger ? '#9e4b4b' : '#d4a644';
-        const btnBg = danger ? '#7f1d1d' : '#d4a644';
-        const btnColor = danger ? '#f0f3f5' : '#07060c';
+        overlay.setAttribute('aria-labelledby', 'alch-confirm-title');
+        overlay.setAttribute('aria-describedby', 'alch-confirm-message');
         overlay.innerHTML = `
-            <div style="width:min(360px,100%);background:#141923;border:2px solid ${accent};box-shadow:inset 1px 1px 0 #293142,inset -2px -2px 0 #07060c,0 8px 0 #07060c;padding:16px;color:#f0f3f5;border-radius:0;">
-                <div style="font-size:15px;font-weight:700;color:#f3dfaa;margin-bottom:8px;">${title}</div>
-                <div style="font-size:12px;line-height:1.55;color:#cbd3dc;margin-bottom:14px;">${message}</div>
-                <div style="display:flex;gap:10px;justify-content:flex-end;">
-                    <button type="button" id="alch-confirm-cancel" style="min-height:40px;padding:6px 14px;background:#181d25;border:2px solid #3c4657;color:#f0f3f5;font-size:12px;font-weight:700;cursor:pointer;border-radius:0;">${cancelText}</button>
-                    <button type="button" id="alch-confirm-ok" style="min-height:40px;padding:6px 16px;background:${btnBg};border:2px solid ${accent};color:${btnColor};font-size:12px;font-weight:700;cursor:pointer;border-radius:0;">${confirmText}</button>
+            <div class="alch-confirm-dialog alch-riveted-panel">
+                <h2 id="alch-confirm-title"></h2>
+                <p id="alch-confirm-message"></p>
+                <div class="alch-confirm-actions">
+                    <button type="button" id="alch-confirm-cancel"></button>
+                    <button type="button" id="alch-confirm-ok"></button>
                 </div>
-            </div>
-        `;
+            </div>`;
+        const cancel = overlay.querySelector('#alch-confirm-cancel');
+        const confirm = overlay.querySelector('#alch-confirm-ok');
+        overlay.querySelector('.alch-confirm-dialog').classList.toggle('is-danger', !!danger);
+        overlay.querySelector('#alch-confirm-title').textContent = title;
+        overlay.querySelector('#alch-confirm-message').textContent = message;
+        cancel.textContent = cancelText;
+        confirm.textContent = confirmText;
 
         const stop = (e) => { e.stopPropagation(); };
         ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(evt => {
             overlay.addEventListener(evt, stop);
         });
 
-        const cleanup = () => {
-            document.removeEventListener('keydown', onKeyDown);
+        const finish = (callback) => {
+            if (!overlay.isConnected) return;
+            document.removeEventListener('keydown', onKeyDown, true);
             overlay.remove();
+            previousFocus?.focus?.({ preventScroll: true });
+            callback?.();
         };
-        const onKeyDown = (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                cleanup();
-            }
+        const onKeyDown = (event) => {
+            if (event.key !== 'Escape' && event.key !== 'Tab') return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (event.key === 'Escape') finish(onCancel);
+            else (document.activeElement === cancel ? confirm : cancel).focus();
         };
-        document.addEventListener('keydown', onKeyDown);
-
-        overlay.querySelector('#alch-confirm-cancel')?.addEventListener('click', cleanup);
-        overlay.querySelector('#alch-confirm-ok')?.addEventListener('click', () => {
-            cleanup();
-            if (typeof onConfirm === 'function') onConfirm();
-        });
+        document.addEventListener('keydown', onKeyDown, true);
+        cancel.addEventListener('click', () => finish(onCancel));
+        confirm.addEventListener('click', () => finish(onConfirm));
         document.body.appendChild(overlay);
-        overlay.querySelector('#alch-confirm-cancel')?.focus?.();
+        cancel.focus();
         return true;
     },
 
@@ -3119,50 +3112,37 @@ export const ui_system = {
         if (typeof this.meta_updateContinueButton === 'function') this.meta_updateContinueButton();
     },
 
-    ui_syncPauseSettings() {
+    ui_syncPauseSettings(changedSlider = null) {
+        const updateReadout = (slider) => {
+            const percent = slider.value + '%';
+            slider.style.setProperty('--slider-pct', percent);
+            slider.setAttribute('aria-valuetext', percent);
+            const output = document.getElementById(slider.id + '-value');
+            if (output) output.textContent = percent;
+        };
+        // 拖动只刷新当前表头，不重建遗物列表或重置另一条音轨。
+        if (changedSlider?.type === 'range') {
+            updateReadout(changedSlider);
+            return;
+        }
         if (typeof this.ui_renderPauseRelics === 'function') this.ui_renderPauseRelics();
 
-        // 同步静音状态
-        const isMuted = audio.muted;
+        const syncToggle = (key, enabled) => {
+            const badge = document.getElementById(`pause-${key}-badge`);
+            const row = document.getElementById(`pause-${key}-row`);
+            if (badge) {
+                badge.textContent = enabled ? '开启' : '关闭';
+                badge.classList.toggle('active', enabled);
+            }
+            row?.classList.toggle('active', enabled);
+            row?.setAttribute('aria-pressed', String(enabled));
+        };
         const muteIcon = document.getElementById('pause-mute-icon');
-        const muteBadge = document.getElementById('pause-mute-badge');
-        const muteRow = document.getElementById('pause-mute-row');
-        if (muteIcon) muteIcon.textContent = isMuted ? '🔇' : '🔊';
-        if (muteBadge) {
-            muteBadge.textContent = isMuted ? '关闭' : '开启';
-            isMuted ? muteBadge.classList.remove('active') : muteBadge.classList.add('active');
-        }
-        if (muteRow) isMuted ? muteRow.classList.remove('active') : muteRow.classList.add('active');
-
-        // 同步伤害数字状态
-        const showDmgNum = this.showDamageNumbers !== false;
-        const dmgBadge = document.getElementById('pause-damage-numbers-badge');
-        const dmgRow = document.getElementById('pause-damage-numbers-row');
-        if (dmgBadge) {
-            dmgBadge.textContent = showDmgNum ? '开启' : '关闭';
-            showDmgNum ? dmgBadge.classList.add('active') : dmgBadge.classList.remove('active');
-        }
-        if (dmgRow) showDmgNum ? dmgRow.classList.add('active') : dmgRow.classList.remove('active');
-
-        // 同步 CRT 状态
-        const isCrtOn = localStorage.getItem('ea_crt_enabled') !== 'false';
-        const crtBadge = document.getElementById('pause-crt-badge');
-        const crtRow = document.getElementById('pause-crt-row');
-        if (crtBadge) {
-            crtBadge.textContent = isCrtOn ? '开启' : '关闭';
-            isCrtOn ? crtBadge.classList.add('active') : crtBadge.classList.remove('active');
-        }
-        if (crtRow) isCrtOn ? crtRow.classList.add('active') : crtRow.classList.remove('active');
-
-        // 同步美术模式（像素风 / 位图）
-        const isPixelArt = this.pixelArtMode === true;
-        const artBadge = document.getElementById('pause-art-mode-badge');
-        const artRow = document.getElementById('pause-art-mode-row');
-        if (artBadge) {
-            artBadge.textContent = isPixelArt ? '开启' : '关闭';
-            artBadge.classList.toggle('active', isPixelArt);
-        }
-        if (artRow) artRow.classList.toggle('active', isPixelArt);
+        if (muteIcon) muteIcon.textContent = audio.muted ? '🔇' : '🔊';
+        syncToggle('mute', !audio.muted);
+        syncToggle('damage-numbers', this.showDamageNumbers !== false);
+        syncToggle('crt', localStorage.getItem('ea_crt_enabled') !== 'false');
+        syncToggle('art-mode', this.pixelArtMode === true);
 
         // 同步渲染品质按钮高亮
         const activeLevel = this.perfQualityLevel;
@@ -3172,6 +3152,7 @@ export const ui_system = {
             if (!btn) return;
             const isActive = id === 'auto' ? isAuto : (!isAuto && id === activeLevel);
             btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-pressed', String(isActive));
         });
 
         // 同步音量滑块值
@@ -3179,6 +3160,8 @@ export const ui_system = {
         const bgmSlider = document.getElementById('pause-bgm-volume');
         if (sfxSlider) sfxSlider.value = Math.round((audio.sfxVolume ?? 1) * 100);
         if (bgmSlider) bgmSlider.value = Math.round((audio.bgmVolume ?? 1) * 100);
+        if (sfxSlider) updateReadout(sfxSlider);
+        if (bgmSlider) updateReadout(bgmSlider);
 
         // [Ver 13.7] 同步方案 C 混合音源 / 纯合成模式状态
         const audioModeRow = document.getElementById('pause-audio-mode-row');
@@ -3207,18 +3190,10 @@ export const ui_system = {
         }
 
         // [Ver 16.2 · Tier 3] 同步工坊环境音开关状态
-        const ambienceRow = document.getElementById('pause-ambience-row');
-        const ambienceBadge = document.getElementById('pause-ambience-badge');
-        if (ambienceRow || ambienceBadge) {
-            const on = typeof audio.isWorkshopAmbienceEnabled === 'function'
-                ? audio.isWorkshopAmbienceEnabled()
-                : (typeof localStorage !== 'undefined' ? localStorage.getItem('ea_workshop_ambience') !== 'false' : true);
-            if (ambienceBadge) {
-                ambienceBadge.textContent = on ? '开启' : '关闭';
-                ambienceBadge.classList.toggle('active', on);
-            }
-            if (ambienceRow) ambienceRow.classList.toggle('active', on);
-        }
+        const ambienceEnabled = typeof audio.isWorkshopAmbienceEnabled === 'function'
+            ? audio.isWorkshopAmbienceEnabled()
+            : localStorage.getItem('ea_workshop_ambience') !== 'false';
+        syncToggle('ambience', ambienceEnabled);
     },
     ui_renderPauseRelics() {
         const list = document.getElementById('pause-relic-list');
@@ -3319,6 +3294,14 @@ export const ui_system = {
             this.ui_hideModuleEditorEntry();
             return;
         }
+        // The workshop suppresses the floating entry. Legacy callers should
+        // focus its actual edit action instead of a hidden duplicate.
+        if (this.workshopState?.active && this.workshop_renderHud) {
+            this.workshop_renderHud();
+            const button = document.querySelector('#workshop-hud [data-workshop-action="edit"], #workshop-hud [data-workshop-action="regrind-edit"]');
+            if (button) button.id = 'me-edit-entry-btn';
+            return;
+        }
         this._moduleEditor_ensureStyles();
         let layer = document.getElementById('module-editor-entry-layer');
         if (!layer) {
@@ -3364,7 +3347,11 @@ export const ui_system = {
         this._moduleEditorState = {
             onComplete: onComplete || null,
             draft,
+            workingDraft: draft,
+            stagedOperations: [],
             view: 'components',
+            collapsed: false,
+            scroll: { components: 0, runes: 0, slots: 0 },
             pendingOperation: null,
             committing: false,
             applied: false,
@@ -3422,40 +3409,45 @@ export const ui_system = {
         const state = this._moduleEditorState;
         if (!state?.draft) return;
 
-        const previousFocusKey = layer.querySelector(':focus')?.dataset?.weFocus || '';
-        const draft = state.draft;
+        const previousFocusKey = layer.querySelector(':focus')?.dataset?.weFocus;
+        const previousSection = layer.querySelector('.we-section');
+        const previousNav = layer.querySelector('.we-slot-nav');
+        if (previousSection?.clientHeight) state.scroll[previousSection.dataset.view] = previousSection.scrollTop;
+        if (previousNav?.clientWidth) state.scroll.slots = previousNav.scrollLeft;
+
+        const mode = state.view;
+        const components = mode === 'components';
+        const draft = state.workingDraft;
         const slots = getEditorSlotModels(draft);
-        const selectedSlotIdx = Number.isInteger(this._moduleEditorSelectedSlotIdx)
-            ? this._moduleEditorSelectedSlotIdx
-            : null;
-        const selectedSlot = slots.find(slot => slot.slotIdx === selectedSlotIdx) || null;
-        const pending = state.pendingOperation;
+        const selectedSlotIdx = this._moduleEditorSelectedSlotIdx;
+        const selectedSlot = slots.find(slot => slot.slotIdx === selectedSlotIdx);
         const runePreview = this._moduleEditorRunePreview;
-        const runeCount = draft.runes.length;
-        const step = !selectedSlot ? 1 : (pending || runePreview ? 3 : 2);
+        const changeCount = state.stagedOperations.length + (runePreview ? 1 : 0);
+        const selectedChange = state.stagedOperations.find(change => change.slotIdx === selectedSlotIdx);
+        const canApply = !state.committing && !state.applied && changeCount > 0;
+        const applyLabel = runePreview
+            ? (state.stagedOperations.length ? '应用改动并融合' : '应用符文融合')
+            : (state.stagedOperations.some(change => change.kind === 'remove') ? '应用并保留空槽' : '应用组件改动');
 
         const slotNavHtml = slots.map(slot => {
             const selected = selectedSlotIdx === slot.slotIdx;
+            const change = state.stagedOperations.find(item => item.slotIdx === slot.slotIdx);
             return `<button type="button" class="we-slot-btn${selected ? ' is-selected' : ''}${slot.empty ? ' is-empty' : ''}"
-                data-we-slot="${slot.slotIdx}" data-we-focus="slot-${slot.slotIdx}"
+                data-we-slot="${slot.slotIdx}" data-we-focus="slot-${slot.slotIdx}" data-change="${change?.kind || ''}"
                 aria-pressed="${selected}" aria-label="槽位 ${slot.slotIdx + 1}，${slot.empty ? '空槽' : _escapeHtml(slot.name)}">
-                <span class="we-slot-index">槽位 ${slot.slotIdx + 1}</span>
+                <span class="we-slot-index">槽位 ${slot.slotIdx + 1}${change ? ' · 暂存' : ''}</span>
                 <span class="we-slot-name">${slot.empty ? '＋ 空槽' : `${_escapeHtml(slot.icon)} ${_escapeHtml(slot.name)}`}</span>
             </button>`;
         }).join('');
 
-        const selectedCurrent = selectedSlot?.moduleId
-            ? MODULE_DEFS[selectedSlot.moduleId]
-            : null;
-        const available = selectedSlot
+        const available = components && selectedSlot
             ? getAvailableComponentChoices(draft, selectedSlot.slotIdx)
             : [];
         const componentChoicesHtml = available.map(choice => {
             const { component, moduleId, def } = choice;
-            const selected = component.uid === this._moduleEditorSelectedComponentUid;
-            return `<button type="button" class="we-component${selected ? ' is-selected' : ''}"
+            return `<button type="button" class="we-component"
                 data-we-component="${_escapeHtml(component.uid)}" data-we-module="${_escapeHtml(moduleId)}"
-                data-we-focus="component-${_escapeHtml(component.uid)}" aria-pressed="${selected}">
+                data-we-focus="component-${_escapeHtml(component.uid)}">
                 <span class="we-component-icon">${pxIconHtml({ kind: 'module', id: moduleId, rarity: def.rarity }, def.icon || '▦')}</span>
                 <span class="we-component-copy">
                     <span class="we-component-name">${_escapeHtml(def.name || moduleId)}</span>
@@ -3465,240 +3457,197 @@ export const ui_system = {
             </button>`;
         }).join('');
 
-        const selectedChoice = available.find(choice => choice.component.uid === this._moduleEditorSelectedComponentUid);
-        const operationPreview = pending?.result || null;
-        let componentPreviewHtml = '';
-        if (selectedChoice) {
-            const from = selectedCurrent?.name || '空槽';
-            const to = selectedChoice.def.name || selectedChoice.moduleId;
-            const action = selectedCurrent ? '替换' : '装入空槽';
-            componentPreviewHtml = `<div class="we-preview" role="status">
-                <div class="we-preview-title">预览 · ${action}</div>
-                <div class="we-preview-copy">${_escapeHtml(from)} → <strong>${_escapeHtml(to)}</strong></div>
-                <div class="we-preview-copy is-good">${_escapeHtml(selectedChoice.def.desc || '')}</div>
-                <button type="button" class="we-remove" data-we-clear-preview="true" data-we-focus="clear-preview">撤回预览</button>
+        let diffHtml = '';
+        if (components && selectedChange) {
+            const previous = MODULE_DEFS[selectedChange.previousModuleId];
+            const next = MODULE_DEFS[selectedChange.nextModuleId];
+            const action = next ? (previous ? '替换' : '装入空槽') : '取下组件';
+            diffHtml = `<div class="we-preview${next ? '' : ' is-remove'}" role="status">
+                <div><strong>${action}</strong> · ${_escapeHtml(previous?.name || '空槽')} → ${_escapeHtml(next?.name || '空槽')}</div>
+                <button type="button" class="we-inline-action" data-we-clear-preview data-we-focus="undo-slot">撤回此槽</button>
             </div>`;
-        } else if (operationPreview?.kind === 'remove') {
-            componentPreviewHtml = `<div class="we-preview" role="status">
-                <div class="we-preview-title">预览 · 取下组件</div>
-                <div class="we-preview-copy">${_escapeHtml(MODULE_DEFS[operationPreview.previousModuleId]?.name || '组件')} 将回到组件库存，槽位保留为空。</div>
-                <button type="button" class="we-remove" data-we-clear-preview="true" data-we-focus="clear-preview">撤回预览</button>
-            </div>`;
-        }
-
-        const runeRowsHtml = draft.runes.map((rune, idx) => {
-            const runeId = getRuneId(rune);
-            const def = (RUNE_DB || []).find(item => item.id === runeId);
-            if (!def) return '';
-            const level = _getRuneLevel(rune);
-            const selected = runePreview && (runePreview.runeUid
-                ? runePreview.runeUid === rune.uid
-                : runePreview.inventoryIndex === idx);
-            const elem = def.element || def.baseStat;
-            const blockReason = getPegInfusionBlockReason(elem);
-            const preview = {
-                runeId,
-                element: elem,
-                count: level,
-                level,
-            };
-            const targetCount = blockReason ? 0 : this._moduleEditor_getRunePreviewTargets(preview).length;
-            const metaText = blockReason
-                ? `不可铭刻 (${_getStatLabel(elem)})`
-                : `${_getStatLabel(elem)} · ${targetCount > 0 ? `可注入 ${targetCount} 颗钉` : '当前没有可注入钉'}`;
-            return `<button type="button" class="we-rune${selected ? ' is-selected' : ''}"
-                data-we-rune-index="${idx}" data-we-focus="rune-${idx}" aria-pressed="${selected}"
-                ${blockReason ? `title="${_escapeHtml(blockReason)}"` : ''}
-                ${targetCount > 0 && !blockReason ? '' : 'disabled'}>
-                <span class="we-rune-icon">${blockReason ? '🚫' : _escapeHtml(def.icon || 'R')}</span>
-                <span class="we-rune-copy">
-                    <span class="we-rune-name">${_escapeHtml(def.name || runeId)} · Lv.${level}</span>
-                    <span class="we-rune-meta">${_escapeHtml(metaText)}</span>
-                </span>
-            </button>`;
-        }).join('');
-
-        let runePreviewHtml = '';
-        if (runePreview) {
+        } else if (!components && runePreview) {
             const targets = this._moduleEditor_getRunePreviewTargets(runePreview);
-            runePreviewHtml = `<div class="we-preview is-rune" role="status">
-                <div class="we-preview-title">预览 · 符文融合</div>
-                <div class="we-preview-copy">${_escapeHtml(runePreview.name)} Lv.${runePreview.level} → ${_escapeHtml(this._moduleEditor_describeRuneTargets(targets))}</div>
-                <div class="we-preview-copy is-good">紫色圆环标出实际注入位置；确认前不会消耗符文。</div>
+            diffHtml = `<div class="we-preview is-rune" role="status">
+                <div><strong>${_escapeHtml(runePreview.name)} Lv.${runePreview.level}</strong> → ${_escapeHtml(this._moduleEditor_describeRuneTargets(targets))}
+                    <span class="we-preview-note">确认前不会消耗符文</span></div>
+                <button type="button" class="we-inline-action" data-we-clear-preview data-we-focus="undo-rune">撤回融合</button>
             </div>`;
         }
-
-        const mode = state.view === 'runes' ? 'runes' : 'components';
-        const workspaceHtml = selectedSlot
-            ? (mode === 'runes'
-                ? `<div class="we-section">
-                    <div class="we-section-title"><span>可用符文</span><button type="button" class="we-inline-action" data-we-mode="components" data-we-focus="mode-components">返回组件</button></div>
-                    ${runeRowsHtml ? `<div class="we-component-grid">${runeRowsHtml}</div>` : '<div class="we-empty-box">符文仓库为空。融合只在此处预览，应用后才消耗。</div>'}
-                    ${runePreviewHtml}
-                </div>`
-                : `<div class="we-section">
-                    <div class="we-section-title"><span>所选槽位可用组件</span><span class="we-count">${available.length} 件</span></div>
-                    ${componentChoicesHtml ? `<div class="we-component-grid">${componentChoicesHtml}</div>` : '<div class="we-empty-box">库存中没有适配这个槽位的组件。已装备组件仍可取下。</div>'}
-                    ${selectedCurrent ? `<button type="button" class="we-remove" data-we-remove="${selectedSlot.slotIdx}" data-we-focus="remove">取下当前组件</button>` : ''}
-                    ${componentPreviewHtml}
-                </div>`)
-            : `<div class="we-empty-box">先在画布或上方槽位列表选择一个槽位。选定后，这里只列出该槽位可用的组件。</div>`;
-
-        const applyLabel = pending?.result?.kind === 'remove'
-            ? '应用并保留空槽'
-            : (runePreview ? '应用符文融合' : '应用组件改动');
-        const canApply = !state.committing && !state.applied && (!!pending?.result?.ok || !!runePreview);
-        const placedCount = slots.filter(slot => !slot.empty).length;
+        const componentsHtml = `
+            <div class="we-section-title">
+                <span>所选槽位可用组件 · ${available.length}</span>
+                ${selectedSlot?.moduleId ? `<button type="button" class="we-remove" data-we-remove="${selectedSlotIdx}" data-we-focus="remove">取下当前组件</button>` : ''}
+            </div>
+            ${componentChoicesHtml ? `<div class="we-component-grid">${componentChoicesHtml}</div>`
+                : '<div class="we-empty-box">库存中没有适配这个槽位的组件。</div>'}`;
 
         layer.innerHTML = `
             <div class="we-topbar">
-                <h2 class="we-title">钉盘组装</h2>
-                <div class="we-steps" aria-label="编辑步骤">
-                    <span class="we-step ${step >= 1 ? (step === 1 ? 'is-current' : 'is-done') : ''}">1 选槽位</span>
-                    <span class="we-step ${step >= 2 ? (step === 2 ? 'is-current' : 'is-done') : ''}">2 选内容</span>
-                    <span class="we-step ${step >= 3 ? 'is-current' : ''}">3 预览并应用</span>
-                </div>
+                <h2 class="we-title">钉盘工坊</h2>
+                <span class="we-count" role="status">${changeCount ? `已暂存 ${changeCount} 处改动` : `已装 ${slots.filter(slot => !slot.empty).length} / ${slots.length}`}</span>
                 <button type="button" id="we-cancel-btn" class="we-cancel" data-we-focus="cancel">取消</button>
             </div>
-            <section class="we-panel" aria-label="钉盘编辑工作区">
+            <section class="we-panel" data-collapsed="${state.collapsed}" aria-label="钉盘编辑工作区">
                 <div class="we-panel-head">
-                    <div>
-                        <div class="we-kicker">${selectedSlot ? `正在编辑槽位 ${selectedSlot.slotIdx + 1}` : '等待选择槽位'}</div>
-                        <h3 class="we-h2">${selectedSlot ? (selectedCurrent ? `${_escapeHtml(selectedCurrent.icon || '▦')} ${_escapeHtml(selectedCurrent.name)}` : '空槽') : '选择要改的位置'}</h3>
+                    <div class="we-tabs" role="group" aria-label="编辑方式">
+                        <button type="button" data-we-mode="components" data-we-focus="mode-components" aria-pressed="${components}">组件装配</button>
+                        <button type="button" data-we-mode="runes" data-we-focus="mode-runes" aria-pressed="${!components}">符文铭刻</button>
                     </div>
-                    <span class="we-pill${selectedCurrent ? '' : ' is-empty'}">${placedCount}/${slots.length} 已装</span>
+                    <button type="button" class="we-peek" data-we-peek data-we-focus="peek" aria-expanded="${!state.collapsed}">${state.collapsed ? '展开' : '收起'}</button>
                 </div>
-                <div class="we-slot-nav" role="group" aria-label="钉盘槽位">${slotNavHtml}</div>
-                ${workspaceHtml}
+                ${components ? `<div class="we-slot-nav" role="group" aria-label="钉盘槽位">${slotNavHtml}</div>` : ''}
+                <div class="we-section" data-view="${mode}">
+                    ${diffHtml}
+                    ${components ? componentsHtml : ''}
+                </div>
                 <div class="we-footer">
-                    <button type="button" class="we-secondary" data-we-focus="cancel-footer" data-we-cancel="true">返回</button>
+                    <button type="button" class="we-secondary" data-we-undo-all data-we-focus="undo-all" ${changeCount ? '' : 'disabled'}>撤回全部</button>
                     <button type="button" id="me-start-btn" class="we-primary" data-we-focus="apply"
-                        ${canApply ? '' : 'disabled'} aria-busy="${state.committing ? 'true' : 'false'}">${state.committing ? '正在应用…' : applyLabel}</button>
+                        ${canApply ? '' : 'disabled'} aria-busy="${state.committing}">${applyLabel}</button>
                 </div>
             </section>
         `;
-
-        layer.querySelector('#we-cancel-btn')?.addEventListener('click', () => this._moduleEditor_cancel());
-        layer.querySelectorAll('[data-we-cancel]').forEach(btn => {
-            btn.addEventListener('click', () => this._moduleEditor_cancel());
+        layer.querySelector('#we-cancel-btn').addEventListener('click', () => this._moduleEditor_cancel());
+        layer.querySelector('[data-we-peek]').addEventListener('click', () => {
+            state.collapsed = !state.collapsed;
+            this.ui_renderModuleEditorControls();
         });
         layer.querySelectorAll('[data-we-slot]').forEach(btn => {
             btn.addEventListener('click', () => this._moduleEditor_selectSlot(Number(btn.dataset.weSlot)));
         });
         layer.querySelectorAll('[data-we-component]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                this._moduleEditor_stageComponent(btn.dataset.weComponent, btn.dataset.weModule);
-            });
+            btn.addEventListener('click', () => this._moduleEditor_stageComponent(btn.dataset.weComponent));
         });
-        layer.querySelectorAll('[data-we-remove]').forEach(btn => {
-            btn.addEventListener('click', () => this._moduleEditor_stageRemoval(Number(btn.dataset.weRemove)));
-        });
+        layer.querySelector('[data-we-remove]')?.addEventListener('click', () => this._moduleEditor_stageRemoval());
         layer.querySelectorAll('[data-we-mode]').forEach(btn => {
             btn.addEventListener('click', () => {
-                state.view = btn.dataset.weMode === 'runes' ? 'runes' : 'components';
-                this._moduleEditorRunePreview = null;
+                state.view = btn.dataset.weMode;
+                state.collapsed = false;
                 this.ui_renderModuleEditorControls();
             });
         });
-        layer.querySelectorAll('[data-we-rune-index]').forEach(btn => {
-            btn.addEventListener('click', () => this._moduleEditor_stageRune(Number(btn.dataset.weRuneIndex)));
-        });
-        layer.querySelectorAll('[data-we-clear-preview]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                state.pendingOperation = null;
-                this._moduleEditorSelectedComponentUid = null;
-                this._moduleEditorRunePreview = null;
-                const slot = slots.find(item => item.slotIdx === selectedSlotIdx);
-                if (slot) this._moduleEditor_setPlacementPreview(slot.slotIdx, slot.moduleId || null, { mode: 'target' });
-                this.ui_renderModuleEditorControls();
-            });
-        });
-        layer.querySelector('#me-start-btn')?.addEventListener('click', () => this._moduleEditor_commitChanges());
-
-        mountPinboardInfusionControls(this);
-        const infusionSection = layer.querySelector('.we-infusion');
-        if (infusionSection) {
-            const hasRunes = shouldShowRuneInfusion(this);
-            const hasCleaners = (Number(this.pinboardCleaners) || 0) > 0;
-            const infusionActive = this._moduleEditorState?.pinboardInfusion?.runeIndex !== null
-                && this._moduleEditorState?.pinboardInfusion?.runeIndex !== undefined;
-            if (!hasRunes && !hasCleaners && !infusionActive) {
-                infusionSection.hidden = true;
+        layer.querySelector('[data-we-clear-preview]')?.addEventListener('click', () => {
+            if (components) {
+                this._moduleEditor_stageOperation({ slotIdx: selectedSlotIdx, kind: 'undo' });
             } else {
-                infusionSection.hidden = false;
-                const openBtn = infusionSection.querySelector('[data-infusion-action="open"]');
-                if (openBtn) openBtn.classList.toggle('v12-disclosed-highlight', hasRunes);
-                if (hasRunes) triggerFeatureTip(this, DISCLOSURE_KEYS.RUNE_INFUSION);
+                this._moduleEditorRunePreview = null;
+                this.ui_renderModuleEditorControls();
+            }
+        });
+        layer.querySelector('[data-we-undo-all]').addEventListener('click', () => this._moduleEditor_undoAll());
+        layer.querySelector('#me-start-btn').addEventListener('click', () => this._moduleEditor_commitChanges());
+
+        if (!components) {
+            mountPinboardInfusionControls(this);
+            if (shouldShowRuneInfusion(this)) triggerFeatureTip(this, DISCLOSURE_KEYS.RUNE_INFUSION);
+            layer.querySelectorAll('[data-we-rune-index]').forEach(btn => {
+                btn.addEventListener('click', () => this._moduleEditor_stageRune(Number(btn.dataset.weRuneIndex)));
+            });
+        }
+
+        const nav = layer.querySelector('.we-slot-nav');
+        if (nav) {
+            nav.scrollLeft = state.scroll.slots;
+            const selected = nav.querySelector('.is-selected');
+            if (selected && (selected.offsetLeft < nav.scrollLeft
+                || selected.offsetLeft + selected.offsetWidth > nav.scrollLeft + nav.clientWidth)) {
+                nav.scrollLeft = selected.offsetLeft - (nav.clientWidth - selected.offsetWidth) / 2;
             }
         }
-        const preferredFocus = previousFocusKey || (selectedSlot ? `slot-${selectedSlot.slotIdx}` : 'slot-0');
-        const focusTarget = layer.querySelector(`[data-we-focus="${preferredFocus}"]`)
-            || layer.querySelector('.we-slot-btn, .we-primary:not([disabled]), .we-cancel');
-        if (focusTarget) focusTarget.focus({ preventScroll: true });
+        const focusTarget = layer.querySelector(`[data-we-focus="${CSS.escape(previousFocusKey || '')}"]:not(:disabled)`)
+            || layer.querySelector('.we-slot-btn.is-selected, [data-we-mode][aria-pressed="true"]');
+        focusTarget?.focus({ preventScroll: true });
+        layer.querySelector('.we-section').scrollTop = state.scroll[mode];
+        this._moduleEditor_drawOverlay(layer);
+    },
+
+    // @perf-impact: the pause lease stops gameplay rendering. Reuse a single
+    // non-interactive canvas, drawing only on edits rather than restarting RAF.
+    _moduleEditor_drawOverlay(layer) {
+        const state = this._moduleEditorState;
+        const infusion = state?.pinboardInfusion;
+        // Circle engraving uses the live board. Auto-fusion uses the staged layout.
+        const targeting = infusion?.selected || infusion?.dragging;
+        this.render_moduleEditorBoard?.(targeting ? this.pegs : this._moduleEditor_getPreviewPegs());
+        if (!state || !this.render_moduleEditorOverlay || !this.width || !this.height) return;
+        const canvas = state.overlayCanvas ||= document.createElement('canvas');
+        canvas.className = 'we-board-overlay';
+        canvas.setAttribute('aria-hidden', 'true');
+        const scale = Math.min(2, window.devicePixelRatio || 1);
+        const width = Math.round(this.width * scale);
+        const height = Math.round(this.height * scale);
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        if (canvas.parentNode !== layer) layer.prepend(canvas);
+        const context = canvas.getContext('2d');
+        context.setTransform(width / this.width, 0, 0, height / this.height, 0, 0);
+        context.clearRect(0, 0, this.width, this.height);
+        this.render_moduleEditorOverlay(context);
     },
 
     _moduleEditor_selectSlot(slotIdx) {
         const state = this._moduleEditorState;
-        if (!state?.draft || !Number.isInteger(slotIdx)) return;
-        const slots = getEditorSlotModels(state.draft);
-        const slot = slots.find(item => item.slotIdx === slotIdx);
+        if (!state?.workingDraft || state.committing || state.applied) return;
+        const slot = getEditorSlotModels(state.workingDraft).find(item => item.slotIdx === slotIdx);
         if (!slot) return;
-
         this._moduleEditorSelectedSlotIdx = slotIdx;
         state.view = 'components';
-        if (state.pendingOperation && state.pendingOperation.slotIdx !== slotIdx) {
-            state.pendingOperation = null;
-            this._moduleEditorSelectedComponentUid = null;
-        }
-        if (this._moduleEditorRunePreview) {
-            this._moduleEditorRunePreview = null;
-        }
-        this._moduleEditor_setPlacementPreview(slotIdx, slot.moduleId || null, { mode: 'target' });
+        const change = state.stagedOperations.find(item => item.slotIdx === slotIdx);
+        this._moduleEditorSelectedComponentUid = change?.componentUid || null;
+        this._moduleEditor_setPlacementPreview(slotIdx, slot.moduleId, { mode: change?.kind || 'target' });
         this._moduleEditor_clearNotice();
         this.ui_renderModuleEditorControls();
     },
 
     _moduleEditor_stageComponent(componentUid, moduleId = null) {
-        const state = this._moduleEditorState;
         const slotIdx = this._moduleEditorSelectedSlotIdx;
-        if (!state?.draft || !Number.isInteger(slotIdx) || !componentUid) return false;
-
-        const result = previewSlotOperation(state.draft, {
-            kind: 'equip',
-            slotIdx,
-            componentUid,
-        }, CONFIG.gameplay || {});
-        if (!result.ok) {
-            this._moduleEditor_showNotice(result.reason || '该组件无法放入当前槽位');
-            return false;
-        }
-
-        this._moduleEditorSelectedComponentUid = componentUid;
-        this._moduleEditorRunePreview = null;
-        state.pendingOperation = { slotIdx, kind: 'equip', componentUid, result };
-        this._moduleEditor_setPlacementPreview(slotIdx, moduleId || result.nextModuleId, { mode: 'candidate' });
-        this._moduleEditor_clearNotice();
-        this.ui_renderModuleEditorControls();
-        return true;
+        if (!componentUid) return false;
+        return this._moduleEditor_stageOperation({ slotIdx, kind: 'equip', componentUid });
     },
 
     _moduleEditor_stageRemoval(slotIdx = this._moduleEditorSelectedSlotIdx) {
+        return this._moduleEditor_stageOperation({ slotIdx, kind: 'remove' });
+    },
+
+    _moduleEditor_stageOperation(operation) {
         const state = this._moduleEditorState;
-        if (!state?.draft || !Number.isInteger(slotIdx)) return false;
-        const result = previewSlotOperation(state.draft, { kind: 'remove', slotIdx }, CONFIG.gameplay || {});
+        if (!state?.workingDraft || state.committing || state.applied || !Number.isInteger(operation.slotIdx)) return false;
+        const result = operation.kind === 'undo'
+            ? state.workingDraft.undoSlot(state.draft, operation.slotIdx)
+            : previewSlotOperation(state.workingDraft, operation);
         if (!result.ok) {
-            this._moduleEditor_showNotice(result.reason || '当前无法取下组件');
+            this._moduleEditor_showNotice(result.reason || '该槽位无法调整');
             return false;
         }
 
-        state.pendingOperation = { slotIdx, kind: 'remove', result };
-        this._moduleEditorSelectedSlotIdx = result.slotIdx;
-        this._moduleEditorSelectedComponentUid = null;
-        this._moduleEditorRunePreview = null;
-        this._moduleEditor_setPlacementPreview(result.slotIdx, null, { mode: 'remove' });
-        this._moduleEditor_clearNotice();
-        this.ui_renderModuleEditorControls();
+        const { slotIdx, kind } = result;
+        state.workingDraft = state.workingDraft.withOperation(result);
+        state.stagedOperations = state.workingDraft.changesSince(state.draft);
+        state.pendingOperation = { slotIdx, kind, componentUid: result.layout[slotIdx]?.uid, result };
+        if (!state.stagedOperations.length) {
+            state.pendingOperation = null;
+            state.workingDraft = state.draft;
+        }
+        state.fusionPegs = null;
+        this._moduleEditor_selectSlot(slotIdx);
         return true;
+    },
+
+    _moduleEditor_undoAll() {
+        const state = this._moduleEditorState;
+        if (!state || state.committing || state.applied) return;
+        state.workingDraft = state.draft;
+        state.stagedOperations = [];
+        state.pendingOperation = null;
+        state.fusionPegs = null;
+        this._moduleEditorRunePreview = null;
+        this._moduleEditorSelectedComponentUid = null;
+        const selected = this._moduleEditorSelectedSlotIdx;
+        const slotIdx = state.draft.layout[selected]?.ref ?? selected;
+        this._moduleEditorSelectedSlotIdx = slotIdx;
+        this._moduleEditor_setPlacementPreview(slotIdx, getModuleIdFromEntry(state.draft.layout[slotIdx]), { mode: 'target' });
+        this.ui_renderModuleEditorControls();
     },
 
     _moduleEditor_stageRune(inventoryIndex) {
@@ -3739,8 +3688,6 @@ export const ui_system = {
             return false;
         }
 
-        state.pendingOperation = null;
-        this._moduleEditorSelectedComponentUid = null;
         this._moduleEditorRunePreview = preview;
         this._moduleEditorPlacementPreview = null;
         this._moduleEditor_clearNotice();
@@ -3752,10 +3699,8 @@ export const ui_system = {
         const preview = this._moduleEditorRunePreview;
         if (!preview) return null;
         const inventory = Array.isArray(this.runeInventory) ? this.runeInventory : [];
-        if (preview.runeUid) {
-            return inventory.find(rune => rune && rune.uid === preview.runeUid) || null;
-        }
-        return inventory.find(rune => getRuneId(rune) === preview.runeId && _getRuneLevel(rune) === preview.level) || null;
+        return inventory.find(rune => (!preview.runeUid || rune?.uid === preview.runeUid)
+            && getRuneId(rune) === preview.runeId && _getRuneLevel(rune) === preview.level) || null;
     },
 
     _moduleEditor_cancel() {
@@ -3770,6 +3715,11 @@ export const ui_system = {
         if (!this._moduleEditorActive) return;
         if (event.key === 'Escape') {
             event.preventDefault();
+            if (this._moduleEditorState?.pinboardInfusion?.selected || this._moduleEditorState?.pinboardInfusion?.dragging) {
+                resetPinboardInfusion(this);
+                this.ui_renderModuleEditorControls();
+                return;
+            }
             this._moduleEditor_cancel();
             return;
         }
@@ -3794,100 +3744,63 @@ export const ui_system = {
     _moduleEditor_commitChanges() {
         const state = this._moduleEditorState;
         if (!state || state.committing || state.applied) return false;
-        const pending = state.pendingOperation;
+        if (state.pinboardInfusion?.selected || state.pinboardInfusion?.dragging) return false;
         const runePreview = this._moduleEditorRunePreview;
-        if (!pending?.result?.ok && !runePreview) {
-            this._moduleEditor_showNotice('先选择组件、取下组件或符文融合');
-            return false;
-        }
+        if (!state.stagedOperations.length && !runePreview) return false;
 
         const blockedReason = getWorkshopEditorEntryBlockReason(this);
         if (blockedReason) {
             this._moduleEditor_showNotice(blockedReason);
             return false;
         }
-
         const rune = runePreview ? this._moduleEditor_resolveSelectedRune() : null;
         if (runePreview && !rune) {
-            this._moduleEditor_showNotice('该符文已不在仓库中，预览已失效');
             this._moduleEditorRunePreview = null;
             this.ui_renderModuleEditorControls();
+            this._moduleEditor_showNotice('该符文已不在仓库中，请重新选择');
             return false;
         }
-        if (rune) {
-            const targets = this._moduleEditor_getRunePreviewTargets(runePreview);
-            if (targets.length <= 0) {
-                this._moduleEditor_showNotice('当前钉板没有可注入的普通钉');
-                return false;
-            }
-        }
-
-        let actualOperation = null;
-        if (pending?.kind === 'equip') {
-            actualOperation = previewSlotOperation(state.draft, {
-                kind: 'equip',
-                slotIdx: pending.slotIdx,
-                componentUid: pending.componentUid,
-            }, CONFIG.gameplay || {});
-        } else if (pending?.kind === 'remove') {
-            actualOperation = previewSlotOperation(state.draft, {
-                kind: 'remove',
-                slotIdx: pending.slotIdx,
-            }, CONFIG.gameplay || {});
-        }
-        if (actualOperation && !actualOperation.ok) {
-            this._moduleEditor_showNotice(actualOperation.reason || '钉盘改动已失效');
+        if (rune && (this.workshopState?.regrind || !this._moduleEditor_getRunePreviewTargets(runePreview).length)) {
+            this._moduleEditor_showNotice('当前钉盘无法融合，请更换组件或撤回符文');
             return false;
         }
 
+        // Only install fresh arrays. Both fusion and the board builder write
+        // into their inputs, so a failed save must leave the draft retryable.
+        const fields = [
+            'currentModuleLayout', 'ownedModuleComponents', 'runeInventory', 'pendingFusions',
+            'pegs', 'specialSlots', 'bottomRewardZones', 'boardBottomY', 'ghostPegs',
+            'triangleSideWheels', 'currentLayout', '_dropDistribution', '_heatmapData', 'pinboardStarterSeeded',
+        ];
+        const before = new Map(fields.filter(key => Object.hasOwn(this, key)).map(key => [key, this[key]]));
         state.committing = true;
-        this.ui_renderModuleEditorControls();
         try {
-            if (actualOperation) {
-                this.currentModuleLayout = actualOperation.layout;
-                this.ownedModuleComponents = actualOperation.inventory;
-            }
-
+            this.currentModuleLayout = structuredClone(state.workingDraft.layout);
+            this.ownedModuleComponents = structuredClone(state.workingDraft.inventory);
             if (rune) {
+                this.runeInventory = this.runeInventory.slice();
+                this.pendingFusions = [...(this.pendingFusions || [])];
                 const fusion = fuseRuneIntoBoard(this, rune, RUNE_DB, { deferSave: true });
                 if (!fusion.ok) throw new Error(fusion.message || '符文融合失败');
             }
-
-            if (typeof this.phase_gathering_initPachinko === 'function') {
-                this.phase_gathering_initPachinko(false);
-            }
-            if (typeof this._ui_updatePinboardFusionDisplay === 'function') {
-                this._ui_updatePinboardFusionDisplay();
-            }
-
-            const saved = typeof this.sys_saveRunState === 'function'
-                ? this.sys_saveRunState()
-                : true;
-            if (saved !== false && typeof this.sys_saveData === 'function') {
-                this.sys_saveData();
-            }
-            state.applied = true;
-            state.committing = false;
-            if (saved === false) {
-                this._moduleEditor_showNotice('已应用到当前钉盘，但存档未能写入', {
-                    detail: '请保持本回合不要刷新；下一步应重新建立可保存的待投状态。',
-                    type: 'error',
-                });
-                this.ui_renderModuleEditorControls();
-                return false;
-            }
-            this.ui_hideModuleEditor({ invokeOnComplete: true, reason: 'apply' });
-            if (typeof showToast === 'function') showToast('钉盘改动已应用');
-            return true;
+            this.phase_gathering_initPachinko(false);
+            if (this.sys_saveRunState() === false) throw new Error('局内存档未写入，请重试');
         } catch (error) {
+            for (const key of fields) {
+                if (before.has(key)) this[key] = before.get(key);
+                else delete this[key];
+            }
             state.committing = false;
-            console.error('[WorkshopEditor] apply failed:', error);
-            this._moduleEditor_showNotice('应用失败，正式钉盘未保存', {
-                detail: error?.message || '请取消后重新打开编辑器。',
-            });
-            this.ui_renderModuleEditorControls();
+            this._moduleEditor_showNotice('应用失败，已保留暂存改动', { detail: error.message });
             return false;
         }
+
+        state.applied = true;
+        state.committing = false;
+        this.ui_hideModuleEditor({ invokeOnComplete: true, reason: 'apply' });
+        this._ui_updatePinboardFusionDisplay?.();
+        showToast('钉盘改动已应用');
+        return true;
     },
 
     _moduleEditor_showNotice(message, options = {}) {
@@ -4022,17 +3935,21 @@ export const ui_system = {
         const token = this._moduleEditorPauseLeaseToken;
         this._moduleEditorPauseLeaseToken = null;
         if (token && typeof this.sys_releasePauseLease === 'function') this.sys_releasePauseLease(token);
-        if (this.phase === 'gathering' && typeof this.ui_showModuleEditorEntry === 'function') {
-            this.ui_showModuleEditorEntry();
-        }
         const focusTarget = closingState?.returnFocus;
+        if (this.phase === 'gathering') {
+            if (wasActive) this.render_moduleEditorBoard?.();
+            if (this.workshopState?.active && focusTarget?.id !== 'me-edit-entry-btn') this.workshop_renderHud?.();
+            else this.ui_showModuleEditorEntry?.();
+        }
         if (closingState?.returnPhase === this.phase
             && focusTarget
             && typeof focusTarget.focus === 'function'
             && focusTarget.isConnected !== false) {
             focusTarget.focus({ preventScroll: true });
         } else if (closingState?.returnPhase === this.phase && this.phase === 'gathering') {
-            document.getElementById('me-edit-entry-btn')?.focus?.({ preventScroll: true });
+            const entry = document.getElementById('me-edit-entry-btn')
+                || document.querySelector('#workshop-hud [data-workshop-action="edit"], #workshop-hud [data-workshop-action="regrind-edit"]');
+            entry?.focus({ preventScroll: true });
         }
         if (wasActive && options.invokeOnComplete !== false && typeof onComplete === 'function') onComplete();
         return wasActive;
@@ -4072,7 +3989,8 @@ export const ui_system = {
         );
         const w = (this.width && this.width > 0) ? this.width : 400;
         const h = (this.height && this.height > 0) ? this.height : 600;
-        const layout = this.currentModuleLayout || [];
+        const layout = this._moduleEditorState?.workingDraft?.layout || this._moduleEditorState?.draft?.layout
+            || this.currentModuleLayout || [];
         const out = [];
         for (const i of activeSlots) {
             const entry = layout[i];
@@ -4090,7 +4008,7 @@ export const ui_system = {
      */
     _moduleEditor_getModulePlacementStatus(slotIdx, moduleId) {
         const cfg = CONFIG.gameplay || {};
-        const draft = this._moduleEditorState?.draft;
+        const draft = this._moduleEditorState?.workingDraft || this._moduleEditorState?.draft;
         const layout = draft?.layout || this.currentModuleLayout || [];
         const activeSlotSet = draft?.activeSlots || getActiveModuleSlotSet(
             this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3,
@@ -4191,6 +4109,13 @@ export const ui_system = {
         return this._moduleEditor_stageComponent(componentKey);
     },
 
+    _moduleEditor_getPreviewPegs() {
+        const state = this._moduleEditorState;
+        if (!state?.stagedOperations?.length) return this.pegs || [];
+        state.fusionPegs ||= state.workingDraft.fusionPegs(this, state.stagedOperations);
+        return state.fusionPegs;
+    },
+
     _moduleEditor_getRunePreviewTargets(preview) {
         const fusion = preview ? {
             element: preview.element,
@@ -4198,7 +4123,7 @@ export const ui_system = {
             runeId: preview.runeId,
             sourceLevel: preview.level,
         } : null;
-        return selectFusionTargetPegs(this.pegs || [], fusion, this.width || 400, this.height || 600, false);
+        return selectFusionTargetPegs(this._moduleEditor_getPreviewPegs(), fusion, this.width || 400, this.height || 600, false);
     },
 
     _moduleEditor_collectFusionSummary(extraFusion = null) {
@@ -4262,7 +4187,7 @@ export const ui_system = {
 
     _moduleEditor_describeRuneTargets(targets) {
         if (!Array.isArray(targets) || targets.length <= 0) return '无可注入目标';
-        const layout = this.currentModuleLayout || [];
+        const layout = this._moduleEditorState?.workingDraft?.layout || this.currentModuleLayout || [];
         const groups = new Map();
         for (const peg of targets) {
             const slotIdx = Number.isInteger(peg && peg.moduleSlotIdx) ? peg.moduleSlotIdx : -1;

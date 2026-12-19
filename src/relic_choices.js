@@ -3,6 +3,7 @@ import { RUNEWORD_DB } from './rune_config.js';
 import { resolvePotionSpellContent } from './potion_spell_content.js';
 import { applyFiringModifiers } from './combat/emplacement_recipe.js';
 import { RELIC_ECHO_RULE, relicEchoPreview } from './relic_echo.js';
+import { calcAttributeProtocolBonus, countRelic, MARBLE_AFFINITY_PASSIVES } from './relic_passives.js';
 
 const ATTRIBUTES = ['cryo', 'pyro', 'lightning', 'laser', 'overcharge', 'wind', 'bounce', 'pierce', 'scatter', 'flying_sword'];
 const STARTER_ROUTES = [
@@ -14,9 +15,10 @@ const ROUTES = new Map(STARTER_ROUTES.flatMap((ids, i) => ids.map(id => [id, i])
 const RUN_KEY = 'echo_alchemist_run_state';
 
 export function relicMagazine(game) {
-    return game.ammoQueue?.length ? game.ammoQueue
-        : game.workshopRun?.baseMagazine?.length ? game.workshopRun.baseMagazine
-            : game._lastFiredAmmoSnapshot || [];
+    if (game.ammoQueue?.length) return game.ammoQueue;
+    if (game._chargedAmmoQueue?.length) return game._chargedAmmoQueue;
+    if (game.workshopRun?.baseMagazine?.length) return game.workshopRun.baseMagazine;
+    return game._lastFiredAmmoSnapshot || [];
 }
 
 function kinds(recipe) {
@@ -50,16 +52,16 @@ export function hasRelicPotionRecipe(inventory = []) {
     });
 }
 
-export function relicProtocolCanTrigger(game, ammo) {
-    const preview = Object.create(game);
-    preview.ownedRelics = [...(game.ownedRelics || []), 'attribute_protocol'];
+export function relicProtocolCanTrigger(game, ammo = []) {
+    // Match combat_fireNextShot: nested payloads leave the queue before firing
+    // modifiers, but the chambered shot itself still counts, even when last.
     return ammo.some((_, first) => {
         const remaining = [...ammo.slice(first), ...ammo.slice(0, first)];
         const recipe = { ...remaining.shift() };
         let carrier = recipe;
         while (carrier?.isMatryoshka && remaining.length) carrier = remaining.shift();
-        applyFiringModifiers(preview, recipe, remaining, true);
-        return (recipe._attributeProtocolBonus || 0) > 0;
+        applyFiringModifiers(game, recipe, remaining, true);
+        return calcAttributeProtocolBonus(game, recipe, remaining).selfKinds > 0;
     });
 }
 
@@ -81,9 +83,8 @@ export function relicOfferContext(game, options = {}) {
 export function relicUnavailableReason(game, relic, options = {}) {
     const c = relicOfferContext(game, options);
     if (relic.deprecated || ['chaos_essence', 'pure_essence'].includes(relic.id)) return 'historical';
-    if ((game.ownedRelics || []).filter(id => id === relic.id).length >= (relic.maxStacks || 1)) return 'max_stacks';
+    if (countRelic(game, relic.id) >= (relic.maxStacks || 1)) return 'max_stacks';
     if (c.owned.has('chaos_pact') && ['pink_peg_up', 'permanent_size_up', 'module_row_unlock', 'echo_reverberation'].includes(relic.effect)) return 'no_grinding';
-    if (relic.effect === 'selection_reroll' && game.phase !== 'selection') return 'no_selection';
     if (relic.effect === 'combat_wall' && game.hasCombatWall) return 'already_active';
     if (relic.effect === 'permanent_size_up' && (game.marbleSizeBonus || 0) >= (CONFIG.physics.maxMarbleSizeBonus || 1.6)) return 'already_active';
     if (relic.effect === 'module_row_unlock' && (game.unlockedModuleSlots || CONFIG.gameplay.moduleDefaultSlots) >= relic.targetSlots) return 'slots_open';
@@ -103,22 +104,14 @@ export function relicUnavailableReason(game, relic, options = {}) {
             if (!(game.bottomRewardZones || []).some(z => z.type === relic.marbleType || z.rewardType === relic.marbleType)) return 'no_reward_lane';
         }
     }
-    if (['mirror_magazine', 'element_injector'].includes(relic.effect)) {
-        if (!c.live.length || c.start) return 'no_live_ammo';
-        if (relic.effect === 'mirror_magazine' && c.live.length >= (CONFIG.gameplay.selectionReq || 3)) return 'magazine_full';
-        if (relic.effect === 'element_injector') {
-            if (!relicInjectorTargets(c.live).some(i => kinds(c.live[i]).length)) return 'no_layers_to_double';
-        }
-    }
     if (relic.effect === 'thunder_coil' && !c.ammo.some(r => r.multicast > 0
         || (c.owned.has('opening_salvo') && r.type !== 'flying_sword' && !r.wind))) return 'no_chain_conversion';
     if (relic.effect === 'thunder_coil' && (c.owned.has('greedy_wheel') || game.activeRunewordEffects?.multicast_to_scatter
         || game.activeRunewordEffects?.focused_fire)) return 'multicast_conflict';
     if (relic.effect === 'greedy_wheel' && c.owned.has('thunder_coil')) return 'multicast_conflict';
     if (relic.effect === 'ember_fuse' && !c.has('pyro')) return 'no_fire';
-    if (relic.effect === 'attribute_protocol' && !relicProtocolCanTrigger(game, c.ammo)) return 'not_four_elements';
-    if (relic.effect === 'echo_reverberation' && !c.ammo.some(relicEchoPreview)) return 'below_echo_threshold';
-    if (relic.effect === 'desperation_damage' && !c.start && (game._calcDesperationMult?.() || 1) <= 1) return 'no_frontline_pressure';
+    if (relic.effect === 'attribute_protocol' && !relicProtocolCanTrigger(game, c.ammo)) return 'not_three_elements';
+    if (relic.effect === 'echo_reverberation' && !echoExample(game, c.ammo)) return 'below_echo_threshold';
     if (c.ordinaryStart && !ROUTES.has(relic.id)) return 'not_starter_route';
     return null;
 }
@@ -156,44 +149,60 @@ export function drawRelicChoices(game, options = {}, random = Math.random) {
     return result;
 }
 
+function echoExample(game, ammo) {
+    for (const queue of [ammo, game._chargedAmmoQueue, game.workshopRun?.baseMagazine]) {
+        for (const shot of queue || []) {
+            const preview = relicEchoPreview(shot);
+            if (preview) return preview;
+        }
+    }
+    return null;
+}
+
 export function relicImpactText(game, relic, options = {}) {
     const c = relicOfferContext(game, options);
-    const slots = key => c.ammo.map((r, i) => (r[key] || 0) > 0 ? i + 1 : null).filter(Boolean).join('、');
     const first = c.start ? '首轮三发装填后' : '每轮首发前可先换弹';
     switch (relic.effect) {
     case 'opening_salvo': return `${first}：把强弹排第一，首发伤害 +25%，普通弹另加 2 连射；风/飞剑不加连射。`;
     case 'hunter_instinct': return '本轮起，瞄准场上最低血量的活敌多打 25% 伤害；打其他目标无加成。';
     case 'mortal_burst': return '本轮起，先击杀密集敌群中的低血量敌人，让死亡爆炸打邻敌；孤立目标不波及。';
     case 'combat_wall': return '本轮起，向上开火后弹丸回落到底墙还能反弹；不增加防线屏障，仍要防敌人越线。';
-    case 'corridor_arc': return '本轮起，射向左右墙每次积 1 层闪电；直打中路不吃撞墙收益。';
-    case 'permanent_size_up': return '下一次投珠就变大，更容易碰钉；可能改走另一条路线，不直接增加战斗弹数。';
+    case 'corridor_arc': return '回合开始时，左右墙 72px 内的敌人 100% 触发闪电链。弹丸撞左右墙 +1 闪电。';
+    case 'permanent_size_up': return '弹珠体积增大。单次研磨命中 ≥ 10 颗钉子时，成品基础伤害 +20%。';
     case 'module_row_unlock': return `下一次研磨：可用槽从 ${game.unlockedModuleSlots || CONFIG.gameplay.moduleDefaultSlots} 增至 ${relic.targetSlots}，新行带普通钉板；要投珠才改变成品。`;
-    case 'pink_peg_up': return '下一次研磨随机染粉 3 次，可能选中同一钉；碰中粉钉改变弹跳，不保证每次成品更强。';
-    case 'grant_runes': return `现在入库 ${relic.grantCount || 2} 枚符文，可布阵或在研磨前融合；投入融合/制药会消耗原符文。`;
-    case 'flat_damage_up': return `本轮起，每一发基础伤害 +${relic.flatDamageValue || 2}；不增加弹数、穿透或连射。`;
-    case 'early_temp_shield': return `立刻 ${game.playerShield || 0} → ${(game.playerShield || 0) + (relic.shieldValue || 5)} 层屏障；只能拖住越线，不提高射击伤害。`;
-    case 'unlock_marble': return (CONFIG.gameplay.bottomRewardOnlyTypes || []).includes(relic.marbleType)
-        ? '已有底部奖励区可用：提高以后生成此类奖励的权重；不保证这次投珠命中。'
-        : `立刻给 ${getRelicGiftFragments()} 局内碎片；提高后续原料概率，不把当前弹匣改成该元素。`;
-    case 'unlock_skill': return `加入技能池，需 ${SKILL_DB.find(s => s.id === relic.skillId)?.cost || 0} SP，当前 ${game.skillPoints || 0}；主动施放才生效，不自动造成伤害。`;
-    case 'enhance_potion_alchemy': return `炼金台已默认常驻开放；拾取后调制药剂初始装药与上限 +${relic.potionBonusCharges || 1}，炼成失败返还碎片提升至 ${Math.round((relic.failRefundRatio || 0.75) * 100)}%。当前持有 ${(game.runeInventory || []).length} 枚符文。`;
-    case 'unlock_potion_alchemy': return `当前有 ${(game.runeInventory || []).length} 枚符文，至少能组成一种合法药剂法术；在炼金台投入 3 枚，消耗材料后还需选择形态封装。`;
-    case 'thunder_coil': return `${slots('multicast') ? `第 ${slots('multicast')} 槽已有连射` : '首发会由开幕齐射管获得连射'}：发射时换成保底闪电链；失去原连射，不要求原弹有闪电。`;
-    case 'ember_fuse': return `第 ${slots('pyro')} 槽有火焰；先让目标过热，燃烧时才有机会炸邻敌。`;
-    case 'element_injector': return `只改本轮剩余 ${c.live.length} 发：保留第 ${relicInjectorTargets(c.live).map(i => i + 1).join('、')} 发，支持的属性翻倍；不翻基础伤害、回响、剧毒或连射，下轮恢复基础匣。`;
-    case 'mirror_magazine': return `本轮剩余 ${c.live.length} 发，复制其中综合属性最高的一发到空槽；只在本轮多一发，下轮不加槽。`;
-    case 'attribute_protocol': return `当前弹匣有 ${c.kinds.size} 类属性；触发还取决于发射时余下弹的属性，最后一发未必生效。`;
-    case 'echo_reverberation': {
-        const preview = c.ammo.map(relicEchoPreview).find(Boolean);
-        const label = preview?.key === 'damage' ? '基础伤害' : CONFIG.ui.attributeDisplay[preview?.key]?.name || '最强属性';
-        return `下一次研磨：单颗最强合格属性达到 ${RELIC_ECHO_RULE.threshold}，只给该项 +${RELIC_ECHO_RULE.bonus}；${preview ? `按当前${label}示例 ${preview.before}→${preview.after}` : '5→5、6→8、10→12'}，并列元素优先，不追补旧弹。`;
+    case 'pink_peg_up': return '每层增加 3 颗粉钉。每命中 1 颗粉钉，成品基础伤害 +1，每多一层再加 0.5，合计向上取整。';
+    case 'grant_runes': return relic.desc;
+    case 'flat_damage_up': return `每层基础伤害 +${relic.flatDamageValue || 3}，最终伤害 +10%（最多 ${relic.maxStacks} 层）。`;
+    case 'early_temp_shield': return `立刻获得 ${relic.shieldValue || 5} 层防线屏障，每 3 回合自动恢复 1 层。持有 2 件时改为每 2 回合恢复 1 层。`;
+    case 'selection_reroll': return '每次商人到访，局内商店首次刷新免费（0 碎片），随后可正常消耗碎片刷新。';
+    case 'unlock_marble': {
+        const passive = MARBLE_AFFINITY_PASSIVES[relic.id];
+        const name = CONFIG.ui.attributeDisplay[relic.marbleType]?.name || relic.marbleType;
+        const source = CONFIG.gameplay.bottomRewardOnlyTypes.includes(relic.marbleType)
+            ? '研磨台底部奖励区' : '弹珠池';
+        return `${passive.shortDesc}立即获得 ${getRelicGiftFragments()} 局内碎片，提高${source}中${name}的出现概率。`;
     }
-    case 'desperation_damage': return `当前近线倍率 ${(game._calcDesperationMult?.() || 1).toFixed(3)}；敌人离开近线区域就失去该部分加伤。`;
-    case 'rune_siphon': return '本轮起，命中多攒技能条；直接击杀改为 +4%，打空没有收益。';
-    case 'rune_resonance_core': return '本轮起，直接击杀多攒 8% 技能条；只有削血而未击杀不触发。';
+    case 'unlock_skill': return `加入技能池，需 ${SKILL_DB.find(s => s.id === relic.skillId)?.cost || 0} SP，当前 ${game.skillPoints || 0}；主动施放才生效，不自动造成伤害。`;
+    case 'enhance_potion_alchemy': return `初始装药与上限 +${relic.potionBonusCharges || 1}，失败或中断返还 ${Math.round((relic.failRefundRatio || 0.75) * 100)}% 碎片。施放药剂后本回合伤害 +35%，下一发主属性 +2。`;
+    case 'unlock_potion_alchemy': return `当前有 ${(game.runeInventory || []).length} 枚符文，至少能组成一种合法药剂法术；在炼金台投入 3 枚，消耗材料后还需选择形态封装。`;
+    case 'thunder_coil': return '每层连射转为 1 次保底闪电链、+1 闪电层数与 +25% 闪电链伤害。';
+    case 'ember_fuse': return '过热爆炸阈值降低 35°（最低 60°），爆炸伤害 +20%。';
+    case 'element_injector': return '每回合首发自动吸收其余每发弹药最高属性的 35% 层数（向上取整，不删除任何子弹）。';
+    case 'mirror_magazine': return '每回合战斗开始时，复制最强弹药的幻影弹追加到弹匣末尾（不占 3 槽上限）。继承 65% 伤害，2 层时继承 85% 并额外弹射 1 次。';
+    case 'attribute_protocol': return '弹匣含 3 种以上不同属性时（含当前弹，最后一发也算），子弹伤害 ×(1 + 自身属性种类数 × 8%)。';
+    case 'echo_reverberation': {
+        const preview = echoExample(game, c.ammo);
+        const label = preview?.key === 'damage' ? '基础伤害' : CONFIG.ui.attributeDisplay[preview?.key]?.name || '最强属性';
+        const { threshold, bonusRatio, minBonus } = RELIC_ECHO_RULE;
+        const example = preview ? `当前${label} ${preview.before}→${preview.after}。` : '';
+        return `最强单项达到 ${threshold} 层时额外 +${bonusRatio * 100}%（至少 +${minBonus}），拾取时立刻追补当前弹匣。${example}`;
+    }
+    case 'desperation_damage': return '最近敌人距防线 0 至 4 格时，伤害依次 +65%、+45%、+30%、+18%、+10%。';
+    case 'rune_siphon': return '命中额外充能 +4%，击杀时改为 +10%，最大 SP 上限 +1。';
+    case 'rune_resonance_core': return '击杀额外充能 +15%，施放主动技能后本回合所有子弹伤害 +20%。';
     case 'chaos_pact': return '立刻拿 3 枚稀有符文、伤害 ×2；本局放弃研磨与借磨，买包改为直接编译。';
-    case 'greedy_wheel': return '连射折成伤害，改靠 75% 概率续射；也可能第一轮判定就停止。';
-    case 'doomsday_timer': return `下一轮开始才触发（下轮基数 ${((game.round || 1) + 1) * 5}）；不补打已开始的本轮。`;
+    case 'greedy_wheel': return '每层连射折算为 50% 基础伤害，续射概率按 70%→55%→40%→25% 递减（单发最多 4 次）。';
+    case 'doomsday_timer': return '每回合开始随机打击一名敌人，真实伤害取回合数 ×12 与最大血量 20%（Boss 8%）的较高值，击杀可连环触发。';
     case 'relic_reroll': return '从下一次遗物选择起，每次可重掷一回；不会追加一份遗物或补偿。';
     default: return '领取后本局有效；未说明的弹数、货币与材料不会额外增加。';
     }
