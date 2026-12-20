@@ -39,7 +39,8 @@ import { SoundManager, audio, _setAudioInstance } from './audio.js';
 // 导入暗黑炼金哥特室内乐实时音乐引擎 + [Ver 13.7] 方案 C 分轨混合总控
 import { MusicEngine } from './music_engine.js';
 import { HybridMusicController, StemBgmPlayer } from './audio/stem_bgm_player.js';
-import { fetchAudioPackManifest } from './audio/audio_pack_manifest.js';
+import { prepareOpeningMusic } from './audio/bgm_multi_stem.js';
+import { fetchAudioPackManifest, getAudioPackMode } from './audio/audio_pack_manifest.js';
 
 // 导入拆分后的子系统
 import { game_system } from './game_system.js';
@@ -65,6 +66,7 @@ import { preloadUiBitmaps } from './bitmap_icons.js';
 // ==================== 延迟音频初始化 ====================
 let _audioInitialized = false;
 let _musicEngine = null;
+let openingMusic = getAudioPackMode() === 'hybrid' ? prepareOpeningMusic() : null;
 
 /**
  * 订阅游戏事件，驱动音乐自适应（垂直叠层 / 变速）。
@@ -162,11 +164,13 @@ function initAudio() {
     // 通过事件总线广播音频就绪
     eventBus.emit('audio:ready', { audio: instance });
 
-    // ── [Ver 13.7] 方案 C 暗黑炼金混合音频总控（AI 分轨 Stems + Ver 13.5 哥特室内乐合成无损回退）──
+    // Declare the native source before start(), independently of Foley readiness.
     try {
         const synthEngine = new MusicEngine(instance);
-        _musicEngine = new HybridMusicController(instance, synthEngine);
+        _musicEngine = new HybridMusicController(instance, synthEngine, { opening: openingMusic });
+        openingMusic = null;
         _wireMusicAdaptivity(_musicEngine);
+        _musicEngine.loadManifest(null, { multiStems: true });
         _musicEngine.start();
         if (typeof window !== 'undefined') {
             window.__music = _musicEngine; // 兼容全部调试指令：__music.setIntensity(1) / __music.setAudioMode('synth') / __music.getStatus()
@@ -178,7 +182,7 @@ function initAudio() {
                 setAmbience: (on) => instance.setWorkshopAmbienceEnabled?.(on),
                 reload: () => fetchAudioPackManifest(undefined, { force: true }).then((m) => {
                     instance.applyProductionAudioPack(m);
-                    return _musicEngine.loadManifest(m);
+                    return _musicEngine.loadManifest(m, { multiStems: true });
                 }),
             };
         }
@@ -186,12 +190,9 @@ function initAudio() {
         console.warn('[Core] HybridMusicController 启动失败：', e);
     }
 
-    // 一次性静默拉取方案 C 音频清单，共享给 SoundManager（18 类炼金 Foley）与 HybridMusicController（4 场景 4 轨 AI 母带分层 BGM）
+    // The shared pack is only used for sound effects on this path.
     fetchAudioPackManifest().then((manifest) => {
         instance.applyProductionAudioPack(manifest);
-        if (_musicEngine && typeof _musicEngine.loadManifest === 'function') {
-            _musicEngine.loadManifest(manifest, { multiStems: true });
-        }
         eventBus.emit('audio:pack_loaded', {
             manifest,
             status: _musicEngine?.getStatus?.() || instance.getAudioPackStatus(),

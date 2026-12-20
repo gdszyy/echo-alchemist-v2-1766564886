@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "title": "灰烬圣咏 / Canticle of Ash",
+  "composer": "Astra 6.3",
+  "defaultLayout": "four_masters",
+  "stemNames": [
+    "drums",
+    "bass",
+    "vocals",
+    "other"
+  ],
+  "sampleRate": 44100,
+  "channels": 2,
+  "codec": "Vorbis",
+  "nominalKbps": 192,
+  "firstBeatSec": 0.046,
+  "bandEdgesHz": [
+    20,
+    120,
+    350,
+    2000,
+    6000,
+    20000
+  ],
+  "totalFiles": 16,
+  "totalBytes": 24199600,
+  "tracks": {
+    "sanctuary": {
+      "bpm": 114,
+      "bars": 32,
+      "frames": 2970947,
+      "durationSec": 67.3684126984127,
+      "gain": 0.82,
+      "stems": {
+        "drums": {
+          "url": "assets/audio/astra_ost/sanctuary/drums.ogg",
+          "bytes": 1625914,
+          "sha256": "20cbfd3d3a3c27fdffd5ef6db50a16d25261a92f66e0e63448392b4452c4a18f",
+          "rmsDb": -38.84,
+          "seamDb": -240.0
+        },
+        "bass": {
+          "url": "assets/audio/astra_ost/sanctuary/bass.ogg",
+          "bytes": 1630777,
+          "sha256": "265e7b6d782d88095c788a214498b001084d7130904cf78bb921b8e53bde000c",
+          "rmsDb": -25.75,
+          "seamDb": -61.24
+        },
+        "vocals": {
+          "url": "assets/audio/astra_ost/sanctuary/vocals.ogg",
+          "bytes": 1625850,
+          "sha256": "81fe7459c954d026eba1d149e5bd8cd41f6ffaf67f03f67b0125a336486be03a",
+          "rmsDb": -30.77,
+          "seamDb": -240.0
+        },
+        "other": {
+          "url": "assets/audio/astra_ost/sanctuary/other.ogg",
+          "bytes": 1630908,
+          "sha256": "e186013f2307fa7ed76185709e80456f9c2aa8b11d477bb31ac9c148eee976e1",
+          "rmsDb": -17.77,
+          "seamDb": -67.54
+        }
+      },
+      "dsp": {
+        "lufs": -13.7,
+        "truePeakDbtp": -2.2,
+        "stereoCorrelation": 0.915,
+        "seamDb": -64.14,
+        "bandPercent": [
+          8.64,
+          34.15,
+          42.97,
+          14.04,
+          0.19
+        ]
+      }
+    },
+    "combat": {
+      "bpm": 114,
+      "bars": 32,
+      "frames": 2970947,
+      "durationSec": 67.3684126984127,
+      "gain": 0.82,
+      "stems": {
+        "drums": {
+          "url": "assets/audio/astra_ost/combat/drums.ogg",
+          "bytes": 1631873,
+          "sha256": "a44542c5a76d6c689b4610687dde2b1fa3285b872c6fc327af70ba4391ede9e2",
+          "rmsDb": -23.44,
+          "seamDb": -52.43
+        },
+        "bass": {
+          "url": "assets/audio/astra_ost/combat/bass.ogg",
+          "bytes": 1630812,
+          "sha256": "19d166a3eb2197b03c4efa11de198827f1524315522302835cbfb7c2c07f8e01",
+          "rmsDb": -23.17,
+          "seamDb": -63.14
+        },
+        "vocals": {
+          "url": "assets/audio/astra_ost/combat/vocals.ogg",
+          "bytes": 1626719,
+          "sha256": "e0a0c4ae732a2f0b3231b5092fd690a82d0b7173a738c35c57a3684e4bdec287",
+          "rmsDb": -31.18,
+          "seamDb": -240.0
+        },
+        "other": {
+          "url": "assets/audio/astra_ost/combat/other.ogg",
+          "bytes": 1630735,
+          "sha256": "d138347ac45f3b525d408a26e807dbe964abbce89994267523a90ca5f4ecd5f4",
+          "rmsDb": -19.22,
+          "seamDb": -63.54
+        }
+      },
+      "dsp": {
+        "lufs": -13.8,
+        "truePeakDbtp": -2.0,
+        "stereoCorrelation": 0.8275,
+        "seamDb": -52.07,
+        "bandPercent": [
+          21.2,
+          30.24,
+          38.92,
+          9.43,
+          0.21
+        ]
+      }
+    },
+    "boss_calm": {
+      "bpm": 128,
+      "bars": 32,
+      "frames": 2646000,
+      "durationSec": 60.0,
+      "gain": 0.82,
+      "stems": {
+        "drums": {
+          "url": "assets/audio/astra_ost/boss_calm/drums.ogg",
+          "bytes": 1453159,
+          "sha256": "b82063522356453d0ffcd9e65ef651f129ac74e1c4ed6b745a6fc35289619631",
+          "rmsDb": -25.59,
+          "seamDb": -65.65
+        },
+        "bass": {
+          "url": "assets/audio/astra_ost/boss_calm/bass.ogg",
+          "bytes": 1453058,
+          "sha256": "b2528e8a45808ee17af8fff0bb4e11aa2a7b4919e4784b91a4017a835e0eaf5c",
+          "rmsDb": -25.45,
+          "seamDb": -57.81
+        },
+        "vocals": {
+          "url": "assets/audio/astra_ost/boss_calm/vocals.ogg",
+          "bytes": 1453636,
+          "sha256": "0d98308c6589a3cd1518d28ca1a46e618bce47aadc7d4968af82b237d98d4867",
+          "rmsDb": -23.17,
+          "seamDb": -56.08
+        },
+        "other": {
+          "url": "assets/audio/astra_ost/boss_calm/other.ogg",
+          "bytes": 1452387,
+          "sha256": "a00a49cbb1ea3e0e4a25aef064ff022ac096563a50fbdc19a8ffd73580ea2982",
+          "rmsDb": -19.48,
+          "seamDb": -75.46
+        }
+      },
+      "dsp": {
+        "lufs": -13.7,
+        "truePeakDbtp": -1.9,
+        "stereoCorrelation": 0.7344,
+        "seamDb": -58.42,
+        "bandPercent": [
+          13.44,
+          15.75,
+          63.34,
+          7.29,
+          0.18
+        ]
+      }
+    },
+    "boss_rage": {
+      "bpm": 139,
+      "bars": 32,
+      "frames": 2436604,
+      "durationSec": 55.25179138321995,
+      "gain": 0.82,
+      "stems": {
+        "drums": {
+          "url": "assets/audio/astra_ost/boss_rage/drums.ogg",
+          "bytes": 1338648,
+          "sha256": "a6be45fdd99b26e6c36ccef6ee75c4df5472d77ca4b64020915ee5ede030bb08",
+          "rmsDb": -23.83,
+          "seamDb": -66.35
+        },
+        "bass": {
+          "url": "assets/audio/astra_ost/boss_rage/bass.ogg",
+          "bytes": 1338478,
+          "sha256": "77f15085ff6add9818e13d1d9a4f9c2ff1fe65b607f516709ad2afba3a4afabc",
+          "rmsDb": -28.32,
+          "seamDb": -63.25
+        },
+        "vocals": {
+          "url": "assets/audio/astra_ost/boss_rage/vocals.ogg",
+          "bytes": 1338402,
+          "sha256": "c831dc816249793aed70c2d86753d30c82cd85417b557074a3c9c8d8ade1defd",
+          "rmsDb": -24.32,
+          "seamDb": -73.89
+        },
+        "other": {
+          "url": "assets/audio/astra_ost/boss_rage/other.ogg",
+          "bytes": 1338244,
+          "sha256": "142b12e417bc28602e9842858576670cefd8098bd234325d659ccfcb5cfe29e2",
+          "rmsDb": -20.41,
+          "seamDb": -65.89
+        }
+      },
+      "dsp": {
+        "lufs": -13.7,
+        "truePeakDbtp": -1.9,
+        "stereoCorrelation": 0.6989,
+        "seamDb": -56.63,
+        "bandPercent": [
+          13.08,
+          18.07,
+          55.31,
+          13.03,
+          0.51
+        ]
+      }
+    }
+  }
+}

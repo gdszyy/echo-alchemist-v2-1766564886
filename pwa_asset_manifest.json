@@ -1,9 +1,9 @@
 {
   "version": "v20261208-v174",
-  "generatedAt": "2026-12-20T05:57:48.941Z",
-  "totalFiles": 1644,
-  "totalBytes": 157352486,
-  "coreHash": "3808bf2e84f4250a",
+  "generatedAt": "2026-12-20T16:04:40.947Z",
+  "totalFiles": 1661,
+  "totalBytes": 181614768,
+  "coreHash": "dff5fab4c28e56cf",
   "files": [
     {
       "path": "index.html",
@@ -25,176 +25,176 @@
     },
     {
       "path": "src/audio.js",
-      "sha256": "dfe33e9f2a06ff7e",
-      "bytes": 162580,
+      "sha256": "864e1bef218b3b53",
+      "bytes": 166493,
       "group": "core"
     },
     {
       "path": "src/audio/audio_pack_manifest.js",
-      "sha256": "050cf927fb23febb",
-      "bytes": 19680,
+      "sha256": "c055d27d81853cde",
+      "bytes": 20035,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_action_ostinato.js",
-      "sha256": "5c10c89f1a012f66",
-      "bytes": 5803,
+      "sha256": "b4c3d6c74cd570ab",
+      "bytes": 5916,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_counterpoint.js",
-      "sha256": "1ef39b8cc5602f9e",
-      "bytes": 9240,
+      "sha256": "d3d9dfb5a4fe4551",
+      "bytes": 9413,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_depth.js",
-      "sha256": "f275dbeb5c45ec09",
-      "bytes": 9150,
+      "sha256": "6b47bba4ed875002",
+      "bytes": 9355,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_director.js",
-      "sha256": "db4ee200359ccb5b",
-      "bytes": 42343,
+      "sha256": "f650a19897edc465",
+      "bytes": 43177,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_drum_grooves.js",
-      "sha256": "b57b997c9d1cd051",
-      "bytes": 7383,
+      "sha256": "126bcb6064f01daf",
+      "bytes": 7541,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_drum_kit.js",
-      "sha256": "38c207835f87629b",
-      "bytes": 6397,
+      "sha256": "9ac1cb5510b7c966",
+      "bytes": 6520,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_groove.js",
-      "sha256": "4748e76ca1c918d8",
-      "bytes": 8127,
+      "sha256": "8efe208587e5e628",
+      "bytes": 8269,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_leitmotif.js",
-      "sha256": "e69b0e70c1c55afc",
-      "bytes": 14914,
+      "sha256": "bb69ae6f55043f26",
+      "bytes": 15167,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_macro_form.js",
-      "sha256": "18b526a493309b72",
-      "bytes": 8892,
+      "sha256": "b3c55233db809ee9",
+      "bytes": 9054,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_midi_adapter.js",
-      "sha256": "c9c9890e693cee49",
-      "bytes": 2156,
+      "sha256": "65ccaa18f167a6f2",
+      "bytes": 2205,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_mix.js",
-      "sha256": "5349aba2b1f047e8",
-      "bytes": 36658,
+      "sha256": "42c5dfb63020bb59",
+      "bytes": 37426,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_modern_mix.js",
-      "sha256": "7dd8044cf26bff35",
-      "bytes": 15846,
+      "sha256": "c831f2bc98b51264",
+      "bytes": 16124,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_multi_stem.js",
-      "sha256": "6e3fd604f842e2a2",
-      "bytes": 25839,
+      "sha256": "7869f8d65571cb61",
+      "bytes": 30274,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_peak_limiter.worklet.js",
-      "sha256": "f098b9faceeb5175",
-      "bytes": 8771,
+      "sha256": "bca04f3df81d5ac0",
+      "bytes": 8941,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_phrase.js",
-      "sha256": "3f2a2bfef9039128",
-      "bytes": 16257,
+      "sha256": "ea22d03ac6c0f95e",
+      "bytes": 16547,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_profiles.js",
-      "sha256": "20c30a58e1adecfb",
-      "bytes": 5672,
+      "sha256": "239ad37f7c476294",
+      "bytes": 5835,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_sampler.js",
-      "sha256": "7d8f468256c59d09",
-      "bytes": 29623,
+      "sha256": "ce6b22bc3f4dbe28",
+      "bytes": 30197,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_stage.worklet.js",
-      "sha256": "dbd3ccd2593cef2f",
-      "bytes": 24425,
+      "sha256": "3396e8c810269398",
+      "bytes": 24978,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_transient_guard.js",
-      "sha256": "b938ca6f7689c589",
-      "bytes": 2372,
+      "sha256": "12827e73af10bfb8",
+      "bytes": 2434,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_transition_bridge.js",
-      "sha256": "d04ee345a407787c",
-      "bytes": 18195,
+      "sha256": "3e13d380b47590dc",
+      "bytes": 18517,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_transitions.js",
-      "sha256": "24f9a495f7040ad1",
-      "bytes": 8520,
+      "sha256": "12cb5de409fb1da6",
+      "bytes": 8684,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_transport.js",
-      "sha256": "307635e3dc8e5cb2",
-      "bytes": 10016,
+      "sha256": "e29a156e387052be",
+      "bytes": 10243,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_voice_budget.js",
-      "sha256": "6802a16ee71e8608",
-      "bytes": 11948,
+      "sha256": "06033817b245b488",
+      "bytes": 12172,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_voice_recipes.js",
-      "sha256": "c4a12914435fc9c5",
-      "bytes": 5268,
+      "sha256": "015c67c14f985f53",
+      "bytes": 5463,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_voices.js",
-      "sha256": "f1bcc00cae3791e7",
-      "bytes": 53328,
+      "sha256": "adeb076bab6c16b6",
+      "bytes": 54311,
       "group": "core"
     },
     {
       "path": "src/audio/sfx_pack_loader.js",
-      "sha256": "c6b423d5c4a30904",
-      "bytes": 3635,
+      "sha256": "0973b6166eee6505",
+      "bytes": 3736,
       "group": "core"
     },
     {
       "path": "src/audio/stem_bgm_player.js",
-      "sha256": "6bbd9fd70f374498",
-      "bytes": 56232,
+      "sha256": "1e5d7b971844da93",
+      "bytes": 56740,
       "group": "core"
     },
     {
@@ -211,32 +211,32 @@
     },
     {
       "path": "src/campaign/campaign_meta_economy.js",
-      "sha256": "95e019c270776323",
-      "bytes": 25024,
+      "sha256": "ed450d06a53c78cb",
+      "bytes": 25511,
       "group": "core"
     },
     {
       "path": "src/campaign/campaign_meta_talents.js",
-      "sha256": "fa0c92feda225818",
-      "bytes": 7813,
+      "sha256": "4e35217b38008f95",
+      "bytes": 7931,
       "group": "core"
     },
     {
       "path": "src/campaign/crystal_terrain_config.js",
-      "sha256": "a3718f6c6603f915",
-      "bytes": 5359,
+      "sha256": "f897c805915677d4",
+      "bytes": 5484,
       "group": "core"
     },
     {
       "path": "src/campaign/eca_companion.js",
-      "sha256": "c489749e64d14601",
-      "bytes": 22044,
+      "sha256": "94d7a0c3477730b2",
+      "bytes": 22562,
       "group": "core"
     },
     {
       "path": "src/campaign/world_march_runtime.js",
-      "sha256": "fbe1e71f71f5e1d5",
-      "bytes": 27003,
+      "sha256": "5eee3795ca9f84aa",
+      "bytes": 27508,
       "group": "core"
     },
     {
@@ -265,8 +265,8 @@
     },
     {
       "path": "src/combat/ammo_vault.js",
-      "sha256": "114f9450ebce515c",
-      "bytes": 54236,
+      "sha256": "eb2fb58c0e60d866",
+      "bytes": 55262,
       "group": "core"
     },
     {
@@ -277,8 +277,8 @@
     },
     {
       "path": "src/combat/boss_turn_actions.js",
-      "sha256": "1955f26f65dce581",
-      "bytes": 30180,
+      "sha256": "35b6428f064dbb0a",
+      "bytes": 30855,
       "group": "core"
     },
     {
@@ -343,14 +343,14 @@
     },
     {
       "path": "src/combat/skill_synergy.js",
-      "sha256": "ad52b908621c8a64",
-      "bytes": 59631,
+      "sha256": "6ee8688f84db04bc",
+      "bytes": 61020,
       "group": "core"
     },
     {
       "path": "src/combat/trajectory_guard.js",
-      "sha256": "22c7f03bc2708aab",
-      "bytes": 8072,
+      "sha256": "d758eebdb9317f85",
+      "bytes": 8271,
       "group": "core"
     },
     {
@@ -367,8 +367,8 @@
     },
     {
       "path": "src/core.js",
-      "sha256": "fbca06ac5c327eb7",
-      "bytes": 37548,
+      "sha256": "2d5f65c1e1fc857e",
+      "bytes": 36818,
       "group": "core"
     },
     {
@@ -403,8 +403,8 @@
     },
     {
       "path": "src/data/narrative_fragments.js",
-      "sha256": "d3a8cd1a0f2acdc3",
-      "bytes": 24785,
+      "sha256": "436b76690e9613cb",
+      "bytes": 25293,
       "group": "core"
     },
     {
@@ -505,14 +505,14 @@
     },
     {
       "path": "src/music_engine.js",
-      "sha256": "92bb6a0e2614b12f",
-      "bytes": 109888,
+      "sha256": "80c6150987329c8c",
+      "bytes": 112182,
       "group": "core"
     },
     {
       "path": "src/pinball_mechanisms.js",
-      "sha256": "07571d7feb4ff613",
-      "bytes": 37208,
+      "sha256": "c9c375200ce0a946",
+      "bytes": 38069,
       "group": "core"
     },
     {
@@ -583,8 +583,8 @@
     },
     {
       "path": "src/pixel/boss_mechanism_vfx.js",
-      "sha256": "57d27c87d3e17c8b",
-      "bytes": 23855,
+      "sha256": "7a47307028e4afeb",
+      "bytes": 24365,
       "group": "core"
     },
     {
@@ -607,8 +607,8 @@
     },
     {
       "path": "src/pixel/dom_cards.js",
-      "sha256": "b06cf78674e5a35b",
-      "bytes": 11436,
+      "sha256": "f03d1bc4cece35e1",
+      "bytes": 11659,
       "group": "core"
     },
     {
@@ -631,8 +631,8 @@
     },
     {
       "path": "src/pixel/emplacement_reload.js",
-      "sha256": "af1d8756cc572a37",
-      "bytes": 5362,
+      "sha256": "106b64f213335a78",
+      "bytes": 5502,
       "group": "core"
     },
     {
@@ -643,8 +643,8 @@
     },
     {
       "path": "src/pixel/emplacement.js",
-      "sha256": "689d5218d6b44e78",
-      "bytes": 33886,
+      "sha256": "e8bdb9d42b816b7b",
+      "bytes": 34707,
       "group": "core"
     },
     {
@@ -691,8 +691,8 @@
     },
     {
       "path": "src/pixel/enemy_part_composer.js",
-      "sha256": "76ea9b845ede54dc",
-      "bytes": 13859,
+      "sha256": "36530c144c037be7",
+      "bytes": 14182,
       "group": "core"
     },
     {
@@ -955,8 +955,8 @@
     },
     {
       "path": "src/render/marble_craft_renderer.js",
-      "sha256": "648f44bb0bbb56a2",
-      "bytes": 74190,
+      "sha256": "87aae336a828dd97",
+      "bytes": 75909,
       "group": "core"
     },
     {
@@ -1015,14 +1015,14 @@
     },
     {
       "path": "src/styles/diegetic_instruments.css",
-      "sha256": "a9c1c88a547be802",
-      "bytes": 16125,
+      "sha256": "fc97b8be245e5894",
+      "bytes": 16564,
       "group": "core"
     },
     {
       "path": "src/styles/diegetic_tokens.css",
-      "sha256": "4138bb3c49446938",
-      "bytes": 39169,
+      "sha256": "34c7262b10212ef9",
+      "bytes": 40102,
       "group": "core"
     },
     {
@@ -1099,8 +1099,8 @@
     },
     {
       "path": "src/styles/workshop_hall_diegetic.css",
-      "sha256": "0b1f8d4f0af480a8",
-      "bytes": 23867,
+      "sha256": "39570706a5122fac",
+      "bytes": 24449,
       "group": "core"
     },
     {
@@ -1141,14 +1141,14 @@
     },
     {
       "path": "src/ui/boss_pack_reward_ui.js",
-      "sha256": "5758359c38f90fb5",
-      "bytes": 10931,
+      "sha256": "7b86c78e80dcd54d",
+      "bytes": 11129,
       "group": "core"
     },
     {
       "path": "src/ui/boss_souls_bar.js",
-      "sha256": "dfa24b13225f3ce6",
-      "bytes": 17016,
+      "sha256": "191134b55156eeba",
+      "bytes": 17428,
       "group": "core"
     },
     {
@@ -1159,20 +1159,20 @@
     },
     {
       "path": "src/ui/bullet_showcase.js",
-      "sha256": "dcee13b05ad9a9c6",
-      "bytes": 71467,
+      "sha256": "5b7e117c35f51e64",
+      "bytes": 73092,
       "group": "core"
     },
     {
       "path": "src/ui/ceremony_director.js",
-      "sha256": "0ce17501e3ec2f36",
-      "bytes": 18464,
+      "sha256": "733f6a240a3730cd",
+      "bytes": 18949,
       "group": "core"
     },
     {
       "path": "src/ui/cross_era_cutscene_ui.js",
-      "sha256": "8a4818b2c0ac4d5d",
-      "bytes": 14608,
+      "sha256": "0f75ecf24ad59018",
+      "bytes": 14830,
       "group": "core"
     },
     {
@@ -1201,8 +1201,8 @@
     },
     {
       "path": "src/ui/gacha_ceremony.js",
-      "sha256": "241a3bfb8c8cee34",
-      "bytes": 244338,
+      "sha256": "8253f5dd3fc8ff61",
+      "bytes": 249860,
       "group": "core"
     },
     {
@@ -1219,20 +1219,20 @@
     },
     {
       "path": "src/ui/kit/icon_registry.js",
-      "sha256": "2cd7c4e8f47cf27a",
-      "bytes": 21755,
+      "sha256": "15ac2b66185fac0e",
+      "bytes": 22224,
       "group": "core"
     },
     {
       "path": "src/ui/kit/info_bubble.js",
-      "sha256": "eebdbc6a6d24672b",
-      "bytes": 11230,
+      "sha256": "28b27763f45be4ba",
+      "bytes": 11497,
       "group": "core"
     },
     {
       "path": "src/ui/kit/primitives.js",
-      "sha256": "9bdf490460932bbe",
-      "bytes": 13934,
+      "sha256": "a8213dd0ba15e4c4",
+      "bytes": 14220,
       "group": "core"
     },
     {
@@ -1243,8 +1243,8 @@
     },
     {
       "path": "src/ui/kit/tokens.js",
-      "sha256": "4f14697f9757268e",
-      "bytes": 7062,
+      "sha256": "384f2b213aa6a303",
+      "bytes": 7228,
       "group": "core"
     },
     {
@@ -1261,20 +1261,20 @@
     },
     {
       "path": "src/ui/merchant_ceremony.js",
-      "sha256": "721e441406dcbe55",
-      "bytes": 26343,
+      "sha256": "905a7c714a6d081a",
+      "bytes": 26995,
       "group": "core"
     },
     {
       "path": "src/ui/npc_portrait_renderer.js",
-      "sha256": "08d0aacfa68b095b",
-      "bytes": 6962,
+      "sha256": "612432df23c2ded7",
+      "bytes": 7161,
       "group": "core"
     },
     {
       "path": "src/ui/pinboard_infusion.js",
-      "sha256": "8d1c10e63aee297a",
-      "bytes": 17565,
+      "sha256": "91238dbd606ccfaa",
+      "bytes": 17949,
       "group": "core"
     },
     {
@@ -1285,14 +1285,14 @@
     },
     {
       "path": "src/ui/plinko_fusion_ui.js",
-      "sha256": "98286275a871b66b",
-      "bytes": 213224,
+      "sha256": "52eb385dae80008d",
+      "bytes": 217674,
       "group": "core"
     },
     {
       "path": "src/ui/progressive_disclosure.js",
-      "sha256": "9a2f97649b811a11",
-      "bytes": 24914,
+      "sha256": "bff26e7d99c6cfc7",
+      "bytes": 25563,
       "group": "core"
     },
     {
@@ -1333,8 +1333,8 @@
     },
     {
       "path": "src/ui/settlement_town_controller.js",
-      "sha256": "35886813c42b36c7",
-      "bytes": 20475,
+      "sha256": "a992dfafb77a860b",
+      "bytes": 20806,
       "group": "core"
     },
     {
@@ -1345,8 +1345,8 @@
     },
     {
       "path": "src/ui/truth_book_formatter.js",
-      "sha256": "d2c0f831e2976345",
-      "bytes": 15412,
+      "sha256": "152764fe3805c244",
+      "bytes": 15782,
       "group": "core"
     },
     {
@@ -1417,8 +1417,8 @@
     },
     {
       "path": "src/utils/emitter_geometry.js",
-      "sha256": "62f23de985489b31",
-      "bytes": 9108,
+      "sha256": "093d47695957e16b",
+      "bytes": 9343,
       "group": "core"
     },
     {
@@ -1483,38 +1483,38 @@
     },
     {
       "path": "src/world_march/combat_march_adapter.js",
-      "sha256": "c1d0bdf9699c78fe",
-      "bytes": 9737,
+      "sha256": "e5c8cb9fc4970ffb",
+      "bytes": 9980,
       "group": "core"
     },
     {
       "path": "src/world_march/continuous_march_engine.js",
-      "sha256": "f3bf8921a348f3fc",
-      "bytes": 28469,
+      "sha256": "84c0293181550cab",
+      "bytes": 29126,
       "group": "core"
     },
     {
       "path": "src/world_march/enemy_element_mechanics.js",
-      "sha256": "1683559f3fc04389",
-      "bytes": 9957,
+      "sha256": "ae98c605dbae5163",
+      "bytes": 10209,
       "group": "core"
     },
     {
       "path": "src/world_march/facility_workshop_bridge.js",
-      "sha256": "d8e5f993d1dd22f7",
-      "bytes": 9460,
+      "sha256": "734f498b3a8fa762",
+      "bytes": 9633,
       "group": "core"
     },
     {
       "path": "src/world_march/settlement_town_adapter.js",
-      "sha256": "f880b314ee441556",
-      "bytes": 9811,
+      "sha256": "7b2eeed54b51d1a3",
+      "bytes": 10062,
       "group": "core"
     },
     {
       "path": "src/world_march/terrain_chunk_generator.js",
-      "sha256": "9020bd5e05f10d6c",
-      "bytes": 15136,
+      "sha256": "57c7454347b570d7",
+      "bytes": 15540,
       "group": "core"
     },
     {
@@ -1537,74 +1537,74 @@
     },
     {
       "path": "src/world_sim/campaign/alpha_network_telemetry.js",
-      "sha256": "3826c19c41503a87",
-      "bytes": 7466,
+      "sha256": "b02ff49590116e0b",
+      "bytes": 7663,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/boss_ecology.js",
-      "sha256": "d4ab622841221046",
-      "bytes": 17534,
+      "sha256": "4c5c3f34faed8666",
+      "bytes": 17961,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/campaign_world_session.js",
-      "sha256": "2d8fc437ea446494",
-      "bytes": 10846,
+      "sha256": "db455bc8b64764bc",
+      "bytes": 11166,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/causal_chronicle.js",
-      "sha256": "c04ff47ec78a7f7f",
-      "bytes": 20474,
+      "sha256": "89e6f3c1ee8b4e8b",
+      "bytes": 20998,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/cell_adapter.js",
-      "sha256": "b6dcef8a74cbdd6c",
-      "bytes": 21583,
+      "sha256": "4b253126b466dbb7",
+      "bytes": 22133,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/constants.js",
-      "sha256": "3cae88bf6287d264",
-      "bytes": 3317,
+      "sha256": "542fda1a08ba750b",
+      "bytes": 3453,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/cross_era_drift.js",
-      "sha256": "b542e2a2b47cb390",
-      "bytes": 69160,
+      "sha256": "c055f5b8c2914af0",
+      "bytes": 70754,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/crystal_mining.js",
-      "sha256": "1ca40cabdc66618f",
-      "bytes": 11255,
+      "sha256": "893eacc25df5665b",
+      "bytes": 11515,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/fog_clues_legend.js",
-      "sha256": "52999cf349a8c35d",
-      "bytes": 41102,
+      "sha256": "5c4424ac604f175c",
+      "bytes": 41997,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/island_canon_init.js",
-      "sha256": "8f49aca53251e318",
-      "bytes": 24637,
+      "sha256": "6e0fa65f4484da94",
+      "bytes": 25172,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/knowledge_and_legends.js",
-      "sha256": "c54378cdfeffce26",
-      "bytes": 21457,
+      "sha256": "485b8cb41644a455",
+      "bytes": 21939,
       "group": "core"
     },
     {
       "path": "src/world_sim/campaign/world_save_serializer.js",
-      "sha256": "737e5d6f4b2af844",
-      "bytes": 15615,
+      "sha256": "2d457c9fc25af352",
+      "bytes": 15989,
       "group": "core"
     },
     {
@@ -1678,6 +1678,108 @@
       "sha256": "88a5ca8c72f2eefb",
       "bytes": 2231,
       "group": "core"
+    },
+    {
+      "path": "assets/audio/astra_ost/boss_calm/bass.ogg",
+      "sha256": "b2528e8a45808ee1",
+      "bytes": 1453058,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/boss_calm/drums.ogg",
+      "sha256": "b82063522356453d",
+      "bytes": 1453159,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/boss_calm/other.ogg",
+      "sha256": "a00a49cbb1ea3e0e",
+      "bytes": 1452387,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/boss_calm/vocals.ogg",
+      "sha256": "0d98308c6589a3cd",
+      "bytes": 1453636,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/boss_rage/bass.ogg",
+      "sha256": "77f15085ff6add98",
+      "bytes": 1338478,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/boss_rage/drums.ogg",
+      "sha256": "a6be45fdd99b26e6",
+      "bytes": 1338648,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/boss_rage/other.ogg",
+      "sha256": "142b12e417bc2860",
+      "bytes": 1338244,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/boss_rage/vocals.ogg",
+      "sha256": "c831dc816249793a",
+      "bytes": 1338402,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/combat/bass.ogg",
+      "sha256": "19d166a3eb2197b0",
+      "bytes": 1630812,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/combat/drums.ogg",
+      "sha256": "a44542c5a76d6c68",
+      "bytes": 1631873,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/combat/other.ogg",
+      "sha256": "d138347ac45f3b52",
+      "bytes": 1630735,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/combat/vocals.ogg",
+      "sha256": "e0a0c4ae732a2f0b",
+      "bytes": 1626719,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/manifest.json",
+      "sha256": "bd97211e3874a708",
+      "bytes": 6575,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/sanctuary/bass.ogg",
+      "sha256": "265e7b6d782d8809",
+      "bytes": 1630777,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/sanctuary/drums.ogg",
+      "sha256": "20cbfd3d3a3c27fd",
+      "bytes": 1625914,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/sanctuary/other.ogg",
+      "sha256": "e186013f2307fa7e",
+      "bytes": 1630908,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/astra_ost/sanctuary/vocals.ogg",
+      "sha256": "81fe7459c954d026",
+      "bytes": 1625850,
+      "group": "assets"
     },
     {
       "path": "assets/audio/bgm_samples/bgm_samples_manifest.json",
@@ -3319,8 +3421,8 @@
     },
     {
       "path": "assets/audio/manifest.json",
-      "sha256": "1f7de0e9d9a37a6e",
-      "bytes": 22267,
+      "sha256": "f9bf19c3b85af753",
+      "bytes": 23016,
       "group": "assets"
     },
     {

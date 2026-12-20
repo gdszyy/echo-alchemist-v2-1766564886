@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <base href="/" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Echo Alchemist · 生产级 4 轨 AI 成品母带 BGM 控制台</title>
+<title>灰烬圣咏 · Astra 6.3 原创编曲原生 4 轨母带</title>
 <style>
   :root {
     --bg: #0b0a10; --panel: #14121d; --panel2: #1c1828; --border: #2c253d;
@@ -83,32 +83,25 @@
 <div class="wrap">
   <header>
     <div>
-      <h1>Echo Alchemist · 生产级 4 轨 AI 成品母带 BGM 引擎</h1>
-      <div class="sub">直连正式生产 <code>SoundManager + HybridMusicController + MultiStemLayerEngine</code> · 4 场景 × 4 轨（Demucs v4 无缝拍点循环）</div>
+      <h1>回声炼金师 · 灰烬圣咏</h1>
+      <div class="sub">Astra 6.3 原创编曲原生 4 轨母带 · D 小调 · 32 小节循环</div>
     </div>
     <div class="row">
       <span class="badge" id="statusBadge">待启动</span>
-      <a href="/docs/architecture/music_processing/dark_alchemy_music_layer_demo.html#scorePanel" target="_blank">旧 MIDI/采样工作台 ↗</a>
     </div>
   </header>
 
   <div class="card">
     <h2>
-      <span>1. 引擎与播放控制（直接驱动正式游戏音频管线）</span>
+      <span>播放控制</span>
       <span id="metaInfo" style="font-weight:400;color:var(--muted);"></span>
     </h2>
     <div class="row" style="margin-bottom:10px;">
-      <button id="btnStart" class="primary">▶ 启动正式 BGM 引擎</button>
+      <button id="btnStart" class="primary">▶ 播放</button>
       <button id="btnStop">■ 停止</button>
-      <span style="width:1px;height:22px;background:var(--border);margin:0 4px;"></span>
-      <button id="btnLayoutUnified" class="active">🔗 Unified 同主旋律模式（圣所↔战斗零换歌）</button>
-      <button id="btnLayoutFour">🎼 4-Master 四母带模式（独立圣所 96 BPM）</button>
-      <span style="width:1px;height:22px;background:var(--border);margin:0 4px;"></span>
-      <button id="btnEngineMulti" class="active">💿 4 轨 AI 母带（生产默认）</button>
-      <button id="btnEngineSynth">🎹 旧 MIDI/采样对照</button>
     </div>
     <div class="row">
-      <span style="font-size:12px;color:var(--muted);">战斗动态强度 (Intensity L0–L5)：</span>
+      <span style="font-size:12px;color:var(--muted);">强度</span>
       <div class="row" id="levelBtns">
         <button class="small" data-lv="0">L0</button>
         <button class="small" data-lv="1">L1</button>
@@ -118,9 +111,7 @@
         <button class="small" data-lv="5">L5</button>
       </div>
       <span style="width:1px;height:20px;background:var(--border);margin:0 4px;"></span>
-      <button class="small" id="btnVeil">⏸️ 暂停面纱 (Veil)</button>
-      <button class="small" id="btnRiser">⚡ Riser 蓄力</button>
-      <button class="small" id="btnImpact">💥 Impact 重击</button>
+      <button class="small" id="btnVeil">暂停面纱 · Pause Veil</button>
       <span style="margin-left:auto;font-size:12px;color:var(--muted);">总音量</span>
       <input id="volRange" type="range" min="0" max="1" step="0.01" value="0.72" style="width:110px;" />
     </div>
@@ -135,30 +126,30 @@
   </div>
 
   <div class="card">
-    <h2><span>2. 四大游戏场景无缝切换（含交错混响过渡 · 绝无双 BPM 鼓点打架）</span></h2>
+    <h2>切换场景</h2>
     <div class="scene-grid">
       <button class="scene-btn active" data-scene="sanctuary">
-        <span class="title">🏛️ 圣所 / 工坊 (Sanctuary)</span>
-        <span class="desc">Unified 模式下共享战斗主旋律但抽掉真鼓与重低音；4-Master 模式下切至 96 BPM 圣所母带</span>
+        <span class="title">圣所 / 工坊 · 114 BPM</span>
+        <span class="desc">大提琴独奏，玻璃钟与拨弦应答</span>
       </button>
       <button class="scene-btn" data-scene="combat">
-        <span class="title">⚔️ 常规战斗 (Combat · 118 BPM)</span>
-        <span class="desc">Unified 模式下拍点对齐直接推入真鼓组与贝斯，零换歌无缝进入激战</span>
+        <span class="title">常规战斗 · 114 BPM</span>
+        <span class="desc">沿用圣所拍位，短弓与战鼓接入</span>
       </button>
       <button class="scene-btn" data-scene="boss_calm">
-        <span class="title">👁️ Boss 一阶段 (Boss Calm · 132 BPM)</span>
-        <span class="desc">交错混响冲刷：先抽离旧鼓 → 大教堂湿声承接 → 切入 Boss 合唱/弦乐 → 新战鼓砸入</span>
+        <span class="title">首领 / 审判 · 128 BPM</span>
+        <span class="desc">低铜管与圣咏交替，定音鼓渐强</span>
       </button>
       <button class="scene-btn" data-scene="boss_rage">
-        <span class="title">🔥 Boss 狂暴 (Boss Rage · 144 BPM)</span>
-        <span class="desc">满配哥特圣咏合唱 + 疾速原声战鼓 + 厚重低频爆发</span>
+        <span class="title">首领 / 熔毁 · 139 BPM</span>
+        <span class="desc">高八度弦乐冲刺，战鼓加倍推进</span>
       </button>
     </div>
   </div>
 
   <div class="card">
     <h2>
-      <span>3. 4 轨成品母带实时调音台（实时反映引擎当前自动分层增益，并支持手动 Solo / Mute）</span>
+      <span>分轨监听 · Solo / Mute</span>
       <button class="small" id="btnReset">恢复自动分层</button>
     </h2>
     <div class="mixer" id="mixer"></div>
@@ -169,13 +160,13 @@
 import { SoundManager } from '/src/audio.js';
 import { MusicEngine } from '/src/music_engine.js';
 import { HybridMusicController } from '/src/audio/stem_bgm_player.js';
-import { fetchAudioPackManifest } from '/src/audio/audio_pack_manifest.js';
+const manifestUrl = '/assets/audio/astra_ost/manifest.json';
 
 const STEMS = [
   { id: 'drums',  name: 'Drums',  role: '原声鼓组 / 打击乐' },
   { id: 'bass',   name: 'Bass',   role: '低音 / Sub 贝斯' },
-  { id: 'vocals', name: 'Vocals', role: '圣咏合唱 / 人声' },
-  { id: 'other',  name: 'Other',  role: '主旋律 / 羽管键琴 / 弦乐铜管' },
+  { id: 'vocals', name: 'Vocals', role: '合唱 / 管风琴' },
+  { id: 'other',  name: 'Other',  role: '主旋律 / 拨弦 / 弦乐铜管' },
 ];
 
 let sm = null;
@@ -227,85 +218,26 @@ for (const s of STEMS) {
   });
 }
 
-async function boot() {
-  if (music) {
-    if (!music.playing) music.start();
-    if (sm?.ctx?.state === 'suspended') await sm.ctx.resume();
-    return;
-  }
-  const badge = document.getElementById('statusBadge');
-  badge.textContent = '正在加载 4 轨 AI 成品母带...';
-  sm = new SoundManager({ autoLoadManifest: false });
-  if (sm.ctx?.state === 'suspended') await sm.ctx.resume();
-  const synth = new MusicEngine(sm);
-  music = new HybridMusicController(sm, synth, { initialMode: 'hybrid', arrangement: 'auto' });
-  music.setVolume(parseFloat(document.getElementById('volRange').value));
-  window.__multiStemStudio = { sm, music };
-
-  const manifest = await fetchAudioPackManifest('/assets/audio/manifest.json');
-  sm.applyProductionAudioPack(manifest);
-  await music.loadManifest(manifest, {
-    samples: false,
-    multiStems: '/assets/audio/multi_stems/manifest.json',
-  });
-  music.setIntensityLevel(curLevel);
-  music.setSceneMode('sanctuary');
-  music.start();
-  badge.textContent = '4 轨 AI 母带引擎运行中';
-  document.getElementById('btnStart').textContent = '▶ 运行中';
-}
-
-function selectScene(scene) {
+async function play(scene) {
   curScene = scene;
   document.querySelectorAll('.scene-btn').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
-  if (!music) return;
-  if (scene === 'sanctuary') {
-    music.setSceneMode('sanctuary');
-  } else if (scene === 'combat') {
-    music.setSceneMode('combat');
-  } else if (scene === 'boss_calm') {
-    music.setSceneMode('boss');
-    music.setRage(false);
-  } else if (scene === 'boss_rage') {
-    music.setSceneMode('boss');
-    music.setRage(true);
+  if (!music) {
+    sm = new SoundManager({ autoLoadManifest: false });
+    music = new HybridMusicController(sm, new MusicEngine(sm), { initialMode: 'hybrid', arrangement: 'auto' });
+    window.__multiStemStudio = { sm, music };
+    music.setVolume(Number(document.getElementById('volRange').value));
+    music.loadManifest(null, { multiStems: manifestUrl });
+    music.setIntensityLevel(curLevel);
+    music.pauseVeil(veilOn);
   }
+  music.requestMusicalScene(scene);
+  music.start();
+  if (sm.ctx.state === 'suspended') await sm.ctx.resume();
 }
 
-document.getElementById('btnStart').addEventListener('click', () => boot());
-document.getElementById('btnStop').addEventListener('click', () => {
-  if (!music) return;
-  music.stop();
-  document.getElementById('btnStart').textContent = '▶ 继续播放';
-  document.getElementById('statusBadge').textContent = '已停止';
-});
-document.getElementById('btnLayoutUnified').addEventListener('click', () => {
-  document.getElementById('btnLayoutUnified').classList.add('active');
-  document.getElementById('btnLayoutFour').classList.remove('active');
-  music?.setMultiStemLayout('unified');
-});
-document.getElementById('btnLayoutFour').addEventListener('click', () => {
-  document.getElementById('btnLayoutFour').classList.add('active');
-  document.getElementById('btnLayoutUnified').classList.remove('active');
-  music?.setMultiStemLayout('four_masters');
-});
-document.getElementById('btnEngineMulti').addEventListener('click', () => {
-  document.getElementById('btnEngineMulti').classList.add('active');
-  document.getElementById('btnEngineSynth').classList.remove('active');
-  music?.setAudioMode('hybrid', { persist: false });
-});
-document.getElementById('btnEngineSynth').addEventListener('click', async () => {
-  document.getElementById('btnEngineSynth').classList.add('active');
-  document.getElementById('btnEngineMulti').classList.remove('active');
-  if (music) {
-    await music.loadSamples(sm.audioPackManifest);
-    music.setAudioMode('synth', { persist: false });
-  }
-});
-document.querySelectorAll('.scene-btn').forEach(b => b.addEventListener('click', async () => {
-  if (!music) await boot();
-  selectScene(b.dataset.scene);
-}));
+document.getElementById('btnStart').addEventListener('click', () => play(curScene));
+document.getElementById('btnStop').addEventListener('click', () => music?.stop());
+document.querySelectorAll('.scene-btn').forEach(b => b.addEventListener('click', () => play(b.dataset.scene)));
 document.querySelectorAll('#levelBtns button').forEach(b => b.addEventListener('click', () => {
   curLevel = parseInt(b.dataset.lv, 10);
   document.querySelectorAll('#levelBtns button').forEach(x => x.classList.toggle('active', x === b));
@@ -316,8 +248,6 @@ document.getElementById('btnVeil').addEventListener('click', (e) => {
   e.currentTarget.classList.toggle('active', veilOn);
   music?.pauseVeil(veilOn);
 });
-document.getElementById('btnRiser').addEventListener('click', () => music?.riser(0.95));
-document.getElementById('btnImpact').addEventListener('click', () => music?.impact());
 document.getElementById('volRange').addEventListener('input', (e) => music?.setVolume(parseFloat(e.target.value)));
 document.getElementById('btnReset').addEventListener('click', () => {
   document.querySelectorAll('.solo, .mute').forEach(b => b.classList.remove('active'));
@@ -328,8 +258,12 @@ function poll() {
   requestAnimationFrame(poll);
   const st = music?.getMultiStemStatus();
   if (!st) return;
-  document.getElementById('stTrack').textContent = st.active ? st.trackKey : (music.getAudioMode() === 'synth' ? 'synth (对照)' : '加载中');
-  document.getElementById('stScene').textContent = st.sceneKey;
+  const fallback = music.getStatus().activeSource === 'synth-fallback';
+  const badge = document.getElementById('statusBadge');
+  badge.textContent = !music.playing ? '已停止' : fallback ? '母带加载失败，已回退'
+    : st.trackKey === curScene ? '播放中' : '加载中';
+  document.getElementById('stTrack').textContent = st.trackKey || '—';
+  document.getElementById('stScene').textContent = curScene;
   document.getElementById('stBpm').textContent = st.bpm ? `${st.bpm} BPM` : '—';
   document.getElementById('stBar').textContent = `Bar ${st.bar} · Beat ${st.beat}`;
   document.getElementById('stReady').textContent = `${st.readyTracks.length}/4 (${st.readyTracks.join(', ') || '—'})`;

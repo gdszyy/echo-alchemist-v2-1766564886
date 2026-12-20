@@ -3,6 +3,18 @@ description: "音频系统的架构约定、延迟初始化机制、音效方法
 globs: ["src/audio.js", "src/core.js", "src/music_engine.js", "src/audio/*.js"]
 ---
 
+## 正式 BGM · 《灰烬圣咏》原生四轨
+
+- 游戏启动时由 `src/core.js` 选择 `multiStems: true`。清单为 [astra_ost/manifest.json](../../assets/audio/astra_ost/manifest.json)。默认模式只预解码圣所四轨，不创建可发声的上下文。首次交互后才起播，其他场景按需加载。旧共享清单只给 SoundManager 加载 Foley，调试 reload 也遵守这一边界。未启用多轨的控制器仍支持原来的 `loadManifest(manifest)`。
+- 四条循环源共用一个音频时间戳。32 小节各含四拍，圣所与战斗同为 114 BPM，按上一组的循环位置接续。首领的 ID 不覆盖平静与狂暴的场景选择。跨 BPM 时保留乐句拍位，鼓与低音在独立增益节点上用 96 ms 交叉淡化，旋律沿用长淡化。按新鼓轨首拍触发一次 260 ms 的轻击，通过鼓轨增益，静音或暂停时不触发。混响发送短暂升到 0.23 再归零。常态低通为 18 kHz，危险度最大为 4.2 kHz，暂停面纱仍为 680 Hz。
+- 等待解码时保持静音或保留已在播放的组。先尝试其他可用的完整四轨组，仅当原生路径不可用或手动选择 synth 时启动合成时钟。旧请求完成只能填充缓存，不能重新接管。组装任一源失败需回收已创建的节点。
+- [离线渲染入口](../../tools/astra_bgm_composer/compose_echo_ost.py)使用 64 位 Python、NumPy、SciPy、SoundFile 和 imageio-ffmpeg。执行 `python -X utf8 tools/astra_bgm_composer/compose_echo_ost.py`。V2 仅离线读取 `scratch/bgm_cc0_sources/pool/{vsco2,vcsl,vocal,robj}` 下的 CC0 WAV，不把原采样打入游戏。按录音组校正八度，按力度选层并轮换 take。短弓以 2 ms RMS 的 10% 起振点和峰值校准，门长为谱面时值的 81%。大提琴来自 Cello Section，独奏小提琴来自 Solo Violin。按主奏、伴奏、铜管、合唱、鼓和低音分别做立体声卷积与循环尾音回卷，圣所主奏起音自动压低伴奏 3.5 dB。合并成四轨后共用一次联动峰值保护。清单记录解码后全开叠加的 EBU R128、True Peak、频段能量占比、左右相关性、首尾差和各轨 RMS。分轨试听用[控制台](../../docs/architecture/music_processing/multi_stem_studio_demo.html)。
+- V2.1 在鼓接力与旋律淡化之间为两组总线共同留出余量，进入干湿分流之前生效。前 96 ms 平滑进入，L3 系数 0.78、L5 系数 0.68，淡变进度 62% 后恢复，结束时为 1。稳态不受影响。运行 `python -B -X utf8 tools/astra_bgm_composer/audit_transitions.py` 用 Chrome 离线上下文复测四条跨速路径、L3/L5、每首全部 128 拍，检查干声、包含大教堂卷积的干湿总和、分轨主输出三个位置。四倍过采样覆盖交接后 3.30 秒，包括发送归零后的混响尾声。逐拍读数在 `tmp/codex/REQ-20261220-astra-ost-v21/transitions.json`。
+- 声部自验运行 `python -B -X utf8 tools/astra_bgm_composer/audit_parts.py`。短弓测独立干声，大提琴测每次落点起 80 ms 的主伴奏总线（含空间返回，母带前）。圣所采用 3.5 dB 闪避，额外推子校正限制在 ±2.25 dB，主伴奏差按 73 音的中位值验收。成品自验运行 `python -B -X utf8 tools/astra_bgm_composer/audit_mix.py`，可加 `--listen <目录>` 导出 24 位 FLAC。按 four_masters、L3 与场景增益重建。频谱直接对解码文件做 8192 点 Hann 分析，仅在节拍和分段分析时移除 46 ms 预卷。狂暴第 17–20 小节另验逐小节响度和对第 21–24 小节的响度落差。400 ms 滑窗按单个采样帧步进，覆盖整首狂暴，包括第 16 小节向蓄力段的衔接与循环接缝。
+- `node tests/validate_v22x_bgm_multi_stem.mjs` 调用独立的 Python 解码校验和项目硬件 GPU Chrome 入口。门禁含实际游戏的首个 BGM 信号、8 秒启动观察、旧资源请求、首领事件、试听台及节点回收。首声时间为本地浏览器观测，不等于线上网络时延。
+
+下文关于单轨、合成器和采样编排的规范适用于未启用原生四轨的兼容入口。
+
 ## Phase 8 · v2 采样与 64 小节编排
 
 - 默认 `auto` 在 v2 的真乐器、主旋律、Layered、Modern 组合且工作集就绪时进入 `macro64`。同一演奏中的混音切换不重置拍序。显式 `phrase16` 可复查原谱，`macro64` 可让 Classic 与 Modern 比较同一份总谱。母带、合成器和未就绪的采样库不强开新编排。

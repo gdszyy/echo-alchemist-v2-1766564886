@@ -4,6 +4,10 @@
 > 日期：2026-06-24
 > 目的：把外部节奏塔防项目中可迁移的音乐系统方法论，沉淀为 Echo Alchemist V2 的音乐处理入口。
 
+## 正式游戏音乐 · 灰烬圣咏
+
+[Astra 6.3 原创编曲原生 4 轨母带试听台](multi_stem_studio_demo.html)支持四场景、L0–L5、暂停面纱、独奏和静音。由项目根目录的本地服务打开。[32 小节总谱](../../../tools/astra_bgm_composer/score.py)、[离线母带渲染](../../../tools/astra_bgm_composer/compose_echo_ost.py)、[交付清单和解码测量](../../../assets/audio/astra_ost/manifest.json)与[播放规范](../../../.cursor/rules/audio.md)对应同一版音频。
+
 ## 64 小节曲式与鼓组试听
 
 打开[曲式与鼓组](./dark_alchemy_music_layer_demo.html#macroControls)，选真乐器主旋律和战斗 L5。点「驱动」「高潮」「回落」「蓄势」「爆发」会在下一小节跳到第 17、33、49、57、61 小节。点「呈示」回到第 1 小节。进度显示当前实际小节，等待落点时单独显示目标。

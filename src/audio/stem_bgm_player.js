@@ -191,13 +191,10 @@ export class StemBgmPlayer {
         this._lastFadeOutCurve = null;
         this._disconnectedVoiceCount = 0;
         this._pendingResumeActivate = null;
-        this.multiStem = new MultiStemLayerEngine(this, { fetchImpl: this._fetch });
+        this.multiStem = new MultiStemLayerEngine(this, { fetchImpl: this._fetch, opening: options.opening });
     }
 
-    /**
-     * 装载 4 轨 AI 拆轨成品母带清单（assets/audio/multi_stems/manifest.json），
-     * 缺失或失败时静默回退单轨 MP3，零 404 / 零抛错。
-     */
+    // Native manifest loading is separate from single-track pack preloading.
     loadMultiStemManifest(manifestOrUrl = MULTI_STEM_MANIFEST_URL) {
         if (this.disposed || !this.multiStem) return Promise.resolve(null);
         return this.multiStem.loadManifest(manifestOrUrl);
@@ -309,7 +306,7 @@ export class StemBgmPlayer {
         this._desiredScene = key;
         this._desiredBossId = bossId || null;
 
-        // 优先走 4 轨 AI 拆轨成品母带引擎（样本级同步垂直分层 + 交错混响过渡）
+        // 优先走 4 轨原生母带引擎（样本级同步垂直分层 + 交错混响过渡）
         if (!bossId && this.multiStem?.loaded && this.multiStem.hasReadyScene(key)) {
             if (this.activeVoice) this._fadeOutSingleActive(fade, { atTime });
             const ok = this.multiStem.activateScene(key, { crossfadeSec: fade, atTime });
@@ -471,7 +468,8 @@ export class StemBgmPlayer {
 
     stop(fadeSec = 0.35) {
         this._pendingResumeActivate = null;
-        this.fadeOutActive(fadeSec, { allowShortStop: true });
+        this.multiStem?.stop(fadeSec);
+        this._fadeOutSingleActive(fadeSec, { allowShortStop: true });
     }
 
     setVolume(v) {
@@ -499,6 +497,10 @@ export class StemBgmPlayer {
 
     _applyFilterState() {
         if (!this.ctx || !this.sceneFilter || !this.warmthEq) return;
+        if (this.multiStem?.isActive()) {
+            this.multiStem.refreshTone();
+            return;
+        }
         const now = this.ctx.currentTime;
         const dangerCutoff = this._danger > 0.30
             ? Math.max(2600, 13600 - Math.pow((this._danger - 0.30) / 0.70, 1.15) * 10800)
@@ -602,7 +604,7 @@ export class HybridMusicController {
             this.effectiveProfile=profile.id;
             this._reconcileHeartbeat();
         };
-        this.stems = new StemBgmPlayer(soundManager, { fetchImpl: options.fetchImpl, destination:synthEngine.mix.input });
+        this.stems = new StemBgmPlayer(soundManager, { fetchImpl: options.fetchImpl, destination: synthEngine.mix.input, opening: options.opening });
         synthEngine.controlled=true;
         synthEngine.stemSources=()=>{
             const single = this.stems.fadingVoices.size + Number(!!this.stems.activeVoice);
@@ -644,6 +646,8 @@ export class HybridMusicController {
             ? options.initialMode
             : getAudioPackMode();
 
+        this._nativeState = 'off'; // off | loading | ready | failed
+        this._nativeRequest = 0;
         this.playing = false;
         this.sceneMode = 'sanctuary'; // 'sanctuary' | 'combat' | 'boss'
         this._bossRage = false;
@@ -661,18 +665,9 @@ export class HybridMusicController {
             this.sm.music=this;
         }
 
-        // 当某个分轨（或 4 轨 AI 母带）在后台异步解码完成后，如果刚好处于对应场景且开启混合模式，自动平滑升级到分轨
         this.stems._onStemReadyCallback = url => {
-            if (!this.playing || this.mode !== 'hybrid' || this.arrangement !== 'auto') return;
+            if (!this.playing || this.mode !== 'hybrid' || this.arrangement !== 'auto' || this._nativeState !== 'off') return;
             const canonical = this.getCanonicalStemKey();
-            if (typeof url === 'string' && url.startsWith('multi_stem:')) {
-                const trackKey = url.slice('multi_stem:'.length);
-                const expected = this.stems.multiStem?.resolveTrackKeyForScene(canonical);
-                if (!this._bossId && expected === trackKey) {
-                    this._reconcilePlayback(1.45);
-                }
-                return;
-            }
             const desired=this.stems.resolveStemEntry(canonical,this._bossId);
             if (desired?.url===url) {
                 this._reconcilePlayback(1.45);
@@ -692,25 +687,57 @@ export class HybridMusicController {
     // is bound by SoundManager; isolated arrangers may opt in separately.
     async loadManifest(manifest, {samples = manifest === this.sm.audioPackManifest ||
         ('_appliedPackSource' in this.sm && manifest === this.sm._appliedPackSource), multiStems = false} = {}) {
-        if (samples && !this.disposed) this.samplesReady = this.loadSamples(manifest);
-        const jobs = [this.stems.loadManifest(manifest)];
-        if (multiStems && !this.disposed) {
-            jobs.push(this.stems.loadMultiStemManifest(typeof multiStems === 'string' || typeof multiStems === 'object' ? multiStems : MULTI_STEM_MANIFEST_URL));
-        }
-        await Promise.all(jobs);
-        if (this.playing && !this.disposed) {
-            this._reconcilePlayback(1.35);
+        if (this.disposed) return this.getStatus();
+        if (multiStems) {
+            await this.loadMultiStemManifest(multiStems === true ? MULTI_STEM_MANIFEST_URL : multiStems);
+        } else if (this._nativeState === 'off') {
+            if (samples) this.samplesReady = this.loadSamples(manifest);
+            await this.stems.loadManifest(manifest);
+            if (this.playing && !this.disposed) this._reconcilePlayback(1.35);
         }
         return this.getStatus();
     }
 
-    loadMultiStemManifest(manifestOrUrl = MULTI_STEM_MANIFEST_URL) {
-        return this.stems.loadMultiStemManifest(manifestOrUrl).then((res) => {
-            if (res && this.playing && this.mode === 'hybrid' && this.arrangement === 'auto' && !this.disposed) {
-                this._reconcilePlayback(1.35);
-            }
-            return res;
-        });
+    async loadMultiStemManifest(manifestOrUrl = MULTI_STEM_MANIFEST_URL) {
+        if (this.disposed) return null;
+        this._nativeState = 'loading';
+        const request = ++this._nativeRequest;
+        const data = await this.stems.loadMultiStemManifest(manifestOrUrl);
+        if (request !== this._nativeRequest || this.disposed) return null;
+        this._nativeState = data ? 'ready' : 'failed';
+        if (data && this.mode === 'hybrid') {
+            await this._prepareNative(this.getCanonicalStemKey());
+        } else if (this.playing) {
+            this._reconcilePlayback();
+        }
+        return data;
+    }
+
+    async _prepareNative(key) {
+        const request = ++this._nativeRequest;
+        const engine = this.stems.multiStem;
+        const track = await engine.prepareScene(key);
+        if (this.disposed || request !== this._nativeRequest || key !== this.getCanonicalStemKey()) return;
+        if (!track && !engine.isActive()) this._nativeState = 'failed';
+        if (!this.playing || this.mode !== 'hybrid') return;
+        if (track) this._playNative(track === engine.resolveTrackKeyForScene(key) ? key : track);
+        else if (!engine.isActive()) this._reconcilePlayback();
+    }
+
+    _playNative(key) {
+        const engine = this.stems.multiStem;
+        if (!engine.activateScene(key)) {
+            // A partial Web Audio group must never take ownership. Treat it as
+            // an unavailable scene and exhaust the remaining native choices.
+            const track = engine.resolveTrackKeyForScene(key);
+            if (track) engine.failedTracks.add(track);
+            if (!engine.isActive()) this._prepareNative(this.getCanonicalStemKey());
+            return;
+        }
+        if (this.stems.activeVoice) this.stems._fadeOutSingleActive(.35);
+        if (this.synth.isPlaying()) this.synth.stop();
+        this.effectiveProfile = key;
+        this.stems.onStemStarted?.(this.sm.ctx.currentTime);
     }
 
     applyBedMix(stemKey, stem, fade, fadeAt) {
@@ -729,6 +756,18 @@ export class HybridMusicController {
             this.rageBuild=null;
         }
         const stemKey = this.getCanonicalStemKey();
+        // The native transport is the four AudioBufferSources themselves.
+        // Never start a silent synth sequencer or schedule a fallback while decoding.
+        if (this.mode === 'hybrid' && this._nativeState === 'loading') return;
+        if (this.mode === 'hybrid' && this._nativeState === 'ready') {
+            if (this.stems.multiStem.hasReadyScene(stemKey)) {
+                this._nativeRequest++;
+                this._playNative(stemKey);
+            } else {
+                this._prepareNative(stemKey);
+            }
+            return;
+        }
         const requested = Number(crossfadeSec);
         const fade = Math.max(
             MIN_CROSSFADE_SEC,
@@ -741,7 +780,7 @@ export class HybridMusicController {
         // A scheduled pickup does not own the clock yet. Cancel its automation
         // at the same instant as the source, not at the replacement downbeat.
         const now=this.sm.ctx.currentTime;
-        const seamless=this.director.transitionMode==='seamless';
+        const seamless=this.director.transitionMode==='seamless' && this._nativeState === 'off';
         const pendingPickup=seamless && !landing && this.stems.activeVoice?.startedAt>now &&
             this.stems.activeVoice.scorePickup;
         if (pendingPickup) {
@@ -769,12 +808,10 @@ export class HybridMusicController {
         const hadActiveStem = this.stems.isStemActive();
         let stem=false;
         let fadeAt;
-        if (this.mode==='hybrid' && this.arrangement==='auto') {
-            const useMultiBeat = !this._bossId && this.stems.multiStem?.loaded && this.stems.multiStem.hasReadyScene(stemKey) && !pickup && !landing;
-            const activateAt = useMultiBeat ? undefined : boundary.when;
-            stem=this.stems.activateScene(stemKey,{bossId:this._bossId,crossfadeSec:fade,atTime:activateAt});
+        if (this.mode==='hybrid' && this.arrangement==='auto' && this._nativeState === 'off') {
+            stem=this.stems.activateScene(stemKey,{bossId:this._bossId,crossfadeSec:fade,atTime:boundary.when});
             if (stem && pickup && this.stems.activeVoice) this.stems.activeVoice.scorePickup=true;
-            fadeAt = useMultiBeat ? this.sm.ctx.currentTime : (stem || hadActiveStem || start ? boundary.when : this.sm.ctx.currentTime);
+            fadeAt = stem || hadActiveStem || start ? boundary.when : this.sm.ctx.currentTime;
         } else {
             // A manual source toggle is immediate. Reuse the exact timestamp
             // accepted by the outgoing voice, even across a render quantum.
@@ -854,6 +891,7 @@ export class HybridMusicController {
     }
 
     _engineScore() {
+        if (this.mode === 'hybrid' && this._nativeState !== 'off') return false;
         return (this.getScoreMode()==='leitmotif' || this.director.transitionMode==='seamless') &&
             !this.stems.isStemActive() && !this.director.profile.hybridSafe;
     }
@@ -974,7 +1012,7 @@ export class HybridMusicController {
             // A direct scene selection already has its own downbeat. During an
             // established calm section, give the rise four full bars instead (synth/single-stem).
             // Multi-stem studio masters use immediate beat-aligned staggered handoff.
-            if (on && !this.stems.multiStem?.isActive() && this.director.profile.scene==='boss_calm' && !this.transport.queue.has('profile')) {
+            if (on && this._nativeState === 'off' && !this.stems.multiStem?.isActive() && this.director.profile.scene==='boss_calm' && !this.transport.queue.has('profile')) {
                 const build=this.director.transitions.request('fx.4barRiser',{landDrop:true});
                 if (build) {
                     this.rageBuild=build;
@@ -1222,7 +1260,8 @@ export class HybridMusicController {
         const stemStatus = this.stems.getStatus();
         const activeSource = this.mode === 'synth'
             ? 'synth'
-            : (stemStatus.isStemActive ? 'stem' : 'synth-fallback');
+            : stemStatus.isStemActive ? 'stem'
+            : this.playing && !this.synth.isPlaying() ? 'loading' : 'synth-fallback';
         return {
             mode: this.mode,
             playing: this.playing,

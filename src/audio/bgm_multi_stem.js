@@ -1,18 +1,5 @@
-/**
- * src/audio/bgm_multi_stem.js — 4-Stem AI-Separated Studio Master Adaptive BGM Engine
- *
- * Drives 4 sample-locked studio stems (`drums`, `bass`, `vocals`, `other`) per scene
- * separated offline via Demucs v4 (`htdemucs`) with:
- *   1. Vertical Intensity Layering (L0–L5) + Unified Sanctuary↔Combat mode (ZERO song switch
- *      between Sanctuary and Combat; real studio drums & bass drop in cleanly on beat).
- *   2. Staggered Cinematic Reverb-Wash Horizontal Transitions across BPM changes (outgoing
- *      drums/bass duck out BEFORE incoming drums enter, preventing two-BPM trainwrecks).
- *   3. Pause Veil (smooth 680 Hz LPF + drum pull-back + cathedral wash while clock runs).
- *   4. Per-stem Solo / Mute / Gain override API for real-time audition workbench.
- *   5. Zero AudioNode leaks: every retired 4-stem group stops & disconnects cleanly.
- */
-
-export const MULTI_STEM_MANIFEST_URL = 'assets/audio/multi_stems/manifest.json';
+// Native, sample-aligned pre-mix buses. Only the requested scene is decoded.
+export const MULTI_STEM_MANIFEST_URL = 'assets/audio/astra_ost/manifest.json';
 export const MULTI_STEM_NAMES = Object.freeze(['drums', 'bass', 'vocals', 'other']);
 
 const DEFAULT_SCENE_GAIN = {
@@ -21,6 +8,25 @@ const DEFAULT_SCENE_GAIN = {
     boss_calm: 0.86,
     boss_rage: 0.90,
 };
+
+const RHYTHM_HANDOFF_SEC = .096;
+
+// Reserve headroom for the *sum* of the two arrangements, including the
+// interval where the new drums are at full strength under both melodies.
+// The trim precedes the dry/wet split. No dynamics processor on a steady stem.
+function reserveOverlap(node, start, fade, level, interrupted = false) {
+    const gain = node.gain;
+    if (!interrupted) gain.setValueAtTime(1, start);
+    else if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(start);
+    else {
+        gain.cancelScheduledValues(start);
+        gain.setValueAtTime(gain.value, start);
+    }
+    const trim = .78 - .05 * Math.max(0, level - 3);
+    gain.linearRampToValueAtTime(trim, start + RHYTHM_HANDOFF_SEC);
+    gain.setValueAtTime(trim, start + fade * .62);
+    gain.linearRampToValueAtTime(1, start + fade);
+}
 
 function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
@@ -60,8 +66,8 @@ export function resolveMultiStemMix(sceneKey, level = 3, layout = 'unified') {
             return {
                 trackKey: 'combat',
                 gains: { drums: 0.0, bass: bassScale, vocals: vocalsScale, other: 0.82 },
-                lpfHz: [4200, 5000, 5800, 6600, 7600, 8800][lv],
-                reverbSend: 0.24,
+                lpfHz: 18000,
+                reverbSend: 0,
             };
         }
         return {
@@ -72,8 +78,8 @@ export function resolveMultiStemMix(sceneKey, level = 3, layout = 'unified') {
                 vocals: [0.60, 0.72, 0.84, 0.95, 1.02, 1.10][lv],
                 other: [0.82, 0.88, 0.94, 1.00, 1.04, 1.08][lv],
             },
-            lpfHz: [6500, 9000, 12000, 15500, 18000, 20000][lv],
-            reverbSend: 0.20,
+            lpfHz: 18000,
+            reverbSend: 0,
         };
     }
 
@@ -86,8 +92,8 @@ export function resolveMultiStemMix(sceneKey, level = 3, layout = 'unified') {
                 vocals: [0.65, 0.78, 0.88, 0.98, 1.08, 1.16][lv],
                 other: [0.85, 0.90, 0.96, 1.00, 1.04, 1.08][lv],
             },
-            lpfHz: [7800, 10800, 14200, 17500, 20000, 20000][lv],
-            reverbSend: 0.16,
+            lpfHz: 18000,
+            reverbSend: 0,
         };
     }
 
@@ -100,12 +106,12 @@ export function resolveMultiStemMix(sceneKey, level = 3, layout = 'unified') {
                 vocals: [0.70, 0.82, 0.94, 1.05, 1.12, 1.20][lv],
                 other: [0.86, 0.92, 0.98, 1.02, 1.06, 1.10][lv],
             },
-            lpfHz: [10000, 13000, 16500, 20000, 20000, 20000][lv],
-            reverbSend: 0.13,
+            lpfHz: 18000,
+            reverbSend: 0,
         };
     }
 
-    // Default: combat (118 BPM)
+    // Default: combat
     return {
         trackKey: 'combat',
         gains: {
@@ -114,9 +120,42 @@ export function resolveMultiStemMix(sceneKey, level = 3, layout = 'unified') {
             vocals: [0.48, 0.62, 0.78, 0.92, 1.05, 1.18][lv],
             other: [0.84, 0.90, 0.96, 1.00, 1.04, 1.08][lv],
         },
-        lpfHz: [7200, 11000, 15500, 20000, 20000, 20000][lv],
-        reverbSend: [0.20, 0.17, 0.14, 0.11, 0.11, 0.10][lv],
+        lpfHz: 18000,
+        reverbSend: 0,
     };
+}
+
+async function decodeGroup(entry, prefix, request, decoder) {
+    const pairs = await Promise.all(MULTI_STEM_NAMES.map(async name => {
+        const raw = entry.stems?.[name]?.url;
+        if (!raw) throw new Error(`Missing stem ${name}`);
+        const url = prefix && !raw.startsWith('/') && !/^https?:/i.test(raw) ? prefix + raw : raw;
+        const response = await request(url, { priority: 'high' });
+        if (!response?.ok) throw new Error(`Cannot load ${url}`);
+        return [name, await decoder.decodeAudioData(await response.arrayBuffer())];
+    }));
+    const map = Object.fromEntries(pairs);
+    if (pairs.some(([, buf]) => !buf?.duration || buf.length !== map.other.length ||
+        buf.sampleRate !== map.other.sampleRate || buf.duration !== map.other.duration)) {
+        throw new Error('Unaligned stem buffers');
+    }
+    return map;
+}
+
+// Fetch and decode only the opening quartet. No live context, sound, or
+// scheduling until the user's gesture. The controller takes ownership once.
+export async function prepareOpeningMusic() {
+    if (typeof OfflineAudioContext !== 'function') return null;
+    try {
+        const response = await fetch(MULTI_STEM_MANIFEST_URL, { priority: 'high' });
+        if (!response.ok) return null;
+        const manifest = await response.json();
+        const decoder = new OfflineAudioContext(2, 1, 44100);
+        const buffers = decodeGroup(manifest.tracks.sanctuary, '', fetch, decoder).catch(() => null);
+        return { manifest, buffers };
+    } catch {
+        return null;
+    }
 }
 
 export class MultiStemLayerEngine {
@@ -125,12 +164,13 @@ export class MultiStemLayerEngine {
         this.ctx = stemPlayer?.ctx || null;
         this._fetch = options.fetchImpl || stemPlayer?._fetch || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
 
+        this._opening = options.opening;
         this.manifest = null;
         this.loaded = false;
         this.disposed = false;
         this.generation = 0;
 
-        this.layout = 'unified'; // 'unified' | 'four_masters'
+        this.layout = 'four_masters'; // 'unified' | 'four_masters'
         this.intensityLevel = 3;
         this.sceneKey = 'sanctuary';
         this.pauseVeil = false;
@@ -148,19 +188,28 @@ export class MultiStemLayerEngine {
             muted: { drums: false, bass: false, vocals: false, other: false },
             gains: { drums: null, bass: null, vocals: null, other: null },
         };
-        this._lastMix = resolveMultiStemMix('sanctuary', 3, 'unified');
-        this._washTimer = null;
+        this._lastMix = resolveMultiStemMix('sanctuary', 3, this.layout);
     }
 
     async loadManifest(manifestOrUrl = MULTI_STEM_MANIFEST_URL) {
         if (this.disposed) return null;
         const gen = ++this.generation;
+        this.loaded = false;
+        this.manifest = null;
+        this.trackBuffers.clear();
         this.trackPromises.clear();
         this.failedTracks.clear();
 
+        const opening = this._opening;
+        this._opening = null;
+        const warm = opening && manifestOrUrl === MULTI_STEM_MANIFEST_URL ? await opening : null;
+        if (this.disposed || gen !== this.generation) return null;
+        this._openingBuffers = warm?.buffers;
         let data = null;
         this._rootPrefix = typeof manifestOrUrl === 'string' && manifestOrUrl.startsWith('/') ? '/' : '';
-        if (manifestOrUrl && typeof manifestOrUrl === 'object' && manifestOrUrl.tracks) {
+        if (warm) {
+            data = warm.manifest;
+        } else if (manifestOrUrl && typeof manifestOrUrl === 'object' && manifestOrUrl.tracks) {
             data = manifestOrUrl;
         } else if (typeof manifestOrUrl === 'string' && this._fetch) {
             try {
@@ -179,20 +228,20 @@ export class MultiStemLayerEngine {
             this.layout = data.defaultLayout;
         }
 
-        // Priority preload: combat first (serves both Sanctuary & Combat in unified layout)
-        const priorityOrder = ['combat', 'boss_calm', 'boss_rage', 'sanctuary'];
-        const firstReady = await this._loadTrack('combat');
-        // Background preload remaining tracks sequentially to avoid bandwidth spike
-        Promise.resolve().then(async () => {
-            for (const key of priorityOrder.slice(1)) {
-                if (this.disposed || gen !== this.generation) break;
-                if (this.manifest?.tracks?.[key]) {
-                    await this._loadTrack(key);
-                }
-            }
-        }).catch(() => {});
+        return data;
+    }
 
-        return firstReady ? this.manifest : null;
+    async prepareScene(sceneKey) {
+        const gen = this.generation;
+        const key = this.resolveTrackKeyForScene(sceneKey);
+        if (key && await this._loadTrack(key)) return key;
+        // Prefer the surviving group to a mid-game change of soundtrack.
+        if (this.activeGroup || this.disposed || gen !== this.generation) return null;
+        for (const other of ['sanctuary', 'combat', 'boss_calm', 'boss_rage']) {
+            if (this.hasManifestTrack(other) && await this._loadTrack(other)) return other;
+            if (this.disposed || gen !== this.generation) return null;
+        }
+        return null;
     }
 
     hasManifestTrack(trackKey) {
@@ -224,26 +273,16 @@ export class MultiStemLayerEngine {
 
         const gen = this.generation;
         const entry = this.manifest.tracks[trackKey];
-        const p = Promise.all(
-            MULTI_STEM_NAMES.map(async (name) => {
-                const rawUrl = entry.stems?.[name]?.url;
-                if (!rawUrl) throw new Error(`Missing stem url ${trackKey}/${name}`);
-                const url = (this._rootPrefix && !rawUrl.startsWith('/') && !/^https?:\/\//i.test(rawUrl))
-                    ? (this._rootPrefix + rawUrl)
-                    : rawUrl;
-                const res = await this._fetch(url);
-                if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 'ERR'} ${url}`);
-                const ab = await res.arrayBuffer();
-                const buf = await this.ctx.decodeAudioData(ab);
-                return [name, buf];
-            })
-        ).then((pairs) => {
+        const warm = trackKey === 'sanctuary' ? this._openingBuffers : null;
+        if (warm) this._openingBuffers = null;
+        const decode = () => decodeGroup(entry, this._rootPrefix, this._fetch, this.ctx);
+        const pending = warm ? warm.then(buffers => {
             if (this.disposed || gen !== this.generation) return null;
-            const map = Object.fromEntries(pairs);
+            return buffers || decode();
+        }) : decode();
+        const p = pending.then(map => {
+            if (this.disposed || gen !== this.generation) return null;
             this.trackBuffers.set(trackKey, map);
-            if (typeof this.player?._onStemReadyCallback === 'function') {
-                this.player._onStemReadyCallback(`multi_stem:${trackKey}`, map);
-            }
             return map;
         }).catch(() => {
             if (gen === this.generation) this.failedTracks.add(trackKey);
@@ -261,9 +300,10 @@ export class MultiStemLayerEngine {
         const now = this.ctx.currentTime;
         if (!group || !group.bpm) return now + minLeadSec;
         const beatSec = 60 / group.bpm;
-        const elapsed = Math.max(0, now - group.startedAt);
+        const origin = group.startedAt + (this.manifest?.firstBeatSec || 0);
+        const elapsed = Math.max(0, now - origin);
         const nextBeatIdx = Math.ceil((elapsed + minLeadSec) / beatSec);
-        const target = group.startedAt + nextBeatIdx * beatSec;
+        const target = origin + nextBeatIdx * beatSec;
         // Never delay more than 1 beat (snappy game feel)
         return Math.min(now + beatSec + 0.02, Math.max(now + minLeadSec, target));
     }
@@ -273,6 +313,8 @@ export class MultiStemLayerEngine {
         const solo = this._overrides.solo;
         for (const name of MULTI_STEM_NAMES) {
             let g = this._overrides.gains[name] != null ? this._overrides.gains[name] : (mix.gains[name] ?? 1);
+            // Let the audition desk inspect a part even at a silent L0.
+            if (solo === name && this._overrides.gains[name] == null && g === 0) g = 1;
             if (this.pauseVeil && name === 'drums') g *= 0.22;
             if (this._overrides.muted[name]) g = 0;
             if (solo && solo !== name) g = 0;
@@ -300,13 +342,60 @@ export class MultiStemLayerEngine {
         if (!this.ctx || !this.player) return;
         const t = when ?? this.ctx.currentTime;
         const tau = Math.max(0.03, rampSec / 3);
-        const targetLpf = this.pauseVeil ? 680 : (mix.lpfHz ?? 18000);
-        const targetRev = this.pauseVeil ? 0.32 : (mix.reverbSend ?? 0.12);
-        if (this.player.sceneFilter && !this.player._ducked && !(this.player._danger > 0.30)) {
-            safeTarget(this.player.sceneFilter.frequency, targetLpf, t, tau);
+        const danger = this.player._danger;
+        const cutoff = danger > .30 ? Math.max(4200, 13600 - ((danger-.30)/.70)**1.15*9400) : mix.lpfHz;
+        safeTarget(this.player.sceneFilter.frequency, this.pauseVeil ? 680 : cutoff, t, tau);
+    }
+
+    refreshTone() {
+        this._applyBusTone(this._lastMix, this.ctx.currentTime);
+    }
+
+    _bridge(startAt, crossTempo) {
+        const send = this.player.reverbSend?.gain;
+        if (!send || !this.ctx) return;
+        if (!this.activeGroup) {
+            send.cancelScheduledValues(this.ctx.currentTime);
+            send.setValueAtTime(0, this.ctx.currentTime);
         }
-        if (this.player.reverbSend) {
-            safeTarget(this.player.reverbSend.gain, targetRev, t, tau);
+        // Schedule both endpoints on the audio clock so a suspended tab cannot
+        // leave a permanent send. Re-targeting cancels the previous bridge.
+        safeTarget(send, 0, this.ctx.currentTime, .04);
+        if (crossTempo) {
+            send.setTargetAtTime(.23, startAt, .025);
+            send.setTargetAtTime(0, startAt + .62, .10);
+            send.setValueAtTime(0, startAt + 1.42);
+        }
+    }
+
+    _downbeat(buffer, destination, startAt, offset) {
+        // A short strike from the incoming recording, routed through drum
+        // mute/solo and the scene filter. Never fetch a separate transition cue.
+        const source = this.ctx.createBufferSource();
+        const envelope = this.ctx.createGain();
+        const release = () => {
+            source.onended = null;
+            source.disconnect();
+            envelope.disconnect();
+        };
+        try {
+            source.buffer = buffer;
+            envelope.gain.setValueAtTime(0, startAt);
+            envelope.gain.linearRampToValueAtTime(.38, startAt + .014);
+            envelope.gain.exponentialRampToValueAtTime(.0001, startAt + .25);
+            source.connect(envelope);
+            envelope.connect(destination);
+            source.onended = release;
+            source.start(startAt, offset);
+            source.stop(startAt + .26);
+            return () => {
+                if (!source.onended) return;
+                try { source.stop(); } catch { /* already ended */ }
+                release();
+            };
+        } catch {
+            release();
+            return null;
         }
     }
 
@@ -319,7 +408,7 @@ export class MultiStemLayerEngine {
         if (!trackKey) return false;
 
         // Same underlying 4-stem master already running → pure vertical layer morph (ZERO song switch!)
-        if (this.activeGroup && this.activeGroup.trackKey === trackKey) {
+        if (this.activeGroup && this.activeGroup.trackKey === trackKey && this.activeGroup.generation === this.generation) {
             this.activeGroup.sceneKey = key;
             const when = atTime ?? (beatAligned ? this._nextBeatTime(this.activeGroup, 0.04) : this.ctx.currentTime);
             const ramp = key === 'sanctuary' ? 0.95 : 0.48;
@@ -333,50 +422,49 @@ export class MultiStemLayerEngine {
             return false;
         }
 
-        if (this.ctx.state === 'suspended') {
-            if (typeof this.ctx.resume === 'function') {
-                this.ctx.resume().catch(() => {});
-            }
-            if (this.ctx.state === 'suspended') return false;
-        }
+        // BufferSource starts are valid on a suspended audio clock. A user
+        // gesture can resume it later without allocating a second group.
+        if (this.ctx.state === 'suspended') this.ctx.resume?.().catch(() => {});
 
         const now = this.ctx.currentTime;
-        const startAt = atTime != null ? Math.max(now, atTime) : (this.activeGroup && beatAligned ? this._nextBeatTime(this.activeGroup, 0.04) : now + 0.05);
+        const startAt = atTime != null ? Math.max(now, atTime) : (this.activeGroup && beatAligned ? this._nextBeatTime(this.activeGroup, 0.04) : now + 0.018);
         const fade = Math.max(0.8, Number.isFinite(crossfadeSec) ? crossfadeSec : 1.35);
 
-        // Staggered Cinematic Reverb-Wash Horizontal Transition:
-        // Outgoing drums/bass exit early (0.36s) so two BPMs NEVER clash;
-        // outgoing melody blooms briefly into Cathedral Reverb wash while incoming melody enters.
-        const hadPrev = !!this.activeGroup;
-        if (hadPrev) {
-            this.fadeOutActive(fade, { atTime: startAt, staggered: true });
-            if (this.player.reverbSend) {
-                safeTarget(this.player.reverbSend.gain, 0.36, startAt, 0.14);
-                if (this._washTimer) clearTimeout(this._washTimer);
-                this._washTimer = setTimeout(() => {
-                    this._washTimer = null;
-                    if (!this.disposed && this.activeGroup) {
-                        this._applyBusTone(this._lastMix, this.ctx.currentTime, 0.7);
-                    }
-                }, Math.round((fade * 0.65 + Math.max(0, startAt - now)) * 1000));
-                if (typeof this._washTimer.unref === 'function') this._washTimer.unref();
-            }
-        }
-
+        const previous = this.activeGroup;
         const trackMeta = this.manifest.tracks[trackKey];
+        const crossTempo = previous && previous.bpm !== trackMeta.bpm;
+        const duration = bufs.other.duration;
+        // In the shared grid transfer the exact sample phase. When changing
+        // tempo retain the harmonic position, but avoid two competing kicks.
+        const downbeat = this.manifest.firstBeatSec || 0;
+        const position = previous ? Math.max(0, startAt - previous.startedAt) % previous.duration : 0;
+        const offset = crossTempo
+            ? ((position-downbeat) * previous.bpm/trackMeta.bpm + downbeat + duration) % duration
+            : position;
         const trackGain = trackMeta?.gain ?? DEFAULT_SCENE_GAIN[trackKey] ?? 0.85;
         const groupGain = this.ctx.createGain();
+        const rhythmGain = this.ctx.createGain();
+        const overlapGain = this.ctx.createGain();
         const eff = this._computeEffectiveGains(mix);
-
+        const stems = {};
+        let cancelStrike;
         try {
-            groupGain.gain.setValueAtTime(0.0001, startAt);
-            groupGain.gain.linearRampToValueAtTime(trackGain, startAt + (hadPrev ? fade * 0.75 : 0.25));
-            groupGain.connect(this.player.subHpf);
+            // Keep the beat independent of the much slower melodic crossfade.
+            for (const node of [groupGain, rhythmGain]) {
+                const duration = crossTempo && node === rhythmGain ? RHYTHM_HANDOFF_SEC : fade;
+                node.gain.setValueAtTime(0, startAt);
+                if (previous) {
+                    node.gain.linearRampToValueAtTime(trackGain * .707, startAt + duration/2);
+                }
+                node.gain.linearRampToValueAtTime(trackGain, startAt + (previous ? duration : .20));
+                node.connect(overlapGain);
+            }
+            overlapGain.connect(this.player.sceneFilter);
 
-            const stems = {};
             for (const name of MULTI_STEM_NAMES) {
                 const source = this.ctx.createBufferSource();
                 const gainNode = this.ctx.createGain();
+                stems[name] = { source, gainNode, targetGain: eff[name] };
                 source.buffer = bufs[name];
                 source.loop = true;
                 if (trackMeta?.loopStart > 0) source.loopStart = trackMeta.loopStart;
@@ -384,36 +472,51 @@ export class MultiStemLayerEngine {
                     source.loopEnd = Math.min(trackMeta.loopEnd, bufs[name].duration || trackMeta.loopEnd);
                 }
 
-                // Staggered entrance on cross-BPM transition: melody enters first, drums/bass 0.30s later
                 const isRhythm = name === 'drums' || name === 'bass';
-                if (hadPrev && isRhythm && eff[name] > 0.001) {
-                    gainNode.gain.setValueAtTime(0.0001, startAt);
-                    safeTarget(gainNode.gain, eff[name], startAt + 0.30, 0.18);
-                } else {
-                    gainNode.gain.setValueAtTime(eff[name], startAt);
-                }
-
+                gainNode.gain.setValueAtTime(eff[name], startAt);
                 source.connect(gainNode);
-                gainNode.connect(groupGain);
-                source.start(startAt, 0);
-                stems[name] = { source, gainNode, targetGain: eff[name] };
+                gainNode.connect(isRhythm ? rhythmGain : groupGain);
+                source.start(startAt, offset);
             }
 
+            if (crossTempo && eff.drums > 0 && !this.pauseVeil) {
+                cancelStrike = this._downbeat(bufs.drums, stems.drums.gainNode, startAt, downbeat);
+            }
+            this._bridge(startAt, crossTempo);
+            this._applyBusTone(mix, now, .08);
+            if (previous) {
+                reserveOverlap(overlapGain, startAt, fade, this.intensityLevel);
+                reserveOverlap(previous.overlapGain, startAt, fade, this.intensityLevel,
+                    previous.fadeEnd > startAt);
+                this.fadeOutActive(fade, { atTime: startAt, staggered: crossTempo });
+            }
             this.activeGroup = {
                 trackKey,
+                generation: this.generation,
                 sceneKey: key,
-                startedAt: startAt,
+                startedAt: startAt - offset,
+                fadeEnd: startAt + (previous ? fade : .20),
                 bpm: trackMeta?.bpm || 118,
-                duration: bufs.other?.duration || trackMeta?.durationSec || 60,
+                duration,
                 groupGain,
+                rhythmGain,
+                overlapGain,
+                cancelStrike,
                 targetGain: trackGain,
                 stems,
             };
             this._lastMix = mix;
-            if (!hadPrev) this._applyBusTone(mix, startAt, 0.3);
             return true;
         } catch {
+            cancelStrike?.();
+            for (const {source, gainNode} of Object.values(stems)) {
+                try { source.stop(); } catch { /* not started */ }
+                source.disconnect();
+                gainNode.disconnect();
+            }
             try { groupGain.disconnect(); } catch { /* ignore */ }
+            rhythmGain.disconnect();
+            overlapGain.disconnect();
             return false;
         }
     }
@@ -434,26 +537,38 @@ export class MultiStemLayerEngine {
             if (cleaned) return;
             cleaned = true;
             if (timer) { clearTimeout(timer); timer = null; }
+            group.cancelStrike?.();
             for (const name of MULTI_STEM_NAMES) {
                 const st = group.stems[name];
                 if (!st) continue;
+                try { st.source.stop(); } catch { /* already ended */ }
                 try { st.source.onended = null; } catch { /* ignore */ }
                 try { st.source.disconnect(); } catch { /* ignore */ }
                 try { st.gainNode.disconnect(); } catch { /* ignore */ }
             }
             try { group.groupGain.disconnect(); } catch { /* ignore */ }
+            group.rhythmGain.disconnect();
+            group.overlapGain.disconnect();
             this._disconnectedGroupCount++;
             this.fadingGroups.delete(group);
+            if (!this.disposed) this.player.onStemEnded?.();
         };
         group.cleanup = cleanup;
 
         try {
-            if (staggered) {
-                // Pull outgoing drums & bass out first (0.36s) to prevent BPM clash!
-                safeTarget(group.stems.drums?.gainNode?.gain, 0.0001, now, 0.11);
-                safeTarget(group.stems.bass?.gainNode?.gain, 0.0001, now, 0.13);
+            for (const node of [group.groupGain, group.rhythmGain]) {
+                const duration = staggered && node === group.rhythmGain ? RHYTHM_HANDOFF_SEC : safeFade;
+                const outgoing = node.gain;
+                if (outgoing.cancelAndHoldAtTime) outgoing.cancelAndHoldAtTime(now);
+                else {
+                    outgoing.cancelScheduledValues(now);
+                    outgoing.setValueAtTime(outgoing.value, now);
+                }
+                if (!allowShortStop && now >= group.fadeEnd) {
+                    outgoing.linearRampToValueAtTime(group.targetGain * .707, now + duration/2);
+                }
+                outgoing.linearRampToValueAtTime(0, now + duration);
             }
-            safeTarget(group.groupGain.gain, 0.0001, now, safeFade * 0.30);
             const stopAt = now + safeFade + 0.08;
             let attachedOnEnded = false;
             for (const name of MULTI_STEM_NAMES) {
@@ -463,7 +578,7 @@ export class MultiStemLayerEngine {
                     st.source.onended = cleanup;
                     attachedOnEnded = true;
                 }
-                st.source.stop(stopAt);
+                try { st.source.stop(stopAt); } catch { /* already ended */ }
             }
         } catch {
             cleanup();
@@ -506,7 +621,13 @@ export class MultiStemLayerEngine {
         if (this.layout === next) return this.layout;
         this.layout = next;
         if (this.activeGroup) {
-            this.activateScene(this.sceneKey, { crossfadeSec: 1.25 });
+            const desired = this.sceneKey;
+            if (this.hasReadyScene(desired)) this.activateScene(desired);
+            else this.prepareScene(desired).then(key => {
+                if (key && this.activeGroup && this.layout === next && this.sceneKey === desired) {
+                    this.activateScene(desired);
+                }
+            });
         }
         return this.layout;
     }
@@ -559,7 +680,7 @@ export class MultiStemLayerEngine {
             ? Math.max(0, this.ctx.currentTime - g.startedAt) % g.duration
             : 0;
         const beatSec = g?.bpm ? 60 / g.bpm : 0.5;
-        const totalBeats = Math.floor(pos / beatSec);
+        const totalBeats = Math.floor(Math.max(0, pos - (this.manifest?.firstBeatSec || 0)) / beatSec);
         return {
             loaded: this.loaded,
             active: !!g,
@@ -587,15 +708,15 @@ export class MultiStemLayerEngine {
     }
 
     stop(fadeSec = 0.35) {
-        if (this._washTimer) { clearTimeout(this._washTimer); this._washTimer = null; }
+        if (this.activeGroup) this._bridge(this.ctx?.currentTime, false);
         this.fadeOutActive(fadeSec, { allowShortStop: true });
     }
 
     dispose() {
         if (this.disposed) return;
         this.disposed = true;
+        this._opening = this._openingBuffers = null;
         this.generation++;
-        if (this._washTimer) { clearTimeout(this._washTimer); this._washTimer = null; }
         this.stop(0.05);
         for (const group of Array.from(this.fadingGroups)) {
             for (const name of MULTI_STEM_NAMES) {
@@ -603,6 +724,7 @@ export class MultiStemLayerEngine {
             }
             group.cleanup?.();
         }
+        this.loaded = false;
         this.trackPromises.clear();
         this.trackBuffers.clear();
         this.failedTracks.clear();
