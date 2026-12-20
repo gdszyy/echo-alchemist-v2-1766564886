@@ -43,6 +43,24 @@
  *   baseDropWeight: 基础掉落权重（普通=12, 稀有=5~6, 史诗=2, 传说=0.5）
  *   affinity_tags: 亲和标签数组（与敌人词缀对应，用于智能掉落权重计算）
  */
+export const RUNE_COLUMN_INDICES = Object.freeze([
+    Object.freeze([0, 3, 6]), Object.freeze([1, 4, 7]), Object.freeze([2, 5, 8]),
+]);
+
+// Per-level bonuses. Multipliers include the neutral 1; all other values are deltas.
+const COLUMN_EFFECTS = {
+    pyro:       { universal: { damageMult: 1.04 },      affinity: { burnThresholdDelta: -5 } },
+    cryo:       { universal: { shieldIgnore: 0.04 },    affinity: { affinityBonusMult: 1.08 } },
+    lightning:  { universal: { critChanceBonus: 0.02 }, affinity: { affinityBonusMult: 1.08 } },
+    bounce:     { universal: { damageMult: 1.03 },      affinity: { bounceBonus: 1 } },
+    pierce:     { universal: { shieldIgnore: 0.05 },    affinity: { pierceDecayReduction: 0.08 } },
+    scatter:    { universal: { damageMult: 1.04 },      affinity: { scatterBonus: 1 } },
+    venom:      { universal: { executePct: 0.02 },      affinity: { venomDotMult: 1.12 } },
+    overcharge: { universal: { executePct: 0.02 },      affinity: { affinityBonusMult: 1.1 } },
+    echo:       { universal: { fragOnKill: 1 },         affinity: { affinityBonusMult: 1.06 } },
+    laser:      { universal: { critChanceBonus: 0.02 }, affinity: { affinityBonusMult: 1.1 } },
+};
+
 const RUNE_DB = [
     // ---- 火焰系 (Pyro) ----
     {
@@ -250,7 +268,7 @@ const RUNE_DB = [
         baseDropWeight: 0.5,
         affinity_tags: ['shield', 'regen']
     }
-];
+].map(rune => ({ ...rune, columnEffect: COLUMN_EFFECTS[rune.element] }));
 
 // ==================== 词条组合词典 ====================
 /**

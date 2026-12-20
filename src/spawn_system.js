@@ -10,7 +10,7 @@ import {
 import { getThemeSegment } from './utils/math_utils.js';
 import { v154_calcHpScale, v154_calcBossMult, v154_calcCompoundRoundEnemyHp } from './entities/enemy.js';
 import { showCombatHint } from './ui/formation_hint.js';
-import { mainProjectileRecipe, nextProjectileEntityId, scatterCopies } from './combat/projectile_recipe.js';
+import { mainProjectileRecipe, nextProjectileEntityId, scatterCopies, scatterCopyAngle } from './combat/projectile_recipe.js';
 import { clampSingleLayerSpecials } from './combat/attribute_scaling.js';
 // [Ver 17.2] 分阶强化 / 散射 20% 编队（契约 A–E，命名空间导入以兼容并行落地）
 import * as AttrScalingV2 from './combat/attribute_scaling.js';
@@ -2618,8 +2618,7 @@ export const spawn_system = {
                 const maxFan = baseFan * Math.max(0, Math.min(1.5, Number(laserScatterAngleMult) || 1));
                 for (let k = 0; k < physicalCopies; k++) {
                     // @section:bullet_velocity_calc - 子弹速度与方向计算
-                    const t = (k + 1) / (physicalCopies + 1);
-                    const angleOffset = -maxFan + 2 * maxFan * t;
+                    const angleOffset = scatterCopyAngle(k, physicalCopies, maxFan);
                     const newVel = vel.rotate(angleOffset);
                     const isFull = k < full;
                     const factor = isFull ? 1.0 : partialShare;
@@ -2630,6 +2629,7 @@ export const spawn_system = {
                             ? recipe.damage * factor
                             : Math.max(1, Math.round(recipe.damage * factor * condensedDamageMult)),
                         _scatterRole: isFull ? 'full' : 'partial',
+                        _scatterAngle: angleOffset,
                         _scatterInheritRatio: factor,
                         _scatterPartialShare: factor,
                         _scatterPairMainDamageScale: mainDamageScale,
@@ -2766,8 +2766,7 @@ export const spawn_system = {
             }
             for (let k = 0; k < copySpecs.length; k++) {
                 const spec = copySpecs[k];
-                const t = (k + 1) / (copySpecs.length + 1);
-                const angleOffset = -maxFan + 2 * maxFan * t + magnetBias;
+                const angleOffset = scatterCopyAngle(k, copySpecs.length, maxFan, magnetBias);
                 const sign = angleOffset >= 0 ? 1 : -1;
                 const newVel = vel.rotate(angleOffset);
                 const copyRecipe = createScatterRecipe(scatterRecipe, spec.factor, condensedDamageMult);

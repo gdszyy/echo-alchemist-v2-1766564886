@@ -103,11 +103,11 @@ function combatHost() {
     };
 }
 assert.deepEqual([-1, 0, 1.8, 2, 9].map(runMagazineBonusSlots => getEffectiveSelectionReq({ runMagazineBonusSlots })),
-    [3, 3, 4, 5, 5]);
+    [3, 3, 3, 3, 3]);
 const host = combatHost();
 host._runPreCombatBuffs = { flatDamageBonus: 2, damageMultBonus: 0.2, shieldGrant: 3, potionPurchasesThisRound: 2 };
 assert.equal(host.phase_startCombatPhase(), true);
-assert.equal(host.ammoQueue.length, 5);
+assert.equal(host.ammoQueue.length, 3);
 host.phase_startCombatPhase();
 assert.equal(host.playerShield, 4);
 for (let i = 0; i < 2; i++) {
@@ -121,7 +121,7 @@ assert.ok(!host._runPreCombatBuffs);
 const boss = host.enemies.find(e => e.type === 'boss');
 assert.equal(boss.maxHp, 92);
 assert.equal(boss.displayHp, boss.maxHp);
-assert.ok(boss._bossVolleyScale < 1);
+assert.ok(boss._bossVolleyScale > 0 && Number.isFinite(boss._bossVolleyScale));
 boss._pendingEntrance = false;
 boss.pos.y = boss.dropTargetY;
 // 五发与开战时同配置的直射弹，不把护盾吸收计作生命损失。

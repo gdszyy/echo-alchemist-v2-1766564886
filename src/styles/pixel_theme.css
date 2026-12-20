@@ -1432,7 +1432,7 @@ dialog.ammo-fusion-sheet footer button:disabled {
     grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
     box-sizing: border-box;
     height: 100dvh;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--pwa-safe-top, env(safe-area-inset-top, 0px));
     transform: none !important;
     min-height: 0;
     overflow: hidden !important;
@@ -2111,4 +2111,174 @@ button.forge-spend:focus-visible { outline: 2px solid var(--ea-border-selected);
 @media (max-width: 540px) {
     #phase-relic #relic-action-bar #relic-reroll-btn { flex: 0 1 42%; min-width: 0; }
     #plinko-fusion-overlay .pf-fragment-tools button.forge-spend { padding: 3px !important; font-size: 12px !important; }
+}
+
+/* Permanent ammunition column picker and post-grind workbench */
+#weapon-workbench {
+    position: fixed;
+    inset: 0;
+    z-index: 4800;
+    display: grid;
+    place-items: center;
+    padding: calc(var(--pwa-safe-top, env(safe-area-inset-top, 0px)) + 12px) 10px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: radial-gradient(ellipse at 50% 32%, #202633f5, #070910fc);
+    color: #f5efdd;
+    pointer-events: auto;
+}
+#weapon-workbench, #weapon-workbench * { box-sizing: border-box; border-radius: 0 !important; }
+html.art-pixel body #weapon-workbench *:not(svg):not(svg *) {
+    font-family: var(--ea-font-ui, "Microsoft YaHei", sans-serif) !important;
+    font-weight: 700 !important;
+}
+#weapon-workbench .weapon-panel {
+    width: min(760px, 100%);
+    min-width: 0;
+    max-height: calc(100dvh - var(--pwa-safe-top, env(safe-area-inset-top, 0px)) - 24px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: clamp(10px, 2.6vw, 24px);
+    border-color: #a47d3f;
+}
+#weapon-workbench h2 {
+    color: #f3d897;
+    text-align: center;
+    font-size: 21px;
+    line-height: 1.4;
+    margin: 0 0 8px;
+}
+#weapon-workbench h2 small { font-size: 14px; padding: 2px 6px; vertical-align: middle; }
+#weapon-workbench p { font-size: 13px; color: #c9d2df; text-align: center; margin: 6px 0; }
+#weapon-workbench .weapon-note { margin-top: 14px; color: #e1ceab; }
+.weapon-packs, .weapon-slots {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 14px 0;
+}
+#weapon-workbench button:not(.vbc-info-btn), #weapon-workbench .vbc-card {
+    border-image: none !important;
+    border: 2px solid #646050 !important;
+    background: linear-gradient(#263143, #151c28 68%, #0d121b) !important;
+    color: #f7e9ca !important;
+    box-shadow: inset 0 1px #485566, 0 3px #080a10 !important;
+    padding: 10px !important;
+    cursor: pointer;
+    min-height: 44px;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.4;
+}
+#weapon-workbench button.weapon-pack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-items: center;
+    gap: 6px;
+}
+#weapon-workbench .weapon-pack strong { font-size: 18px; color: #ffedba; }
+#weapon-workbench .weapon-focus { font-size: 13px; color: #bfcec9; }
+#weapon-workbench .weapon-rows { display: grid; gap: 4px; width: 100%; }
+#weapon-workbench .weapon-column {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #0c121c;
+    color: #bac8d5;
+    padding: 6px;
+    font-size: 13px;
+    border-left: 2px solid #98723b;
+}
+#weapon-workbench .weapon-column span { display: inline-flex; align-items: center; gap: 2px; color: #fff4da; }
+#weapon-workbench .weapon-result, #weapon-workbench .weapon-compare {
+    background: #0a171c;
+    padding: 10px;
+    border: 1px solid #377c78;
+    font-size: 14px;
+}
+#weapon-workbench .weapon-result { display: flex; align-items: center; gap: 14px; }
+#weapon-workbench .weapon-result.is-forged { background: #201c18; border-color: #cb9c52; }
+#weapon-workbench .weapon-compare { background: #0c1119; border-color: #394657; }
+.weapon-vial { flex: none; width: 44px; }
+.weapon-values, .weapon-tools, #weapon-workbench footer { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.weapon-values { font-size: 13px; margin: 4px 0; }
+.weapon-values .is-up, .vbc-delta.is-up { color: #89e9bf; }
+.weapon-values .is-down, .vbc-delta.is-down { color: #ffa59f; }
+.weapon-tools { margin: 8px 0; justify-content: center; }
+#weapon-workbench .weapon-tools button { font-size: 13px; }
+#weapon-workbench footer button { flex: 1 1 110px; font-size: 14px; }
+#weapon-workbench footer button.weapon-primary {
+    flex-grow: 2;
+    color: #071510 !important;
+    background-color: #63d4a6 !important;
+    background-image: linear-gradient(#83e0b7, #4ec796) !important;
+    border-color: #a6ebce !important;
+}
+#weapon-workbench .weapon-slots .vbc-card.is-selected,
+#weapon-workbench button.weapon-pack:hover { border-color: var(--ea-border-selected) !important; }
+#weapon-workbench :focus-visible { outline: 2px solid #ffe19c !important; outline-offset: 2px; }
+.vbc-rating, .vbc-rank {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    min-width: 0;
+}
+.vbc-pentagon { width: 64px; max-width: 100%; aspect-ratio: 1; }
+.vbc-rating .vbc-rank { width: 68px; font-size: 12px; }
+.vbc-rank svg { width: 100%; height: 14px; }
+.vbc-rarity-badge { border: 1px solid var(--ea-rarity-common); padding: 1px 5px; background: #10151f; color: #e8ecf2; }
+[data-rarity="rare"] .vbc-rarity-badge { border-color: var(--ea-rarity-rare); color: #92dbff; }
+[data-rarity="epic"] .vbc-rarity-badge { border-color: var(--ea-rarity-epic); color: #e0bbff; }
+:is([data-rarity="legendary"], [data-rarity="transcendent"]) .vbc-rarity-badge { border-color: var(--ea-rarity-legendary); color: #ffe6a1; }
+.weapon-pack .vbc-rating { width: 100%; flex-direction: column; }
+.weapon-pack .vbc-pentagon { width: 100px; }
+.vbc-card.vbc-star-card .vbc-corner-bar { padding-right: 0 !important; flex-wrap: wrap; gap: 2px; }
+.vbc-card.vbc-star-card .vbc-corner-right { margin-left: auto; display: flex; gap: 3px; align-items: center; }
+.vbc-card.vbc-star-card .vbc-top-row { padding-right: 0 !important; justify-content: center; flex-wrap: wrap; }
+.vbc-card.vbc-star-card .vbc-head-right { min-width: 0; }
+.vbc-card.vbc-star-card .vbc-specials-row { justify-content: flex-start; flex-wrap: wrap; }
+.vbc-card.vbc-star-card.has-info-btn { padding-bottom: 45px !important; }
+html body .vbc-card.vbc-star-card.has-info-btn button.vbc-info-btn {
+    top: auto !important;
+    bottom: 0 !important;
+    right: 0 !important;
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 0 !important;
+}
+#weapon-workbench .vbc-card { width: 100%; height: auto; align-items: stretch; }
+#weapon-workbench .vbc-card .vbc-top-row { flex-direction: column; }
+#weapon-workbench .vbc-rating { flex-shrink: 0; }
+#weapon-workbench .weapon-slots .vbc-rating { flex-direction: column; }
+#weapon-workbench .weapon-slots .vbc-special-tag { white-space: normal; overflow-wrap: anywhere; }
+#run-shop-overlay .rs-odds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 10px;
+    justify-content: center;
+    padding: 7px;
+    font: 700 12px/1.4 var(--ea-font-ui, sans-serif);
+    color: #e0e6ed;
+    background: #0a1019;
+    border-bottom: 1px solid #76562f;
+}
+#run-shop-overlay .rs-odds strong { color: #f6d997; }
+@media (max-width: 640px) {
+    .weapon-packs { grid-template-columns: minmax(0, 1fr); }
+    #weapon-workbench button.weapon-pack {
+        grid-template-columns: 94px minmax(0, 1fr);
+        gap: 4px 10px;
+    }
+    .weapon-pack .vbc-rating { grid-area: 1 / 1 / 4; }
+    .weapon-pack .vbc-pentagon { width: 72px; }
+    #weapon-workbench .weapon-pack strong { font-size: 16px; }
+    #weapon-workbench .weapon-column { padding: 3px; gap: 6px; font-size: 12px; }
+    .weapon-slots { gap: 5px; margin: 10px 0; }
+    #weapon-workbench .weapon-slots .vbc-card { padding: 5px 4px 44px !important; }
+    #weapon-workbench .weapon-result .vbc-rating { width: 76px; }
+    #weapon-workbench .weapon-slots .vbc-pentagon { width: 54px; }
+    #weapon-workbench .vbc-card .vbc-corner-bar { flex-direction: column; }
+    #weapon-workbench .weapon-slots .vbc-stat-dmg { font-size: 16px !important; }
+    #run-shop-overlay .rs-odds strong { flex-basis: 100%; text-align: center; }
 }

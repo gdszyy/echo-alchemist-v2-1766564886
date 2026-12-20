@@ -34,9 +34,47 @@
             document.head.appendChild(fonts);
         }
     })();
+    // [PWA Safe-Area] 首帧检测桌面图标/独立窗口启动态（standalone / fullscreen / iOS navigator.standalone）
+    (function () {
+        function syncPwaStandalone() {
+            var standalone = false;
+            try {
+                standalone = !!(
+                    (window.matchMedia && (
+                        window.matchMedia('(display-mode: standalone)').matches ||
+                        window.matchMedia('(display-mode: fullscreen)').matches
+                    )) ||
+                    window.navigator.standalone === true
+                );
+            } catch (e) { /* ignore */ }
+            document.documentElement.classList.toggle('pwa-standalone', standalone);
+        }
+        syncPwaStandalone();
+        try {
+            if (window.matchMedia) {
+                window.matchMedia('(display-mode: standalone)').addEventListener('change', syncPwaStandalone);
+                window.matchMedia('(display-mode: fullscreen)').addEventListener('change', syncPwaStandalone);
+            }
+        } catch (e) { /* ignore */ }
+    })();
     </script>
     <script src="./assets/vendor/tailwind-browser-3.4.17.min.js"></script>
     <style>
+        /* [PWA Safe-Area] 桌面与普通浏览器保持 0px；手机 PWA 独立模式保底 >=38px 避开状态栏/刘海/灵动岛 */
+        :root {
+            --pwa-safe-top: env(safe-area-inset-top, 0px);
+        }
+        @media (max-width: 900px) and (display-mode: standalone),
+               (max-width: 900px) and (display-mode: fullscreen) {
+            :root {
+                --pwa-safe-top: max(env(safe-area-inset-top, 0px), 38px);
+            }
+        }
+        @media (max-width: 900px) {
+            html.pwa-standalone {
+                --pwa-safe-top: max(env(safe-area-inset-top, 0px), 38px);
+            }
+        }
 
         body {
             background-color: #020617;
@@ -61,7 +99,9 @@
             width: 100%;
             height: 100vh; /* 旧浏览器兜底 */
             height: 100dvh;
-            background-color: #020617;
+            padding-top: var(--pwa-safe-top, 0px);
+            box-sizing: border-box;
+            background-color: #05060a;
             overflow: hidden;
         }
 
@@ -87,9 +127,9 @@
              *   max-height: 100dvh    → 高度不超出屏幕
              * 竖屏手机：width 被 100vw 限制；竖高比手机：width 被 100dvh*9/16 限制；横屏：height 被 100dvh 限制
              */
-            width: min(100vw, calc(100dvh * 9 / 16), 480px);
+            width: min(100vw, calc((100dvh - var(--pwa-safe-top, 0px)) * 9 / 16), 480px);
             aspect-ratio: 9 / 16;
-            max-height: 100dvh;
+            max-height: calc(100dvh - var(--pwa-safe-top, 0px));
             flex-shrink: 0;
             background: #0f172a;
             background: 
@@ -97,6 +137,29 @@
                 radial-gradient(ellipse at 50% 100%, rgba(56, 189, 248, 0.12) 0%, transparent 50%),
                 radial-gradient(circle at center, transparent 40%, rgba(0, 0, 0, 0.75) 100%);
             overflow: hidden;
+        }
+
+        /* 手机 PWA 下由 #app-wrapper 统一承接 --pwa-safe-top，防止容器内子元素重复叠加 env(safe-area-inset-top) */
+        @media (max-width: 900px) {
+            html.pwa-standalone #game-container .ui-overlay:not(#phase-combat):not(#phase-gathering) {
+                padding-top: 8px !important;
+            }
+            html.pwa-standalone #game-container #unified-top-bar {
+                height: 68px;
+                padding-top: 0;
+            }
+            html.pwa-standalone #game-container #unified-top-bar.is-gathering {
+                height: 46px;
+            }
+            html.pwa-standalone #game-container #phase-gathering {
+                padding-top: 30px !important;
+            }
+            html.pwa-standalone #game-container #phase-combat {
+                --combat-top-safe: 70px;
+            }
+            html.pwa-standalone #game-container #phase-selection.is-replace-ammo {
+                padding-top: 8px !important;
+            }
         }
 
         /* ===== PC 左侧边栏：底部抽屉内容 ===== */

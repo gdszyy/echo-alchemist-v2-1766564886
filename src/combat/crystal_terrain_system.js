@@ -36,16 +36,17 @@ export function getTerrainGridMetrics(game) {
 
 function _computeTerrainBounds(metrics, col, row, colsSpan = 1, rowsSpan = 1) {
     const x = metrics.left + col * metrics.cellW;
-    const y = metrics.topY + row * metrics.cellH;
+    const cy = metrics.topY + row * metrics.cellH;
     const width = colsSpan * metrics.cellW;
     const height = rowsSpan * metrics.cellH;
+    const y = cy - height * 0.5;
     return {
         x,
         y,
         width,
         height,
         cx: x + width * 0.5,
-        cy: y + height * 0.5,
+        cy,
     };
 }
 
@@ -99,6 +100,7 @@ export function createTerrainEntity(typeId, col, row, opts = {}) {
         hp: maxHp,
         maxHp,
         active: true,
+        hitFlashFrames: 0,
         destructible: Boolean(cfg.destructible),
         mineralized: false,
         turnHitCount: 0,
@@ -188,13 +190,40 @@ function _markGrid(grid, col, row, cs, rs) {
     }
 }
 
+function hasTerrainAccess(game, opts = {}) {
+    const engine = game.campaignMarchEngine || game.marchEngine;
+    if (opts.force || engine?.steps > 0 || engine?.totalRowsAdvanced > 0) return true;
+    const node = opts.node || game.currentNode;
+    if (opts.crystalNode || node?.type === 'crystal' || node?.type === 'crystal_vein') return true;
+    const session = game.worldSession || engine?.session || game.campaignWorldSession;
+    const start = session?.spawnCoord || engine?.startTile;
+    const player = session?.playerCoord || engine?.playerTile;
+    if (!start || !player) return false;
+    const sx = start.gx ?? start.x, sy = start.gy ?? start.y;
+    const px = player.gx ?? player.x, py = player.gy ?? player.y;
+    return [sx, sy, px, py].every(Number.isFinite) && (sx !== px || sy !== py);
+}
+
+// 行军棋盘直接发布地形，不经过随机生成器。保留剧本机关和地图明确标出的矿脉。
+export function alignCampaignTerrainForBattle(game) {
+    if (!Array.isArray(game.crystalTerrains)) return;
+    const metrics = getTerrainGridMetrics(game);
+    const advanced = hasTerrainAccess(game);
+    game.crystalTerrains = game.crystalTerrains.filter(t => {
+        if (!t?.marchKey) return true;
+        if (!advanced && !t.marchVein) return false;
+        Object.assign(t, _computeTerrainBounds(metrics, t.col, t.row, t.colsSpan, t.rowsSpan));
+        return true;
+    });
+}
+
 export function spawnCampaignTerrainForRound(game, round, actConfig = null, opts = {}) {
     if (!game) return [];
     const mode = game.campaignMode || 'standard_20f';
     if (mode === 'standard_20f' && !opts.force) return [];
 
     const r = Math.max(1, Math.floor(Number(round) || 1));
-    if (r < 4 && !opts.force) {
+    if (!hasTerrainAccess(game, opts) || (r < 4 && !opts.force)) {
         game.crystalTerrains = [];
         return [];
     }
@@ -322,6 +351,13 @@ export function cutAlphaConduitBySkillOrField(game) {
 
 function _applyProjectileBounce(proj, terrain, isHexPrism = false) {
     if (!proj || !proj.vel) return;
+    const dx = (proj.pos?.x ?? terrain.cx) - terrain.cx;
+    const dy = (proj.pos?.y ?? terrain.cy) - terrain.cy;
+    const horizontal = dx || dy
+        ? Math.abs(dx) * terrain.height > Math.abs(dy) * terrain.width
+        : Math.abs(proj.vel.x) > Math.abs(proj.vel.y);
+    const axis = horizontal ? 'x' : 'y';
+    const normal = Math.sign(horizontal ? dx : dy) || -Math.sign(proj.vel[axis]) || 1;
     if (isHexPrism) {
         // 60-degree prism deflection
         const angle = (proj.vel.x >= 0 ? 1 : -1) * (Math.PI / 5);
@@ -331,15 +367,13 @@ function _applyProjectileBounce(proj, terrain, isHexPrism = false) {
         const vy = proj.vel.x * sin + proj.vel.y * cos;
         proj.vel.x = vx;
         proj.vel.y = vy;
-        return;
     }
-    const dx = (proj.pos?.x ?? terrain.cx) - terrain.cx;
-    const dy = (proj.pos?.y ?? terrain.cy) - terrain.cy;
-    if (Math.abs(dx / Math.max(1, terrain.width)) > Math.abs(dy / Math.max(1, terrain.height))) {
-        proj.vel.x = -proj.vel.x;
-    } else {
-        proj.vel.y = -proj.vel.y;
-    }
+    // 碰撞检测使用外接盒，棱镜折射也必须移出该盒，不能只改变速度。
+    const center = horizontal ? terrain.cx : terrain.cy;
+    const halfSize = (horizontal ? terrain.width : terrain.height) * 0.5;
+    const radius = Number(proj.radius) || 6;
+    if (proj.pos) proj.pos[axis] = center + normal * (halfSize + radius + 1);
+    proj.vel[axis] = normal * Math.abs(proj.vel[axis]);
 }
 
 export function resolveProjectileTerrainHit(game, proj, terrain, opts = {}) {
@@ -348,7 +382,8 @@ export function resolveProjectileTerrainHit(game, proj, terrain, opts = {}) {
     const cfg = CRYSTAL_TERRAIN_DB[terrain.typeId];
     if (!cfg) return { hit: false };
 
-    const rawDamage = Math.max(1, Number(opts.damage ?? proj.damage ?? 1));
+    terrain.hitFlashFrames = 6;
+    const rawDamage = Math.max(1, Number(opts.damage ?? proj.config?.damage ?? proj.launchDamage ?? proj.damage ?? 1) || 1);
     const dmgAttr = String(opts.attr || proj.dominantElement || proj.primaryAttr || 'kinetic').toLowerCase();
     const isPierce = Boolean(proj.pierce || proj.config?.pierce || dmgAttr === 'pierce');
     const isExplosive = Boolean(proj.explosive || proj.config?.explosive || dmgAttr === 'explosive' || dmgAttr === 'pyro');
@@ -700,12 +735,26 @@ export function renderCrystalTerrains(ctx, game, perfQualityLevel = 'high') {
 
         ctx.shadowBlur = 0;
 
+        // @perf-impact: 三档共用整像素框和短闪，不生成粒子、渐变或模糊层。
+        const flash = t.hitFlashFrames || 0;
+        ctx.save();
+        if (flash > 0) {
+            t.hitFlashFrames = flash - 1;
+            ctx.translate(flash > 2 ? (flash % 2 ? -1 : 1) : 0, 0);
+        }
         const rx = Math.round(t.x + 2);
         const ry = Math.round(t.y + 2);
         const rw = Math.max(8, Math.round(t.width - 4));
         const rh = Math.max(8, Math.round(t.height - 4));
         const cx = t.cx;
         const cy = t.cy;
+        ctx.fillStyle = '#090b12';
+        ctx.fillRect(rx + 2, ry, rw - 4, rh);
+        ctx.fillRect(rx, ry + 2, rw, rh - 4);
+        ctx.fillStyle = '#384054';
+        ctx.fillRect(rx + 2, ry + 1, rw - 4, rh - 2);
+        ctx.fillStyle = '#11131d';
+        ctx.fillRect(rx + 2, ry + 3, rw - 4, rh - 5);
 
         if (t.mineralized) {
             // 不可逆矿化碎岩（暗灰岩体 + 裂纹）
@@ -884,24 +933,30 @@ export function renderCrystalTerrains(ctx, game, perfQualityLevel = 'high') {
         }
 
         // HP bar + 清晰数字血量（destructible terrains）
+        if (flash > 0) {
+            ctx.fillStyle = `rgba(255,255,255,${flash * 0.08})`;
+            ctx.fillRect(rx + 2, ry + 2, rw - 4, rh - 4);
+        }
         if (t.destructible && t.maxHp > 0 && t.maxHp < 99999) {
             const ratio = Math.max(0, Math.min(1, t.hp / t.maxHp));
+            const barX = rx + 4, barY = ry + rh - 6;
+            const barW = Math.max(1, rw - 8);
+            const fill = Math.ceil(barW * ratio);
             ctx.shadowBlur = 0;
-            const barX = t.x + 4;
-            const barY = t.y + t.height - 6;
-            const barW = Math.max(8, t.width - 8);
-            ctx.fillStyle = '#090d16';
-            ctx.fillRect(barX, barY, barW, 4);
+            ctx.fillStyle = '#090b12';
+            ctx.fillRect(barX - 1, barY - 11, barW + 2, 16);
+            ctx.fillStyle = '#303547';
+            ctx.fillRect(barX, barY, barW, 3);
             ctx.fillStyle = stroke;
-            ctx.fillRect(barX, barY, Math.round(barW * ratio), 4);
+            ctx.fillRect(barX, barY, fill, 3);
+            ctx.fillStyle = '#fff1c7';
+            ctx.fillRect(barX, barY, fill, 1);
             ctx.font = 'bold 9px monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
-            ctx.fillStyle = '#090d16';
-            ctx.fillText(String(Math.max(1, Math.ceil(t.hp))), cx + 1, barY - 1);
-            ctx.fillStyle = '#fef3c7';
-            ctx.fillText(String(Math.max(1, Math.ceil(t.hp))), cx, barY - 2);
+            ctx.fillText?.(String(Math.ceil(t.hp)), Math.round(cx), barY - 1);
         }
+        ctx.restore();
     }
 
     // Conduit link lines between collector & reservoir + animated energy beads

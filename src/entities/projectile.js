@@ -70,6 +70,7 @@ class Projectile {
         this.vel = new Vec2(vel.x, vel.y); // 创建vel的副本，避免共享引用
         this.config = config;
         this.launchDamage = config.damage || 0;
+        this.slotIndex = config.slotIndex;
         this.id = nextProjectileEntityId('projectile');
         this.shotId = shotId;
         // === [v15.4 · 05 §A.3/§A.5] 出膛快照（乘区在出膛瞬间冻结，一把子弹只有一个） ===
@@ -1651,12 +1652,12 @@ class Projectile {
         // [拖尾 #6] 在主体之前先绘制拖尾，主体覆盖在最前
         this._drawTrail(ctx, entityShiftX, entityShiftY);
         // [Ver 17.1] 视觉半径已在 calculateVisualParams 内按 `_scatterRole`（main 1.00 / full 0.90 / half 0.66）
-        // 一次性乘好（封顶16px），此处绝不二次误缩；碰撞仍用 this.radius。
+        // 一次性乘好（封顶11.5px），此处绝不二次误缩；碰撞仍用 this.radius。
         const visualRadius = Number.isFinite(this.visualRadius) ? this.visualRadius : this.radius;
-        // @perf-impact: 位图实弹与像素路径共享小尺寸合成层，避免旧预览绘制器叠加多重外焰。
+        // @perf-impact: 位图与像素实弹共享分级合成，按战斗宿主的画质预算限制光晕。
         drawCompositeAmmo(ctx, this.config, {
-            x: this.pos.x, y: this.pos.y, radius: visualRadius, angle: this.rotation,
-            time: performance.now() / 1000, combat: true, quality: Projectile.resolvePerfQuality(),
+            x: this.pos.x, y: this.pos.y, radius: visualRadius, angle: Math.atan2(this.vel.y, this.vel.x),
+            time: performance.now() / 1000, combat: true, quality: this.combatHost?.perfQualityLevel || Projectile.resolvePerfQuality(),
         });
     }
 
@@ -1664,7 +1665,7 @@ class Projectile {
     // @perf-impact: 每子弹 1 个 Sprite（ADD 混合），低透明度微弱光照；命中时短暂脉冲
     _syncBulletGlow(entityShiftX, entityShiftY) {
         const perfCfg = CONFIG.performance;
-        const perfQuality = Projectile.resolvePerfQuality();
+        const perfQuality = this.combatHost?.perfQualityLevel || Projectile.resolvePerfQuality();
         const glowEnabled = perfCfg && perfCfg[perfQuality] && perfCfg[perfQuality].bulletGlow;
 
         if (glowEnabled && pixiIsActive()) {
@@ -1733,7 +1734,7 @@ class Projectile {
 
         // [Trail V2] PixiJS 路径
         const perfCfg = CONFIG.performance;
-        const perfQuality = Projectile.resolvePerfQuality();
+        const perfQuality = this.combatHost?.perfQualityLevel || Projectile.resolvePerfQuality();
         const trailV2Enabled = perfCfg && perfCfg[perfQuality] && perfCfg[perfQuality].trailV2;
         if (trailV2Enabled && pixiIsActive()) {
             this._drawTrailV2(entityShiftX, entityShiftY);
@@ -1757,7 +1758,7 @@ class Projectile {
 
         const cfg = this.config || {};
         const perfCfg = CONFIG.performance;
-        const perfQuality = Projectile.resolvePerfQuality();
+        const perfQuality = this.combatHost?.perfQualityLevel || Projectile.resolvePerfQuality();
         const tierCfg = perfCfg[perfQuality] || {};
 
         // 渲染段数上限（三档策略）

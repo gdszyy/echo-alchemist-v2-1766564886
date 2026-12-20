@@ -1410,6 +1410,7 @@ const CONFIG = {
         spawnMin: 2,        // [难度调低] 原 3 -> 每波最少生成2个，降低前期压力
         selectionCount: 6,  // 选卡阶段提供多少张卡
         selectionReq: 3,     // 需要选择多少张卡
+        projectileSpeedScale: 0.78,
         assimilationDoubleMultiplier: 1.5,
         enemyDropBaseChance: 0.04,
         enemyDropRoundBonus: 0.004,
@@ -2496,7 +2497,7 @@ const RELIC_DB = [
         id: 'mirror_magazine',
         name: '镜像弹夹',
         icon: '🪞',
-        desc: '每轮追加一发最强弹药的镜像，继承 65% 伤害。两层时继承 85% 伤害并增加 1 次弹射，不消耗库存。',
+        desc: '每轮首发获得一次镜像回响，继承 65% 伤害（两层 85%），不占弹槽。稀有、史诗及传说掉率提升 6%。',
         rarity: 'rare',
         effect: 'mirror_magazine',
         maxStacks: 2

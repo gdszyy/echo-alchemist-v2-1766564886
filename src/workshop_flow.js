@@ -10,6 +10,7 @@ import { RUNE_DB } from './rune_config.js';
 import { MARBLE_SHOP_PRICE, isMarbleShopDraw } from './marble_shop_data.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { readQueuedShot } from './combat/emplacement_load.js';
+import { STACKABLE_ATTR_KEYS, MAX_BULLET_ATTR_LAYERS, SINGLE_LAYER_SPECIAL_ATTRS } from './combat/attribute_scaling.js';
 
 /*
  * ═══════════════════════════════════════════════════════════════════════════
@@ -382,6 +383,66 @@ function cloneRecipe(recipe) {
     return cloned;
 }
 
+// The roll belongs to the settled recipe, never to a render or a slot preview.
+export function classifyGrindOutcome(collectedStats = {}, opts = {}) {
+    if (opts.reforgeTicket || opts.bossReward || opts.isBossReward || opts.source === 'boss_pack_choice') {
+        return 'base_marble';
+    }
+    const rarity = opts.seedRarity ?? collectedStats.rarity;
+    const qualifies = ['epic', 'legendary'].includes(rarity)
+        || collectedStats.multicast >= 2 || collectedStats.combo >= 10;
+    const roll = opts.roll ?? opts.rng?.() ?? 1;
+    return qualifies && roll >= 0 && roll < 0.2 ? 'base_marble' : 'material_essence';
+}
+
+function layers(value) {
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+export function applyMaterialEssenceToBullet(recipe, essenceGains = {}) {
+    const result = cloneRecipe(recipe) || {};
+    for (const key of STACKABLE_ATTR_KEYS) {
+        const gain = layers(essenceGains[key]);
+        if (gain) result[key] = Math.min(MAX_BULLET_ATTR_LAYERS, layers(result[key]) + gain);
+    }
+    for (const key of SINGLE_LAYER_SPECIAL_ATTRS) {
+        if (!(essenceGains[key] > 0)) continue;
+        result[key] = key === 'explosive' ? true : 1;
+        if (key === 'laser') result.isLaser = true;
+    }
+    return result;
+}
+
+function scaleAttributes(recipe, ratio) {
+    const scaled = {};
+    for (const key of STACKABLE_ATTR_KEYS) {
+        const value = Math.floor(layers(recipe?.[key]) * ratio);
+        if (value) scaled[key] = Math.min(MAX_BULLET_ATTR_LAYERS, value);
+    }
+    return scaled;
+}
+
+export function reforgeMainBulletSlot(oldRecipe, newBaseRecipe, inheritRatio = 0.4) {
+    const ratio = Number.isFinite(inheritRatio) ? Math.max(0, Math.min(1, inheritRatio)) : 0.4;
+    return applyMaterialEssenceToBullet(newBaseRecipe, scaleAttributes(oldRecipe, ratio));
+}
+
+export function grindEssenceGains(recipe) {
+    const gains = scaleAttributes(recipe, 1);
+    for (const key of SINGLE_LAYER_SPECIAL_ATTRS) {
+        if (recipe?.[key] > 0 || (key === 'laser' && recipe?.isLaser)) gains[key] = 1;
+    }
+    return gains;
+}
+
+export function smeltBaseMarbleToEssence(baseRecipe) {
+    const gains = grindEssenceGains(baseRecipe);
+    for (const key of STACKABLE_ATTR_KEYS) {
+        if (gains[key]) gains[key] = Math.min(MAX_BULLET_ATTR_LAYERS, Math.ceil(gains[key] * 1.5));
+    }
+    return gains;
+}
+
 export function workshopCloneRecipes(recipes) {
     return Array.isArray(recipes) ? recipes.map(cloneRecipe).filter(Boolean) : [];
 }
@@ -595,6 +656,8 @@ export function workshopNormalizePersistedState(raw, options = {}) {
         launchX,
         recipes,
         chargedRecipes,
+        ...(Array.isArray(raw.growthOutcomes) && raw.growthOutcomes.length === recipes.length
+            ? { growthOutcomes: raw.growthOutcomes.map(value => value === 'base_marble' ? value : 'material_essence') } : {}),
         ...(raw.ammoFusionSealed === true ? { ammoFusionSealed: true } : {}),
         deferredCount: Math.max(0, Math.floor(Number(raw.deferredCount) || 0)),
         boundaryChoice: raw.boundaryChoice === true,

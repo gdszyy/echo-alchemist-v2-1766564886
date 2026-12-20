@@ -136,7 +136,7 @@ export function formatProgressText(progress) {
 const STYLE_TEXT = `
 #${BAR_ID} {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    top: calc(var(--pwa-safe-top, env(safe-area-inset-top, 0px)) + 10px);
     left: 50%;
     transform: translate(-50%, -12px);
     width: min(560px, calc(100vw - 20px));
@@ -255,7 +255,7 @@ const STYLE_TEXT = `
 
 #${BADGE_ID} {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    top: calc(var(--pwa-safe-top, env(safe-area-inset-top, 0px)) + 10px);
     right: 10px;
     z-index: ${Z_INDEX.TOAST};
     display: none;
@@ -277,7 +277,7 @@ const STYLE_TEXT = `
 
 #${INSTALL_PILL_ID} {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 44px);
+    top: calc(var(--pwa-safe-top, env(safe-area-inset-top, 0px)) + 44px);
     left: 50%;
     transform: translate(-50%, -6px);
     z-index: ${Z_INDEX.DOCK};

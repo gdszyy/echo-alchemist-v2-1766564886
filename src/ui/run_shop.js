@@ -13,7 +13,9 @@
 
 import { CONFIG, RELIC_DB } from '../config.js';
 import { SHOP_ALLOWED_ATTR_TYPES, SHOP_RELIC_PRICE_BY_RARITY, COMBAT_POTION_CATALOG, commitFragmentSpend,
-    getMagazineExpandPrice, getTargetedMarblePrice, getRunShopRefreshPrice, readRunEconomy } from '../data/run_economy_config.js';
+    REFORGE_TICKET_PRICE, runShelfCapacity, getTargetedMarblePrice, getRunShopRefreshPrice, readRunEconomy } from '../data/run_economy_config.js';
+import { formatDisclosedOddsRows } from '../data/unified_loot_pool.js';
+import { catalyzeCondensationWithFragments } from '../combat/ammo_refinement.js';
 import { hasRelic } from '../relic_passives.js';
 import { audio } from '../audio.js';
 import { pxIconHtml, runShopItemIconSpec } from '../pixel/icon_html.js';
@@ -23,7 +25,7 @@ import { addModuleComponentToInventory } from '../pinboard_modules.js';
 import { showToast } from '../entities.js';
 import { openInfoBubble } from './kit/info_bubble.js';
 import { Z_INDEX, RARITY_TOKENS } from './kit/tokens.js';
-import { RUN_SHELF_SIZE, containsTranscendent, availableShopRelic, getStageShopProfile, generateStageShopInventory, resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
+import { RUN_SHELF_SIZE, getShelfCatalyst, isShelfItemUnlocked, containsTranscendent, availableShopRelic, getStageShopProfile, generateStageShopInventory, resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
 import { renderMerchantPortraitDataUrl, OFFICIAL_VESPER_PORTRAIT_SRC } from './merchant_ceremony.js';
 import { getCampaignWorkshopLocation } from '../world_march/facility_workshop_bridge.js';
 import { reconcileSettlementPurchases } from '../world_march/settlement_town_adapter.js';
@@ -32,7 +34,8 @@ const RUN_FRAGMENT_ICON = '<svg width="13" height="16" viewBox="0 0 16 20" aria-
 const RUN_SHOP_STYLE_ID = 'alch-run-shop-styles';
 
 const KIND_LABELS = Object.freeze({
-    combat_potion: '药剂', targeted_marble: '定向珠', shop_relic: '遗物', magazine_expand: '扩容',
+    combat_potion: '药剂', targeted_marble: '定向珠', shop_relic: '遗物',
+    reforge_ticket: '重铸', refinement_catalyst: '专精',
     board_layout: '阵型',
     pinboard_module: '钉板件',
     slot_unlock: '特殊槽',
@@ -83,7 +86,8 @@ function shelfIcon(item) {
         combat_potion: 'M9 3h6M10 3v6L4 18l2 3h12l2-3-6-9V3M8 14h8',
         targeted_marble: 'M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M11 12h2',
         shop_relic: 'M12 2 21 12 12 22 3 12ZM12 7l4 5-4 5-4-5Z',
-        magazine_expand: 'M4 4h16v16H4ZM7 12h10m-5-5v10',
+        reforge_ticket: 'M3 4h18v6l-3 2 3 2v6H3v-6l3-2-3-2ZM12 8v8m-4-4h8',
+        refinement_catalyst: 'M9 3h6m-5 0v7L4 20h16l-6-10V3M9 15h6',
     };
     if (!Object.hasOwn(paths, item.kind)) return pxIconHtml(runShopItemIconSpec(item), item.icon || '');
     return `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f3d795" stroke-width="2"><path d="${paths[item.kind]}"/></svg>`;
@@ -118,7 +122,7 @@ function marketItemPrice(item, context) {
 
 function ensureInventoryForCurrentVisit(game, count) {
     if (CONFIG.gameplay.runShopAlwaysAvailable !== false) {
-        count = RUN_SHELF_SIZE;
+        count = runShelfCapacity(game.round);
         game.sys_updateRunShopScheduleForRound?.();
     }
     const world = game?.campaignMarchEngine?.session ?? game?.campaignWorldSession;
@@ -138,7 +142,8 @@ function ensureInventoryForCurrentVisit(game, count) {
                 purchaseIds: [], deliveryCount: context.market.delivered || 0 };
         }
         receipt.round = game.round;
-        let items = nextRound ? [] : (inventory || []).filter(isMerchantStock).slice(0, context.market.stock);
+        let items = nextRound ? [] : (inventory || []).filter(it => isShelfItemUnlocked(game, it))
+            .slice(0, Math.min(count, context.market.stock));
         if (isFirstVisit || (context.market.delivered || 0) > (receipt.deliveryCount || 0)) {
             const available = Math.min(count, context.market.stock) - items.length;
             if (available > 0) items.push(...generateStageShopInventory(game, available));
@@ -153,8 +158,8 @@ function ensureInventoryForCurrentVisit(game, count) {
         reconcileSettlementPurchases(context.session, game.runShopInventory);
         return;
     }
-    if (Array.isArray(game.runShopInventory) && game.runShopInventory.some(item => !isMerchantStock(item))) {
-        game.runShopInventory = game.runShopInventory.filter(isMerchantStock);
+    if (Array.isArray(game.runShopInventory)) {
+        game.runShopInventory = game.runShopInventory.filter(it => isShelfItemUnlocked(game, it)).slice(0, count);
     }
     const visitKey = getRunShopVisitKey(game);
     const alreadyGenerated = game._runShopInventoryGeneratedForRound === visitKey;
@@ -242,7 +247,7 @@ function ensureRunShopStyles() {
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 12px;
+            padding: calc(var(--pwa-safe-top, env(safe-area-inset-top, 0px)) + 12px) 12px max(12px, env(safe-area-inset-bottom, 0px)) 12px;
             box-sizing: border-box;
             overflow: hidden;
             font-family: var(--font-pixel, 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', monospace);
@@ -250,8 +255,8 @@ function ensureRunShopStyles() {
         }
         .rs-shell {
             width: min(740px, 100%);
-            height: min(680px, calc(100dvh - 24px));
-            max-height: calc(100dvh - 24px);
+            height: min(680px, calc(100dvh - var(--pwa-safe-top, env(safe-area-inset-top, 0px)) - 24px));
+            max-height: calc(100dvh - var(--pwa-safe-top, env(safe-area-inset-top, 0px)) - 24px);
             background: #10131c;
             border: 2px solid #a6823c;
             box-shadow: inset 1px 1px 0 #293142, inset -2px -2px 0 #07060c, 0 8px 0 #07060c;
@@ -361,7 +366,7 @@ function ensureRunShopStyles() {
             overflow-x: hidden;
             -webkit-overflow-scrolling: touch;
             overscroll-behavior-y: contain;
-            padding: 12px;
+            padding: calc(var(--pwa-safe-top, env(safe-area-inset-top, 0px)) + 12px) 12px max(12px, env(safe-area-inset-bottom, 0px)) 12px;
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
             grid-auto-rows: max-content;
@@ -659,6 +664,36 @@ function wallState(game) {
     return { key: 'playerShield', hp: game.playerShield || 0, max: (game.ownedRelics || []).filter(id => id === 'guardian_barrier').length >= 2 ? 8 : 5 };
 }
 
+function catalystMatches(game, item) {
+    const offer = getShelfCatalyst(game);
+    return offer && offer.slot === item.slot && offer.attrKey === item.attrKey
+        && offer.rank === item.rank && offer.cost === item.price;
+}
+
+// Prepare changes on clones so a rejected save never applies part of a paid upgrade.
+function catalystPatch(game, item) {
+    if (!catalystMatches(game, item)) return null;
+    const base = game.workshopRun?.baseMagazine || game.ammoQueue;
+    const recipe = structuredClone(base[item.slot]);
+    const staged = { round: game.round, runFragments: item.price,
+        runRefineCount: game.runRefineCount, runCondenseCount: game.runCondenseCount };
+    if (!catalyzeCondensationWithFragments(staged, recipe, item.attrKey).ok || containsTranscendent(recipe)) return null;
+    const patch = { runCondenseCount: staged.runCondenseCount, runRefineCount: staged.runRefineCount };
+    const id = recipe._workshopOrigin?.id;
+    for (const field of ['ammoQueue', '_chargedAmmoQueue', 'baseMagazine']) {
+        const queue = field === 'baseMagazine' ? game.workshopRun?.baseMagazine : game[field];
+        if (!Array.isArray(queue)) continue;
+        const index = queue === base ? item.slot : queue.findIndex(r => id && r?._workshopOrigin?.id === id);
+        if (index < 0) continue;
+        const next = queue.slice();
+        next[index] = { ...queue[index], _condensed: structuredClone(recipe._condensed),
+            _refinementMastery: structuredClone(recipe._refinementMastery) };
+        if (field === 'baseMagazine') patch.workshopRun = { ...game.workshopRun, baseMagazine: next };
+        else patch[field] = next;
+    }
+    return patch;
+}
+
 function supplyPatch(game, item) {
     const round = game.round || 1;
     if (item.kind === 'combat_potion') {
@@ -677,11 +712,10 @@ function supplyPatch(game, item) {
         }
         return patch;
     }
-    if (item.kind === 'magazine_expand') {
-        const slots = game.runMagazineBonusSlots || 0;
-        if (slots >= 2 || item.price !== getMagazineExpandPrice(slots)) return null;
-        return { runMagazineBonusSlots: slots + 1 };
+    if (item.kind === 'reforge_ticket' && item.price === REFORGE_TICKET_PRICE) {
+        return { reforgeTickets: (game.reforgeTickets || 0) + 1 };
     }
+    if (item.kind === 'refinement_catalyst') return catalystPatch(game, item);
     if (item.kind === 'targeted_marble') {
         const bought = game.runShopTargetedMarblesBoughtThisRound || 0;
         if (!SHOP_ALLOWED_ATTR_TYPES.includes(item.marbleType) || item.price !== getTargetedMarblePrice(bought)) return null;
@@ -905,7 +939,9 @@ export const run_shop = {
     ui_countAffordableRunShopItems() {
         const market = campaignMarketContext(this);
         const wall = wallState(this);
-        const items = (this.runShopInventory || []).filter(item => item?.potionId !== 'vital_salve' || wall.hp < wall.max);
+        const items = (this.runShopInventory || []).filter(item => isShelfItemUnlocked(this, item)
+            && (item.potionId !== 'vital_salve' || wall.hp < wall.max)
+            && (item.kind !== 'refinement_catalyst' || catalystMatches(this, item)));
         return countAffordable(items, this.runFragments || 0, market);
     },
 
@@ -971,13 +1007,16 @@ export const run_shop = {
         const refreshCost = freeRefresh ? 0 : getRunShopRefreshPrice(refreshes);
         const portraitFallbackUrl = renderMerchantPortraitDataUrl(84);
 
+        const odds = formatDisclosedOddsRows(this).map(row =>
+            '<span>' + escapeHtml(row.label + ' ' + row.pctText) + '</span>').join('');
         const itemsHtml = inventory.map((it, i) => {
-            if (!isMerchantStock(it)) return '';
+            if (!isShelfItemUnlocked(this, it)) return '';
+            const unavailable = it.kind === 'refinement_catalyst' && !catalystMatches(this, it);
             const price = marketItemPrice(it, marketContext);
             it = { ...it, price };
             const wall = wallState(this);
             const full = it.potionId === 'vital_salve' && wall.hp >= wall.max;
-            const canAfford = !full && fragments >= it.price;
+            const canAfford = !unavailable && !full && fragments >= it.price;
             const rarityTok = RARITY_TOKENS[it.rarity] || RARITY_TOKENS.common;
             const rarityLabel = it.rarityLabel || rarityTok.label;
             const kindLabel = KIND_LABELS[it.kind] || '奇珍';
@@ -987,7 +1026,7 @@ export const run_shop = {
             const priceLabel = isFree ? '免费' : `${it.price} 局内碎片`;
             const priceHtml = isFree ? '免费' : `${it.price} ${RUN_FRAGMENT_ICON}`;
             const deficit = Math.max(0, it.price - fragments);
-            const deficitLabel = full ? '防线已满' : canAfford ? '' : `还差 ${deficit} 碎片`;
+            const deficitLabel = unavailable ? '暂无匹配专精' : full ? '防线已满' : canAfford ? '' : `还差 ${deficit} 碎片`;
             // 稀有度色由 CSS 变量承载：买不起态的 dashed 只改线型，不覆盖颜色
             const borderStyle = `--rs-rarity-border:${rarityTok.border};`;
             const nameStyle = it.rarity && it.rarity !== 'common' ? ` style="color:${rarityTok.hi};"` : '';
@@ -1043,6 +1082,7 @@ export const run_shop = {
                         <button id="run-shop-close-x" type="button" class="rs-close-x" aria-label="关闭商摊">✕</button>
                     </div>
                 </header>
+                <div class="rs-odds"><strong>概率公示 · 基础掉落</strong>${odds}</div>
                 <div class="alch-scroll-list rs-body">
                     ${marketContext ? `<div>库存 ${marketContext.market.stock} · ${marketContext.access.tradeIsolated ? '商路中断' : '商路畅通'}</div>` : ''}
                     ${itemsHtml || (marketContext && marketContext.market.stock === 0
@@ -1052,7 +1092,7 @@ export const run_shop = {
                 <footer class="rs-footer">
                     <button id="run-shop-refresh-btn" type="button" class="rs-btn rs-btn-secondary" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}">${refreshText}</button>
                     <div class="rs-footer-right">
-                        ${hasDepart ? '<button id="run-shop-depart-btn" type="button" class="rs-btn rs-btn-primary">⚔️ 满载出战</button>' : ''}
+                        ${hasDepart ? '<button id="run-shop-depart-btn" type="button" class="rs-btn rs-btn-primary">满载出战</button>' : ''}
                         <button id="run-shop-close-btn" type="button" class="rs-btn ${hasDepart ? 'rs-btn-secondary' : 'rs-btn-jade'}">${session.reason === 'workshop_merchant' ? '← 返回炼金桌' : '离开商摊'}</button>
                     </div>
                 </footer>
@@ -1128,7 +1168,7 @@ export const run_shop = {
     },
 
     _ui_buyRunShopResource(item, index, inventory) {
-        if (!isMerchantStock(item)) return false;
+        if (!isShelfItemUnlocked(this, item)) return false;
         const starter = item.kind === 'starter_boost';
         if (starter && !isStarterBoostVisit(this)) return false;
         const cfg = CONFIG.gameplay || {};
@@ -1213,7 +1253,7 @@ export const run_shop = {
             ? inventory.findIndex(item => item?.itemId === itemRef)
             : Number(itemRef);
         const it = inventory[idx];
-        if (!isMerchantStock(it) || it._sold || this._runShopPurchaseInFlight) return false;
+        if (!isShelfItemUnlocked(this, it) || it._sold || this._runShopPurchaseInFlight) return false;
         const marketContext = campaignMarketContext(this);
         if (marketContext && (marketContext.access.locked || marketContext.market.stock <= 0)) return false;
         const price = marketItemPrice(it, marketContext);

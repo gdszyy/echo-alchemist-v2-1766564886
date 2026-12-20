@@ -21,12 +21,30 @@ export function nextProjectileEntityId(kind) {
     return `${kind}-${++projectileEntitySequence}`;
 }
 
+export const MAGAZINE_SIZE = 3;
+
+export function issueMagazineSlots(recipes) {
+    return recipes.filter(recipe => recipe && !recipe._isMirrorPhantom)
+        .slice(0, MAGAZINE_SIZE)
+        .map((recipe, slotIndex) => ({ ...recipe, slotIndex }));
+}
+
 export function projectileImpactBaseDamage(projectile) {
-    const { config } = projectile;
+    const config = projectile.config || {};
+    const raw = Number(config.damage ?? projectile.launchDamage ?? projectile.damage ?? 1);
+    const damage = Number.isFinite(raw) ? raw : 1;
     const hasBakedShare = config._scatterRole === 'full' || config._scatterRole === 'partial';
-    return projectile.isCopy && !projectile._isClusterChild && !hasBakedShare
-        ? config.damage * 0.5
-        : config.damage;
+    return projectile.isCopy && !projectile._isClusterChild && !hasBakedShare ? damage * 0.5 : damage;
+}
+
+// 主弹独占中线。奇数副弹跳过中心槽，磁吸只改变两翼间距，不允许换侧或飞出扇区。
+export function scatterCopyAngle(index, count, maxFan, bias = 0) {
+    const fan = Math.min(Math.PI / 2 - 0.001, Math.max(0.01, maxFan));
+    const slots = count + count % 2;
+    const slot = index + Number(count % 2 === 1 && index >= Math.floor(count / 2));
+    const offset = count === 1 ? 0.22 : (2 * slot + 1 - slots) / (slots + 1);
+    const weight = Math.abs(offset) * (1 - Math.abs(offset));
+    return offset * fan + weight * Math.max(-fan / 2, Math.min(fan / 2, bias));
 }
 
 function clamp01(value) {

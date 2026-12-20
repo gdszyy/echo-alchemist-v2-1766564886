@@ -457,7 +457,7 @@ function drawExplosiveLavaCore(ctx, r, level, shapeMode, t) {
 /**
  * 内部纯红发光裂纹（伤害加强越多，裂纹分支越密集、红光越强）
  */
-function drawDamageFissures(ctx, r, level, shapeMode) {
+function drawDamageFissures(ctx, blurCap, r, level, shapeMode) {
     if (level <= 0) return;
     const strength = Math.min(1, 0.35 + level * 0.14);
     const branches = Math.min(6, 2 + Math.floor(level / 2));
@@ -477,7 +477,7 @@ function drawDamageFissures(ctx, r, level, shapeMode) {
     // 锯齿状纯红能量裂纹
     ctx.strokeStyle = COMPOSITE_COLORS.damage;
     ctx.shadowColor = '#ff2a2a';
-    ctx.shadowBlur = Math.max(2, r * 0.45);
+    ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.45));
     ctx.lineWidth = Math.max(1.0, Math.min(2.1, r * 0.14 + level * 0.06));
     ctx.lineCap = 'round';
     for (let i = 0; i < branches; i++) {
@@ -508,7 +508,7 @@ function drawDamageFissures(ctx, r, level, shapeMode) {
 /**
  * 六角雪晶星冠 + 旋转多面棱镜冰锥（冰霜 Cryo 重点精磨）
  */
-function drawCryoSnowflakeAndShards(ctx, r, cryoLevel, t) {
+function drawCryoSnowflakeAndShards(ctx, blurCap, r, cryoLevel, t) {
     // 1. 六角雪晶星冠（带分叉晶羽，缓慢自转）
     const crownSpin = t * 0.65;
     const armLen = r * (1.18 + Math.min(0.22, cryoLevel * 0.035));
@@ -519,7 +519,7 @@ function drawCryoSnowflakeAndShards(ctx, r, cryoLevel, t) {
     ctx.rotate(crownSpin);
     ctx.strokeStyle = COMPOSITE_COLORS.cryoCore;
     ctx.shadowColor = COMPOSITE_COLORS.cryo;
-    ctx.shadowBlur = Math.max(2.5, r * 0.42);
+    ctx.shadowBlur = Math.min(blurCap, Math.max(2.5, r * 0.42));
     ctx.lineCap = 'round';
     ctx.lineWidth = Math.max(0.95, r * 0.105);
 
@@ -610,7 +610,7 @@ function drawCryoSnowflakeAndShards(ctx, r, cryoLevel, t) {
 /**
  * 疾风精炼（Wind）— 青翠双螺旋涡流 + 切风弧刃（随精炼阶位 1/2/3 增强涡流强度）
  */
-function drawWindVortex(ctx, r, windLevel, t, refineRank = 0) {
+function drawWindVortex(ctx, blurCap, r, windLevel, t, refineRank = 0) {
     const rank = Math.max(0, Math.min(3, Math.floor(Number(refineRank) || 0)));
     const power = Math.max(1, windLevel, rank);
     ctx.save();
@@ -628,7 +628,7 @@ function drawWindVortex(ctx, r, windLevel, t, refineRank = 0) {
         const baseRot = t * (4.0 + rank * 0.6) + (h * Math.PI * 2) / arms;
         ctx.strokeStyle = h === 0 ? COMPOSITE_COLORS.wind : (h === 1 ? COMPOSITE_COLORS.windLight : COMPOSITE_COLORS.refineGoldBright);
         ctx.shadowColor = COMPOSITE_COLORS.wind;
-        ctx.shadowBlur = Math.min(6, Math.max(2.5, r * (0.36 + rank * 0.08)));
+        ctx.shadowBlur = Math.min(blurCap, Math.min(6, Math.max(2.5, r * (0.36 + rank * 0.08))));
         ctx.lineWidth = Math.max(1.1, r * (0.13 + rank * 0.02));
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -666,7 +666,7 @@ function drawWindVortex(ctx, r, windLevel, t, refineRank = 0) {
 /**
  * 飞剑精炼（Flying Sword / _refine.forms.sword）— 青白游离小剑影绕核 + 阶位剑阵环
  */
-function drawFlyingSwordPhantoms(ctx, r, swordLevel, t, refineRank = 0) {
+function drawFlyingSwordPhantoms(ctx, blurCap, r, swordLevel, t, refineRank = 0) {
     const rank = Math.max(0, Math.min(3, Math.floor(Number(refineRank) || 0)));
     const count = Math.min(5, Math.max(2, 1 + Math.max(swordLevel, rank)));
     const orbitR = r * (1.30 + rank * 0.06);
@@ -703,7 +703,7 @@ function drawFlyingSwordPhantoms(ctx, r, swordLevel, t, refineRank = 0) {
         // 小剑影实体
         ctx.fillStyle = COMPOSITE_COLORS.flyingSwordEdge;
         ctx.shadowColor = rank >= 3 ? COMPOSITE_COLORS.refineGold : COMPOSITE_COLORS.flyingSwordAura;
-        ctx.shadowBlur = Math.min(6, Math.max(2.5, r * (0.34 + rank * 0.08)));
+        ctx.shadowBlur = Math.min(blurCap, Math.min(6, Math.max(2.5, r * (0.34 + rank * 0.08))));
         ctx.beginPath();
         ctx.moveTo(len, 0);
         ctx.lineTo(0, -w);
@@ -771,7 +771,7 @@ function drawRefinedGoldCrest(ctx, r, maxRank, t) {
 /**
  * [Ver 13.1] 集束星雨（cluster）— 外绕金色流星微粒与彗尾轨道（随 rank 1/2/3 递升）
  */
-function drawRefinedClusterMeteors(ctx, r, rank, t) {
+function drawRefinedClusterMeteors(ctx, blurCap, r, rank, t) {
     if (rank <= 0) return;
     ctx.save();
     const orbitR = r * (1.28 + rank * 0.07);
@@ -803,7 +803,7 @@ function drawRefinedClusterMeteors(ctx, r, rank, t) {
 
         ctx.fillStyle = COMPOSITE_COLORS.clusterCore;
         ctx.shadowColor = COMPOSITE_COLORS.cluster;
-        ctx.shadowBlur = Math.min(5, Math.max(2, r * 0.3));
+        ctx.shadowBlur = Math.min(blurCap, Math.min(5, Math.max(2, r * 0.3)));
         ctx.beginPath();
         ctx.arc(mx, my, Math.max(1.3, r * (0.12 + rank * 0.025)), 0, Math.PI * 2);
         ctx.fill();
@@ -814,7 +814,7 @@ function drawRefinedClusterMeteors(ctx, r, rank, t) {
 /**
  * [Ver 13.1] 熔核（solar）— 熔岩热晕 + 日珥跃动火环（随 rank 1/2/3 递升）
  */
-function drawRefinedSolarCorona(ctx, r, rank, t) {
+function drawRefinedSolarCorona(ctx, blurCap, r, rank, t) {
     if (rank <= 0) return;
     ctx.save();
     const pulse = 1 + (0.05 + rank * 0.02) * Math.sin(t * (7 + rank * 2));
@@ -833,7 +833,7 @@ function drawRefinedSolarCorona(ctx, r, rank, t) {
     const flares = rank === 1 ? 3 : (rank === 2 ? 4 : 6);
     ctx.strokeStyle = rank >= 3 ? COMPOSITE_COLORS.solarCore : COMPOSITE_COLORS.solar;
     ctx.shadowColor = COMPOSITE_COLORS.solarDeep;
-    ctx.shadowBlur = Math.min(5, Math.max(2, r * 0.35));
+    ctx.shadowBlur = Math.min(blurCap, Math.min(5, Math.max(2, r * 0.35)));
     ctx.lineWidth = Math.max(1.1, r * (0.10 + rank * 0.025));
     ctx.lineCap = 'round';
     for (let i = 0; i < flares; i++) {
@@ -848,14 +848,14 @@ function drawRefinedSolarCorona(ctx, r, rank, t) {
 /**
  * [Ver 13.1] 冰棺（permafrost）— 极寒六棱冰冠强化 + 冰棱壁垒环（随 rank 1/2/3 递升）
  */
-function drawRefinedPermafrostCrown(ctx, r, rank, t) {
+function drawRefinedPermafrostCrown(ctx, blurCap, r, rank, t) {
     if (rank <= 0) return;
     ctx.save();
     ctx.rotate(-t * (0.7 + rank * 0.2));
     const hexR = r * (1.28 + rank * 0.07);
     ctx.strokeStyle = rank >= 3 ? COMPOSITE_COLORS.permafrostCore : COMPOSITE_COLORS.permafrost;
     ctx.shadowColor = COMPOSITE_COLORS.permafrostDeep;
-    ctx.shadowBlur = Math.min(5, Math.max(2, r * 0.32));
+    ctx.shadowBlur = Math.min(blurCap, Math.min(5, Math.max(2, r * 0.32)));
     ctx.lineWidth = Math.max(1.0, r * (0.095 + rank * 0.02));
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
@@ -890,13 +890,13 @@ function drawRefinedPermafrostCrown(ctx, r, rank, t) {
 /**
  * [Ver 13.1] 磁暴（tesla）— 高压磁暴电环 + 导弧节点（随 rank 1/2/3 递升）
  */
-function drawRefinedTeslaCoilRing(ctx, r, rank, t) {
+function drawRefinedTeslaCoilRing(ctx, blurCap, r, rank, t) {
     if (rank <= 0) return;
     ctx.save();
     const ringR = r * (1.28 + rank * 0.06);
     ctx.strokeStyle = COMPOSITE_COLORS.tesla;
     ctx.shadowColor = COMPOSITE_COLORS.teslaArc;
-    ctx.shadowBlur = Math.min(5, Math.max(2, r * 0.36));
+    ctx.shadowBlur = Math.min(blurCap, Math.min(5, Math.max(2, r * 0.36)));
     ctx.lineWidth = Math.max(1.0, r * (0.09 + rank * 0.025));
 
     // 高压锯齿磁暴圈
@@ -931,7 +931,7 @@ function drawRefinedTeslaCoilRing(ctx, r, rank, t) {
 /**
  * [Ver 13.1] 瘟疫（plague）— 毒囊孢环 + 荧光毒孢囊（随 rank 1/2/3 递升）
  */
-function drawRefinedPlagueSporeRing(ctx, r, rank, t) {
+function drawRefinedPlagueSporeRing(ctx, blurCap, r, rank, t) {
     if (rank <= 0) return;
     ctx.save();
     const orbitR = r * (1.28 + rank * 0.06);
@@ -954,7 +954,7 @@ function drawRefinedPlagueSporeRing(ctx, r, rank, t) {
 
         ctx.fillStyle = COMPOSITE_COLORS.plague;
         ctx.shadowColor = COMPOSITE_COLORS.plagueDeep;
-        ctx.shadowBlur = Math.min(5, Math.max(2, r * 0.32));
+        ctx.shadowBlur = Math.min(blurCap, Math.min(5, Math.max(2, r * 0.32)));
         ctx.beginPath();
         ctx.arc(sx, sy, sr, 0, Math.PI * 2);
         ctx.fill();
@@ -971,7 +971,7 @@ function drawRefinedPlagueSporeRing(ctx, r, rank, t) {
 /**
  * [Ver 13.1] 多元素棱镜反应核（prism）— 虹光棱环 + 折光晶面（随 rank 1/2/3 递升）
  */
-function drawRefinedPrismRing(ctx, r, rank, t) {
+function drawRefinedPrismRing(ctx, blurCap, r, rank, t) {
     if (rank <= 0) return;
     const hues = ['#f472b6', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#c084fc'];
     ctx.save();
@@ -983,7 +983,7 @@ function drawRefinedPrismRing(ctx, r, rank, t) {
         const a1 = a0 + (Math.PI * 2) / hues.length + 0.08;
         ctx.strokeStyle = hues[i];
         ctx.shadowColor = hues[i];
-        ctx.shadowBlur = Math.min(5, Math.max(2, r * 0.32));
+        ctx.shadowBlur = Math.min(blurCap, Math.min(5, Math.max(2, r * 0.32)));
         ctx.beginPath();
         ctx.arc(0, 0, prismR, a0, a1);
         ctx.stroke();
@@ -1040,10 +1040,10 @@ function _buildCompositeElements(p, recipe) {
 // [Ver 17.1] 全属性五阶特效（1 / 10 / 20 / 35 / 50 层 + 浓缩加持）
 // 每支只画自己阶位该有的东西：低阶克制、高阶叠加，永不把 50 层画成一团糊。
 // ─────────────────────────────────────────────────────────────────────────────
-function _vfxRing(ctx, radius, color, width, blur) {
+function _vfxRing(ctx, blurCap, radius, color, width, blur) {
     ctx.strokeStyle = color;
     ctx.shadowColor = color;
-    ctx.shadowBlur = blur;
+    ctx.shadowBlur = Math.min(blurCap, blur);
     ctx.lineWidth = width;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -1051,7 +1051,7 @@ function _vfxRing(ctx, radius, color, width, blur) {
 }
 
 /** 伤害：细红纹 → 炽亮熔脉 → 双层锯齿裂甲 → 灼金震波环 → 满阶红金临界核 */
-function drawDamageMastery(ctx, r, vfx, t) {
+function drawDamageMastery(ctx, blurCap, r, vfx, t) {
     const tier = vfx.tier;
     if (tier < 2) return;
     ctx.save();
@@ -1059,7 +1059,7 @@ function drawDamageMastery(ctx, r, vfx, t) {
         // Ⅱ 阶：炽亮熔脉（三条呼吸红脉穿过球壳）
         ctx.strokeStyle = 'rgba(255, 120, 90, 0.85)';
         ctx.shadowColor = '#ff3b30';
-        ctx.shadowBlur = Math.max(2, r * 0.5);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.5));
         ctx.lineWidth = Math.max(1.0, r * 0.11);
         ctx.lineCap = 'round';
         for (let i = 0; i < 3; i++) {
@@ -1071,7 +1071,7 @@ function drawDamageMastery(ctx, r, vfx, t) {
     }
     if (tier >= 3) {
         // Ⅲ 阶：双层锯齿裂甲（内外两圈错位锯齿，像炸开的甲壳）
-        ctx.shadowBlur = Math.max(2, r * 0.42);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.42));
         for (let layer = 0; layer < 2; layer++) {
             ctx.strokeStyle = layer === 0 ? COMPOSITE_COLORS.damage : '#fca5a5';
             ctx.lineWidth = Math.max(0.9, r * (0.10 - layer * 0.03));
@@ -1093,19 +1093,19 @@ function drawDamageMastery(ctx, r, vfx, t) {
         // Ⅳ 阶：灼金震波环（向外一浪一浪的冲击环）
         const wave = (t * 0.55) % 1;
         ctx.strokeStyle = `rgba(251, 191, 36, ${(0.75 * (1 - wave)).toFixed(2)})`;
-        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.35));
         ctx.lineWidth = Math.max(1.0, r * 0.12 * (1 - wave * 0.5));
         ctx.beginPath();
         ctx.arc(0, 0, r * (1.24 + wave * 0.62), 0, Math.PI * 2);
         ctx.stroke();
-        _vfxRing(ctx, r * 1.30, 'rgba(254, 240, 138, 0.55)', Math.max(0.8, r * 0.07), Math.max(1.5, r * 0.22));
+        _vfxRing(ctx, blurCap, r * 1.30, 'rgba(254, 240, 138, 0.55)', Math.max(0.8, r * 0.07), Math.max(1.5, r * 0.22));
     }
     if (tier >= 5) {
         // Ⅴ 阶：满阶红金临界核（红金双环 + 六向临界尖刺 + 心跳核）
-        _vfxRing(ctx, r * 1.44, 'rgba(239, 68, 68, 0.9)', Math.max(1.4, r * 0.15), Math.max(3, r * 0.55));
-        _vfxRing(ctx, r * 1.56, 'rgba(251, 191, 36, 0.8)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.35));
+        _vfxRing(ctx, blurCap, r * 1.44, 'rgba(239, 68, 68, 0.9)', Math.max(1.4, r * 0.15), Math.max(3, r * 0.55));
+        _vfxRing(ctx, blurCap, r * 1.56, 'rgba(251, 191, 36, 0.8)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.35));
         ctx.shadowColor = '#fde047';
-        ctx.shadowBlur = Math.max(3, r * 0.5);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(3, r * 0.5));
         ctx.strokeStyle = '#fde68a';
         ctx.lineWidth = Math.max(1.0, r * 0.10);
         const beat = 1 + 0.08 * Math.sin(t * 9);
@@ -1126,7 +1126,7 @@ function drawDamageMastery(ctx, r, vfx, t) {
 }
 
 /** 火焰：单瓣火苗 → 双层内外焰 → 螺旋熔尾 → 火星风暴环 → 满阶白金炽核 */
-function drawPyroMastery(ctx, r, vfx, t, angle) {
+function drawPyroMastery(ctx, blurCap, r, vfx, t, angle) {
     const tier = vfx.tier;
     if (tier < 2) return;
     ctx.save();
@@ -1157,7 +1157,7 @@ function drawPyroMastery(ctx, r, vfx, t, angle) {
         // Ⅲ 阶：螺旋熔尾（两股互绕的余烬带）
         ctx.strokeStyle = 'rgba(253, 186, 116, 0.85)';
         ctx.shadowColor = '#fb923c';
-        ctx.shadowBlur = Math.max(2, r * 0.4);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.4));
         ctx.lineWidth = Math.max(0.9, r * 0.09);
         for (let band = 0; band < 2; band++) {
             ctx.beginPath();
@@ -1188,8 +1188,8 @@ function drawPyroMastery(ctx, r, vfx, t, angle) {
     if (tier >= 5) {
         // Ⅴ 阶：满阶白金炽核（白焰冠 + 橙金外浪）
         const crown = (t * 0.9) % 1;
-        _vfxRing(ctx, r * (1.22 + crown * 0.5), `rgba(255, 237, 213, ${(0.6 * (1 - crown)).toFixed(2)})`, Math.max(1.0, r * 0.11), Math.max(2, r * 0.5));
-        _vfxRing(ctx, r * 1.30, 'rgba(254, 249, 195, 0.92)', Math.max(1.3, r * 0.13), Math.max(3, r * 0.6));
+        _vfxRing(ctx, blurCap, r * (1.22 + crown * 0.5), `rgba(255, 237, 213, ${(0.6 * (1 - crown)).toFixed(2)})`, Math.max(1.0, r * 0.11), Math.max(2, r * 0.5));
+        _vfxRing(ctx, blurCap, r * 1.30, 'rgba(254, 249, 195, 0.92)', Math.max(1.3, r * 0.13), Math.max(3, r * 0.6));
         ctx.fillStyle = 'rgba(255, 252, 235, 0.9)';
         ctx.beginPath();
         ctx.arc(0, 0, Math.max(1.8, r * (0.36 + 0.05 * Math.sin(t * 12))), 0, Math.PI * 2);
@@ -1199,7 +1199,7 @@ function drawPyroMastery(ctx, r, vfx, t, angle) {
 }
 
 /** 冰霜：寒晶折光 → 六棱冰盾 → 双层旋转冰棱阵 → 寒雾霜环 → 满阶绝对零度星芒晶冠 */
-function drawCryoMastery(ctx, r, vfx, t) {
+function drawCryoMastery(ctx, blurCap, r, vfx, t) {
     const tier = vfx.tier;
     if (tier < 2) return;
     ctx.save();
@@ -1207,7 +1207,7 @@ function drawCryoMastery(ctx, r, vfx, t) {
         // Ⅱ 阶：六棱冰盾（六段薄壳冰甲，随球体一起转）
         ctx.strokeStyle = 'rgba(165, 243, 252, 0.72)';
         ctx.shadowColor = COMPOSITE_COLORS.cryo;
-        ctx.shadowBlur = Math.max(2, r * 0.38);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.38));
         ctx.lineWidth = Math.max(1.0, r * 0.11);
         const spin = t * 0.7;
         for (let i = 0; i < 6; i++) {
@@ -1244,12 +1244,12 @@ function drawCryoMastery(ctx, r, vfx, t) {
     if (tier >= 4) {
         // Ⅳ 阶：寒雾霜环（缓慢外扩的霜雾环）
         const haze = (t * 0.35) % 1;
-        _vfxRing(ctx, r * (1.5 + haze * 0.7), `rgba(165, 243, 252, ${(0.4 * (1 - haze)).toFixed(2)})`, Math.max(1.4, r * 0.16), Math.max(2, r * 0.4));
+        _vfxRing(ctx, blurCap, r * (1.5 + haze * 0.7), `rgba(165, 243, 252, ${(0.4 * (1 - haze)).toFixed(2)})`, Math.max(1.4, r * 0.16), Math.max(2, r * 0.4));
     }
     if (tier >= 5) {
         // Ⅴ 阶：满阶绝对零度星芒晶冠（八向长星芒 + 冰白双环）
         ctx.shadowColor = '#ecfeff';
-        ctx.shadowBlur = Math.max(3, r * 0.55);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(3, r * 0.55));
         ctx.strokeStyle = '#ecfeff';
         ctx.lineWidth = Math.max(1.1, r * 0.11);
         for (let i = 0; i < 8; i++) {
@@ -1260,13 +1260,13 @@ function drawCryoMastery(ctx, r, vfx, t) {
             ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
             ctx.stroke();
         }
-        _vfxRing(ctx, r * 1.40, 'rgba(224, 255, 255, 0.85)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.4));
+        _vfxRing(ctx, blurCap, r * 1.40, 'rgba(224, 255, 255, 0.85)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.4));
     }
     ctx.restore();
 }
 
 /** 闪电：单道细弧 → 双叉电弧 → 高压环形电晕 → 球形磁暴跳弧 → 满阶白金高压雷网 */
-function drawLightningMastery(ctx, r, vfx, t) {
+function drawLightningMastery(ctx, blurCap, r, vfx, t) {
     const tier = vfx.tier;
     if (tier < 2) return;
     ctx.save();
@@ -1275,7 +1275,7 @@ function drawLightningMastery(ctx, r, vfx, t) {
     const arcAt = (a0, span, rad, jag, color, width) => {
         ctx.strokeStyle = color;
         ctx.shadowColor = '#fde047';
-        ctx.shadowBlur = Math.max(2, r * 0.45);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.45));
         ctx.lineWidth = width;
         ctx.beginPath();
         for (let s = 0; s <= 5; s++) {
@@ -1298,7 +1298,7 @@ function drawLightningMastery(ctx, r, vfx, t) {
         // Ⅲ 阶：高压环形电晕（断续电弧绕成环）
         const dashes = 9;
         ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-        ctx.shadowBlur = Math.max(2, r * 0.5);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.5));
         ctx.lineWidth = Math.max(0.9, r * 0.09);
         for (let i = 0; i < dashes; i++) {
             const a0 = (i / dashes) * Math.PI * 2 + t * 1.1;
@@ -1316,7 +1316,7 @@ function drawLightningMastery(ctx, r, vfx, t) {
             const a1 = a0 + 0.5 + ((seed * 0.37) % 0.5);
             ctx.strokeStyle = i % 2 === 0 ? '#fef9c3' : '#fde047';
             ctx.shadowColor = '#fef08a';
-            ctx.shadowBlur = Math.max(1.5, r * 0.3);
+            ctx.shadowBlur = Math.min(blurCap, Math.max(1.5, r * 0.3));
             ctx.lineWidth = Math.max(0.7, r * 0.07);
             ctx.beginPath();
             ctx.moveTo(Math.cos(a0) * r * 1.02, Math.sin(a0) * r * 1.02);
@@ -1327,12 +1327,12 @@ function drawLightningMastery(ctx, r, vfx, t) {
     }
     if (tier >= 5) {
         // Ⅴ 阶：满阶白金高压雷网（六边形雷网 + 白金高压双环）
-        _vfxRing(ctx, r * 1.50, 'rgba(255, 255, 255, 0.9)', Math.max(1.2, r * 0.12), Math.max(3, r * 0.6));
-        _vfxRing(ctx, r * 1.62, 'rgba(253, 224, 71, 0.78)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.4));
+        _vfxRing(ctx, blurCap, r * 1.50, 'rgba(255, 255, 255, 0.9)', Math.max(1.2, r * 0.12), Math.max(3, r * 0.6));
+        _vfxRing(ctx, blurCap, r * 1.62, 'rgba(253, 224, 71, 0.78)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.4));
         const nodes = 6;
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
         ctx.shadowColor = '#fef9c3';
-        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.35));
         ctx.lineWidth = Math.max(0.75, r * 0.07);
         for (let i = 0; i < nodes; i++) {
             const a0 = (i / nodes) * Math.PI * 2 + t * 0.8;
@@ -1347,7 +1347,7 @@ function drawLightningMastery(ctx, r, vfx, t) {
 }
 
 /** 剧毒：毒液边线 → 冒泡酸滴 → 环绕腐蚀孢子 → 毒雾拖尾 → 满阶荧光剧毒核 */
-function drawVenomMastery(ctx, r, vfx, t, angle) {
+function drawVenomMastery(ctx, blurCap, r, vfx, t, angle) {
     const tier = vfx.tier;
     if (tier < 2) return;
     ctx.save();
@@ -1372,7 +1372,7 @@ function drawVenomMastery(ctx, r, vfx, t, angle) {
         // Ⅲ 阶：环绕腐蚀孢子（一圈带光晕的孢子云）
         const spores = 7;
         ctx.shadowColor = '#4ade80';
-        ctx.shadowBlur = Math.max(2, r * 0.4);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.4));
         for (let i = 0; i < spores; i++) {
             const a = (i / spores) * Math.PI * 2 - t * 1.4;
             const dist = r * (1.40 + 0.10 * Math.sin(t * 2.8 + i * 1.7));
@@ -1397,8 +1397,8 @@ function drawVenomMastery(ctx, r, vfx, t, angle) {
     }
     if (tier >= 5) {
         // Ⅴ 阶：满阶荧光剧毒核（荧光双环 + 高亮毒核）
-        _vfxRing(ctx, r * 1.28, 'rgba(134, 239, 172, 0.9)', Math.max(1.3, r * 0.13), Math.max(3, r * 0.6));
-        _vfxRing(ctx, r * 1.42, 'rgba(220, 252, 231, 0.75)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.35));
+        _vfxRing(ctx, blurCap, r * 1.28, 'rgba(134, 239, 172, 0.9)', Math.max(1.3, r * 0.13), Math.max(3, r * 0.6));
+        _vfxRing(ctx, blurCap, r * 1.42, 'rgba(220, 252, 231, 0.75)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.35));
         ctx.fillStyle = 'rgba(235, 255, 241, 0.92)';
         ctx.beginPath();
         ctx.arc(0, 0, Math.max(1.7, r * (0.30 + 0.05 * Math.sin(t * 7))), 0, Math.PI * 2);
@@ -1408,7 +1408,7 @@ function drawVenomMastery(ctx, r, vfx, t, angle) {
 }
 
 /** 穿透（+X 朝向）：锐利矛尖 → 破风双翼 → 棱晶能量刃脊 → 音爆锥环 → 满阶贯通裂空激波 */
-function drawPierceMastery(ctx, r, vfx, t) {
+function drawPierceMastery(ctx, blurCap, r, vfx, t) {
     const tier = vfx.tier;
     if (tier < 2) return;
     ctx.save();
@@ -1416,7 +1416,7 @@ function drawPierceMastery(ctx, r, vfx, t) {
         // Ⅱ 阶：破风双翼（矛身后掠的双白刃）
         ctx.strokeStyle = 'rgba(233, 213, 255, 0.85)';
         ctx.shadowColor = COMPOSITE_COLORS.pierce;
-        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.35));
         ctx.lineWidth = Math.max(1.0, r * 0.09);
         const flutter = Math.sin(t * 9) * r * 0.06;
         for (const side of [-1, 1]) {
@@ -1431,7 +1431,7 @@ function drawPierceMastery(ctx, r, vfx, t) {
         // Ⅲ 阶：棱晶能量刃脊（贯穿枪身的明暗刃脊）
         ctx.strokeStyle = 'rgba(216, 180, 254, 0.9)';
         ctx.shadowColor = '#a855f7';
-        ctx.shadowBlur = Math.max(2, r * 0.45);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.45));
         ctx.lineWidth = Math.max(1.1, r * 0.11);
         ctx.beginPath();
         ctx.moveTo(-r * 0.9, 0);
@@ -1451,7 +1451,7 @@ function drawPierceMastery(ctx, r, vfx, t) {
             const wave = (t * 0.9 + k * 0.5) % 1;
             const x = r * (1.5 + wave * 1.1);
             ctx.strokeStyle = `rgba(216, 180, 254, ${(0.6 * (1 - wave)).toFixed(2)})`;
-            ctx.shadowBlur = Math.max(1.5, r * 0.3);
+            ctx.shadowBlur = Math.min(blurCap, Math.max(1.5, r * 0.3));
             ctx.lineWidth = Math.max(0.9, r * 0.08);
             ctx.beginPath();
             ctx.arc(x, 0, r * (0.34 + wave * 0.30), -1.15, 1.15);
@@ -1461,7 +1461,7 @@ function drawPierceMastery(ctx, r, vfx, t) {
     if (tier >= 5) {
         // Ⅴ 阶：满阶贯通裂空激波（三道全长的贯通白色激波）
         ctx.shadowColor = '#f5d0fe';
-        ctx.shadowBlur = Math.max(3, r * 0.5);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(3, r * 0.5));
         for (let i = -1; i <= 1; i++) {
             ctx.strokeStyle = i === 0 ? 'rgba(255, 255, 255, 0.95)' : 'rgba(216, 180, 254, 0.7)';
             ctx.lineWidth = Math.max(0.8, r * (i === 0 ? 0.12 : 0.07));
@@ -1470,13 +1470,13 @@ function drawPierceMastery(ctx, r, vfx, t) {
             ctx.lineTo(r * (2.05 + Math.abs(i) * -0.18), i * r * 0.10);
             ctx.stroke();
         }
-        _vfxRing(ctx, r * 1.22, 'rgba(216, 180, 254, 0.55)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.35));
+        _vfxRing(ctx, blurCap, r * 1.22, 'rgba(216, 180, 254, 0.55)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.35));
     }
     ctx.restore();
 }
 
 /** 弹射：弹性粉环 → 双向压缩残影 → 双层回弹力场 → 动能音叉尾环 → 满阶超弹性冲击波 */
-function drawBounceMastery(ctx, r, vfx, t, angle) {
+function drawBounceMastery(ctx, blurCap, r, vfx, t, angle) {
     const tier = vfx.tier;
     if (tier < 2) return;
     ctx.save();
@@ -1484,7 +1484,7 @@ function drawBounceMastery(ctx, r, vfx, t, angle) {
         // Ⅱ 阶：双向压缩残影（前后各一道被压扁的粉环）
         ctx.strokeStyle = 'rgba(251, 207, 232, 0.85)';
         ctx.shadowColor = COMPOSITE_COLORS.bounce;
-        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.35));
         ctx.lineWidth = Math.max(0.9, r * 0.09);
         for (const side of [-1, 1]) {
             ctx.save();
@@ -1502,7 +1502,7 @@ function drawBounceMastery(ctx, r, vfx, t, angle) {
             const dir = layer === 0 ? 1 : -1;
             const segs = 6;
             ctx.strokeStyle = layer === 0 ? COMPOSITE_COLORS.bounce : 'rgba(251, 207, 232, 0.75)';
-            ctx.shadowBlur = Math.max(2, r * 0.4);
+            ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.4));
             ctx.lineWidth = Math.max(0.9, r * 0.09);
             for (let i = 0; i < segs; i++) {
                 const a0 = (i / segs) * Math.PI * 2 + t * 1.7 * dir;
@@ -1518,7 +1518,7 @@ function drawBounceMastery(ctx, r, vfx, t, angle) {
         ctx.rotate(angle);
         ctx.strokeStyle = 'rgba(253, 194, 227, 0.9)';
         ctx.shadowColor = COMPOSITE_COLORS.bounce;
-        ctx.shadowBlur = Math.max(2, r * 0.4);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.4));
         ctx.lineWidth = Math.max(0.9, r * 0.08);
         for (const side of [-1, 1]) {
             ctx.beginPath();
@@ -1534,11 +1534,11 @@ function drawBounceMastery(ctx, r, vfx, t, angle) {
     if (tier >= 5) {
         // Ⅴ 阶：满阶超弹性冲击波（大环 + 六向弹簧舌）
         const pulse = 1 + 0.06 * Math.sin(t * 6);
-        _vfxRing(ctx, r * 1.52 * pulse, 'rgba(244, 114, 182, 0.85)', Math.max(1.4, r * 0.14), Math.max(3, r * 0.55));
-        _vfxRing(ctx, r * 1.66 * pulse, 'rgba(251, 207, 232, 0.6)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.3));
+        _vfxRing(ctx, blurCap, r * 1.52 * pulse, 'rgba(244, 114, 182, 0.85)', Math.max(1.4, r * 0.14), Math.max(3, r * 0.55));
+        _vfxRing(ctx, blurCap, r * 1.66 * pulse, 'rgba(251, 207, 232, 0.6)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.3));
         ctx.strokeStyle = 'rgba(251, 207, 232, 0.85)';
         ctx.shadowColor = COMPOSITE_COLORS.bounce;
-        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.35));
         ctx.lineWidth = Math.max(0.8, r * 0.07);
         for (let i = 0; i < 6; i++) {
             const a = (i * Math.PI) / 3 + t * 0.6;
@@ -1552,7 +1552,7 @@ function drawBounceMastery(ctx, r, vfx, t, angle) {
 }
 
 /** 连射：蔚蓝推进尾环逐阶叠加，Ⅳ/Ⅴ 阶显现双联 / 高压充能环 */
-function drawMulticastMastery(ctx, r, vfx, t, angle) {
+function drawMulticastMastery(ctx, blurCap, r, vfx, t, angle) {
     const tier = vfx.tier;
     if (tier <= 0) return;
     ctx.save();
@@ -1566,7 +1566,7 @@ function drawMulticastMastery(ctx, r, vfx, t, angle) {
         ctx.scale(0.42, squeeze);
         ctx.strokeStyle = i === 0 ? '#93c5fd' : (i % 2 === 0 ? '#60a5fa' : '#bfdbfe');
         ctx.shadowColor = COMPOSITE_COLORS.multicast;
-        ctx.shadowBlur = Math.max(2, r * 0.4);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.4));
         ctx.lineWidth = Math.max(0.9, r * 0.10 / squeeze);
         ctx.beginPath();
         ctx.arc(0, 0, r * (1.0 - i * 0.03), 0, Math.PI * 2);
@@ -1577,7 +1577,7 @@ function drawMulticastMastery(ctx, r, vfx, t, angle) {
         // Ⅳ 阶以上：双联充能环（上下对置的两段高压弧）
         ctx.strokeStyle = 'rgba(147, 197, 253, 0.9)';
         ctx.shadowColor = '#3b82f6';
-        ctx.shadowBlur = Math.max(2, r * 0.5);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.5));
         ctx.lineWidth = Math.max(1.0, r * 0.10);
         for (const side of [-1, 1]) {
             ctx.beginPath();
@@ -1587,10 +1587,10 @@ function drawMulticastMastery(ctx, r, vfx, t, angle) {
     }
     if (tier >= 5) {
         // Ⅴ 阶：高压充能环（整圈白金蓝高压环 + 4 节充能点）
-        _vfxRing(ctx, r * 1.34, 'rgba(191, 219, 254, 0.9)', Math.max(1.2, r * 0.12), Math.max(3, r * 0.5));
+        _vfxRing(ctx, blurCap, r * 1.34, 'rgba(191, 219, 254, 0.9)', Math.max(1.2, r * 0.12), Math.max(3, r * 0.5));
         ctx.fillStyle = '#eff6ff';
         ctx.shadowColor = '#60a5fa';
-        ctx.shadowBlur = Math.max(2, r * 0.4);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.4));
         for (let i = 0; i < 4; i++) {
             const a = (i * Math.PI) / 2 + t * 2.2;
             ctx.beginPath();
@@ -1601,24 +1601,21 @@ function drawMulticastMastery(ctx, r, vfx, t, angle) {
     ctx.restore();
 }
 
-/** Ⅴ 阶满层印章：金色阶位环 + 五枚刻痕（浓缩阶越高刻痕越亮）；卡片缩略图跳过以免糊成一团 */
-function drawMasterySeal(ctx, r, p, t, isMicro = false) {
-    if (isMicro) return;
-    if (p.masteryTier < 4 && p.condensedTotalRank <= 0) return;
-    const overdrive = p.masteryTier >= 5 || p.condensedTotalRank >= 8;
-    if (!overdrive) return;
+/** 高阶金属环，满阶增亮并增加第五枚刻痕。 */
+function drawMasterySeal(ctx, blurCap, r, p, t) {
+    const ticks = p.masteryTier >= 5 ? 5 : 4;
     ctx.save();
     const spin = t * 0.5;
     ctx.strokeStyle = p.masteryTier >= 5 ? 'rgba(253, 224, 71, 0.92)' : 'rgba(251, 191, 36, 0.72)';
     ctx.shadowColor = '#fbbf24';
-    ctx.shadowBlur = Math.max(3, r * 0.55);
+    ctx.shadowBlur = Math.min(blurCap, Math.max(3, r * 0.55));
     ctx.lineWidth = Math.max(1.2, r * 0.13);
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.70, spin, spin + Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = '#fef3c7';
-    for (let i = 0; i < 5; i++) {
-        const a = spin + (i * Math.PI * 2) / 5;
+    for (let i = 0; i < ticks; i++) {
+        const a = spin + (i * Math.PI * 2) / ticks;
         ctx.fillRect(
             Math.round(Math.cos(a) * r * 1.70) - 1,
             Math.round(Math.sin(a) * r * 1.70) - 1,
@@ -1645,86 +1642,13 @@ export function transcendentStackFactor(recipe, form) {
     return 0.20 + stacks / 60;
 }
 
-// 单位坐标的短铭纹，顶点沿径向展开，低阶只在金属边内刻一笔。
-const FORM_MARKS = {
-    wind: [[-1, 0], [0, -0.5], [1, -0.25]],
-    sword: [[-0.4, 0.45], [0, -1], [0.4, 0.45], [0, 0.15], [-0.4, 0.45]],
-    cluster: [[-1, 0], [-0.5, -0.5], [0, 0], [0.5, -0.5], [1, 0]],
-    solar: [[-1, 0], [-0.5, -0.2], [0, -1], [0.5, -0.2], [1, 0]],
-    permafrost: [[-0.8, -0.8], [0, 0], [0, -1], [0, 0], [0.8, -0.8]],
-    tesla: [[-0.9, 0.3], [0.2, -0.9], [-0.2, 0], [0.9, -0.5]],
-    plague: [[-0.6, 0], [0, -0.6], [0.6, 0], [0, 0.6], [-0.6, 0]],
-    prism: [[-0.85, 0.25], [0, -0.95], [0.85, 0.25], [-0.85, 0.25]],
-};
-
-// @perf-impact: 实弹复用统一内核。只画主属性短弧与定量铭纹，三档均无发光、叠加混合或游离粒子。
-function drawCompactAmmo(ctx, recipe, p, r, elements, t, angle, quality, showRing) {
-    let primary = 'damage';
-    for (const key of VFX_ATTR_KEYS) {
-        if (p.vfxTiers[key].intensity > p.vfxTiers[primary].intensity) primary = key;
-    }
-    const vfx = p.vfxTiers[primary];
-    const palette = MARBLE_VISUAL_PALETTE[primary] || MARBLE_VISUAL_PALETTE.overcharge;
-    const formKeys = Object.keys(p.refinedForms).filter(key => p.refinedForms[key] > 0);
-    if (!elements.length && formKeys.length) {
-        elements.push({ key: TRANSCENDENT_MARBLE_FORM_TYPE[formKeys[0]], weight: 1 });
-    }
-    if (!elements.length && p.multicast) elements.push({ key: 'overcharge', weight: 1 });
+// @perf-impact: 低层只绘制核心，跳过外环、形态和粒子。
+function drawCompactAmmo(ctx, recipe, p, r, elements, t, angle) {
     drawUnifiedOrb(ctx, {
         recipe, radius: r, type: elements[0]?.key || 'white', elements, compact: true,
         rot: p.pierce || p.flyingSword ? angle : t * 0.35, ts: t * 1000,
         showRarityRing: false, shadow: false, vfx: false,
     });
-
-    const detail = quality === 'low' ? 1 : (quality === 'medium' ? 2 : 3);
-    if (showRing && vfx.tier >= 2) {
-        ctx.save();
-        ctx.globalAlpha *= vfx.intensity;
-        ctx.strokeStyle = palette.rim;
-        ctx.lineCap = 'round';
-        ctx.lineWidth = Math.max(0.65, r * 0.08);
-        const segments = Math.min(detail, vfx.tier - 1);
-        const span = (0.35 + 2.6 * vfx.intensity) / segments;
-        for (let i = 0; i < segments; i++) {
-            const start = angle + Math.PI + i * 2 * Math.PI / segments - span / 2;
-            ctx.beginPath();
-            ctx.arc(0, 0, r * vfx.scaleMult, start, start + span);
-            ctx.stroke();
-        }
-        if (vfx.ringLayers === 2 && detail > 1) {
-            ctx.globalAlpha *= 0.55;
-            ctx.beginPath();
-            ctx.arc(0, 0, r * 1.13, angle - 0.56, angle + 0.56);
-            ctx.stroke();
-        }
-        ctx.restore();
-    }
-
-    for (let i = 0; i < formKeys.length; i++) {
-        const key = formKeys[i];
-        const factor = transcendentStackFactor(recipe, key);
-        const expanded = factor >= 0.5 && showRing;
-        const points = FORM_MARKS[key];
-        const count = expanded ? Math.min(detail, Math.floor(factor * 3)) : 1;
-        const size = r * (0.19 + 0.11 * factor);
-        ctx.save();
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = expanded ? MARBLE_VISUAL_PALETTE[TRANSCENDENT_MARBLE_FORM_TYPE[key]].lit : '#ffedb8';
-        ctx.globalAlpha *= 0.44 + factor * 0.18;
-        ctx.lineWidth = Math.max(0.65, r * (0.045 + p.refinedForms[key] * 0.012));
-        ctx.rotate((i * 2 * Math.PI) / formKeys.length + (expanded ? t * 0.55 : 0));
-        for (let j = 0; j < count; j++) {
-            const y = -r * (expanded ? 0.70 + factor * 0.29 : 0.67);
-            ctx.beginPath();
-            ctx.moveTo(points[0][0] * size, y + points[0][1] * size);
-            for (let k = 1; k < points.length; k++) {
-                ctx.lineTo(points[k][0] * size, y + points[k][1] * size);
-            }
-            ctx.stroke();
-            ctx.rotate(2 * Math.PI / count);
-        }
-        ctx.restore();
-    }
 }
 
 /**
@@ -1756,45 +1680,52 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     const t = animated ? time : 0.42;
     const orbTier = opts.tier || resolveMarbleTier(recipe || {});
     const orbElements = _buildCompositeElements(p, recipe);
+    if (!orbElements.length && p.maxRefineRank > 0) {
+        const form = Object.keys(p.refinedForms).find(key => p.refinedForms[key] === p.maxRefineRank);
+        orbElements.push({ key: TRANSCENDENT_MARBLE_FORM_TYPE[form], weight: 1 });
+    }
+    if (!orbElements.length && p.multicast) orbElements.push({ key: 'overcharge', weight: 1 });
     const primaryType = orbElements.length > 0 ? orbElements[0].key : 'white';
     const orbRot = Number.isFinite(opts.rot) ? opts.rot : (animated ? t * 0.65 : 0.35);
 
     ctx.save();
     ctx.translate(x, y);
 
-    // @perf-impact: 裁剪包含描边和光晕。低层、实弹和缩略图不走大图鉴的多重光效。
+    // @perf-impact: 实弹和卡片按层数共享轮廓，半径只限制细节密度，不改变碰撞。
+    const quality = opts.quality || opts.perfQualityLevel || globalThis.window?.game?.perfQualityLevel || 'high';
+    const maxTier = Math.max(...VFX_ATTR_KEYS.map(key => vfx[key].tier));
+    const highDetail = maxTier >= 4 || p.maxRefineRank > 0;
+    const compact = maxTier <= 1 && !p.maxRefineRank;
+    const isMicro = r <= 13.7 || quality !== 'high';
+    // @perf-impact: 低档关闭所有模糊，中高档限制发光宽度，保留元素主轮廓。
+    const blurCap = quality === 'low' ? 0 : Math.min(quality === 'medium' ? 1.5 : 4, r * 0.32);
+    const clipScale = compact ? 1.35 : highDetail ? 1.85 : 1.60;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * clipScale, 0, Math.PI * 2);
     ctx.clip();
     ctx.shadowBlur = 0;
-    const isMicro = r <= 13.7;
-    const quality = opts.quality || globalThis.window?.game?.perfQualityLevel || 'high';
-    const richPreview = !opts.combat && !isMicro && quality === 'high'
-        && VFX_ATTR_KEYS.some(key => vfx[key].tier >= 4)
-        && VFX_ATTR_KEYS.every(key => !vfx[key].tier || vfx[key].tier >= 4 || (key === 'damage' && !p.damageLevel))
-        && Object.keys(p.refinedForms).every(key => !p.refinedForms[key] || transcendentStackFactor(recipe, key) === 1);
-    if (!richPreview) {
-        drawCompactAmmo(ctx, recipe, p, r, orbElements, t, angle, quality, opts.showRarityRing !== false);
+    if (compact) {
+        drawCompactAmmo(ctx, recipe, p, r, orbElements, t, angle);
         ctx.restore();
         return;
     }
 
     // ── [Ver 17.1] 连射：蔚蓝推进尾环（0..5 阶逐阶叠加，Ⅳ/Ⅴ 阶双联高压充能环），永远画在弹体最底层 ──
     if (vfx.multicast.tier > 0) {
-        drawMulticastMastery(ctx, r, vfx.multicast, t, angle);
+        drawMulticastMastery(ctx, blurCap, r, vfx.multicast, t, angle);
     }
 
     // ── Layer -1: 超凡尊金基底徽环 + 棱镜虹环 & 高阶强弹威压底晕（白胚严格不画，保持朴素清晰） ──
     const rf = p.refinedForms || {};
-    if (rf.solar > 0 && !isMicro) {
-        drawRefinedSolarCorona(ctx, r, rf.solar, t);
+    if (rf.solar > 0) {
+        drawRefinedSolarCorona(ctx, blurCap, r, rf.solar, t);
     }
-    if (p.maxRefineRank > 0 && !isMicro) {
+    if (p.maxRefineRank > 0) {
         drawRefinedGoldCrest(ctx, r, p.maxRefineRank, t);
     }
     if (rf.prism > 0) {
         // 缩略图跳过棱镜虹环（其 6 段 shadowBlur 弧在 13px 半径上就是噪声源）
-        if (!isMicro) drawRefinedPrismRing(ctx, r, rf.prism, t);
+        drawRefinedPrismRing(ctx, blurCap, r, rf.prism, t);
     } else if (p.rainbow) {
         const hues = ['#f472b6', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a855f7'];
         ctx.save();
@@ -1807,13 +1738,13 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
             ctx.strokeStyle = hues[i];
             // 缩略图上 shadowBlur 是主要的「糊成一团」来源，直接关掉
             ctx.shadowColor = hues[i];
-            ctx.shadowBlur = isMicro ? 0 : Math.max(2, r * 0.35);
+            ctx.shadowBlur = Math.min(blurCap, isMicro ? 0 : Math.max(2, r * 0.35));
             ctx.beginPath();
             ctx.arc(0, 0, prismR, a0, a1);
             ctx.stroke();
         }
         ctx.restore();
-    } else if (p.powerScore >= 7 && !isMicro) {
+    } else if (highDetail && quality !== 'low') {
         const auraR = r * 1.28;
         const auraColor = p.flyingSword > 0 ? 'rgba(56, 189, 248, 0.34)'
             : p.wind > 0 ? 'rgba(45, 212, 191, 0.34)'
@@ -1876,7 +1807,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     }
 
     // ── Layer 1A: 冰霜（Cryo）淡青霜雾呼吸晕（缩略图跳过：大面积渐变晕会把核心色冲淡） ──
-    if (p.cryo > 0 && !isMicro) {
+    if (vfx.cryo.tier >= 2 && !isMicro) {
         const breath = 1 + 0.08 * Math.sin(t * 3.8);
         const mistR = r * 1.65 * breath;
         const mist = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, mistR);
@@ -1912,7 +1843,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.rotate(t * 1.4);
         ctx.strokeStyle = COMPOSITE_COLORS.explosiveRing;
         ctx.shadowColor = COMPOSITE_COLORS.explosive;
-        ctx.shadowBlur = Math.max(3, r * 0.45);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(3, r * 0.45));
         ctx.lineWidth = Math.max(1.2, r * 0.14);
         ctx.setLineDash([Math.max(2.5, r * 0.38), Math.max(2.0, r * 0.24)]);
         ctx.beginPath();
@@ -1934,7 +1865,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.save();
         ctx.strokeStyle = '#a855f7';
         ctx.shadowColor = COMPOSITE_COLORS.overchargePlasma;
-        ctx.shadowBlur = Math.max(4, r * 0.55);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(4, r * 0.55));
         ctx.lineWidth = Math.max(1.4, r * 0.15);
         ctx.beginPath();
         ctx.arc(0, 0, plasmaR, 0, Math.PI * 2);
@@ -1964,6 +1895,8 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     if (shapeMode === 'sword' || isArrow) {
         ctx.save();
         ctx.rotate(angle);
+        // 矛尖原长 1.92r。保留描边余量，避免裁切后变成平头。
+        if (isArrow) ctx.scale((clipScale - 0.10) / 1.92, 1);
         traceBodyPath(ctx, r, shapeMode);
         if (shapeMode === 'sword') {
             const bladeGrad = ctx.createLinearGradient(-r * 1.15, 0, r * 1.42, 0);
@@ -2073,7 +2006,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         elements: orbElements,
         rot: orbRot,
         ts: t * 1000,
-        shadow: opts.shadow === true,
+        shadow: opts.shadow === true && quality !== 'low',
         showRarityRing: opts.showRarityRing !== false && shapeMode === 'orb',
         vfx: false,
     });
@@ -2117,18 +2050,18 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.fillRect(-coreR, -coreR, coreR * 2, coreR * 2);
         ctx.restore();
     }
-    drawDamageFissures(ctx, coreR * 0.88, p.damageLevel, 'orb');
+    drawDamageFissures(ctx, blurCap, coreR * 0.88, p.damageLevel, 'orb');
     // [Ver 17.1] 伤害五阶：熔脉 / 锯齿裂甲 / 灼金震波环 / 红金临界核
-    if (p.damageLevel > 0) drawDamageMastery(ctx, coreR * 0.88, vfx.damage, t);
+    if (p.damageLevel > 0) drawDamageMastery(ctx, blurCap, coreR * 0.88, vfx.damage, t);
     // [Ver 17.1] 穿透五阶：破风双翼 / 棱晶刃脊 / 音爆锥环 / 裂空激波（沿 +X 朝向）
-    if (p.pierce > 0) drawPierceMastery(ctx, r, vfx.pierce, t);
+    if (p.pierce > 0) drawPierceMastery(ctx, blurCap, r, vfx.pierce, t);
 
     if (p.overcharge > 0) {
         const starR = coreR * (0.56 + 0.14 * Math.sin(t * 18));
         ctx.save();
         ctx.fillStyle = COMPOSITE_COLORS.overchargeCore;
         ctx.shadowColor = '#a855f7';
-        ctx.shadowBlur = Math.max(3, r * 0.4);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(3, r * 0.4));
         ctx.beginPath();
         for (let k = 0; k < 8; k++) {
             const rad = k % 2 === 0 ? starR : starR * 0.26;
@@ -2148,7 +2081,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.save();
         ctx.strokeStyle = COMPOSITE_COLORS.venom;
         ctx.shadowColor = '#22c55e';
-        ctx.shadowBlur = Math.max(3.2, r * 0.52);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(3.2, r * 0.52));
         ctx.lineWidth = Math.min(2.8, 1.35 + p.venom * 0.28);
         ctx.beginPath();
         ctx.arc(0, 0, coreR * 1.03, 0, Math.PI * 2);
@@ -2201,14 +2134,14 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
 
     // ── Layer 4B: 弹射（Bounce）独立弹力粉弹性环（即使球心被元素染色，仍一眼可见弹射波环） ──
     if (p.bounce > 0) {
-        drawBounceMastery(ctx, r, vfx.bounce, t, angle);
+        drawBounceMastery(ctx, blurCap, r, vfx.bounce, t, angle);
     }
-    if (p.bounce > 0 && !p.isLaser) {
+    if (vfx.bounce.tier >= 2 && !p.isLaser) {
         ctx.save();
         const springR = r * 1.13;
         ctx.strokeStyle = activeElems.length > 0 ? COMPOSITE_COLORS.bounce : 'rgba(251, 207, 232, 0.85)';
         ctx.shadowColor = COMPOSITE_COLORS.bounce;
-        ctx.shadowBlur = Math.max(2, r * 0.28);
+        ctx.shadowBlur = Math.min(blurCap, Math.max(2, r * 0.28));
         ctx.lineWidth = Math.max(1.0, Math.min(2.0, r * 0.12));
         ctx.lineCap = 'round';
         const rot = animated ? t * 2.2 : 0.4;
@@ -2222,7 +2155,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     }
 
     // ── Layer 4C: 剧毒（Venom）上浮酸液微滴（外轮廓一眼可读毒属性） ──
-    if (p.venom > 0) {
+    if (vfx.venom.tier >= 2) {
         ctx.save();
         const drops = isMicro ? 2 : Math.min(4, 2 + Math.floor(p.venom * 0.45));
         for (let d = 0; d < drops; d++) {
@@ -2245,18 +2178,19 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
 
     // ── [Ver 17.1] 剧毒五阶：冒泡酸滴 / 腐蚀孢子 / 毒雾拖尾 / 荧光剧毒核 ──
     if (p.venom > 0) {
-        drawVenomMastery(ctx, r, vfx.venom, t, angle);
+        drawVenomMastery(ctx, blurCap, r, vfx.venom, t, angle);
     }
 
     // ── Layer 5A: 火焰（Pyro）— 双层跃动焰心 + 上浮余烬火星 ──
     if (p.pyro > 0) {
-        drawPyroMastery(ctx, r, vfx.pyro, t, angle);
+        drawPyroMastery(ctx, blurCap, r, vfx.pyro, t, angle);
     }
-    if (p.pyro > 0) {
+    if (vfx.pyro.tier >= 2) {
         const flames = isMicro ? 3 : Math.min(6, 3 + Math.floor(p.pyro * 0.6));
         for (let i = 0; i < flames; i++) {
             const a = angle + Math.PI + ((i - (flames - 1) / 2) * 0.40) + Math.sin(t * 14 + i * 2.1) * 0.16;
-            const len = r * (0.72 + Math.min(0.65, p.pyro * 0.13)) * (0.84 + 0.24 * Math.sin(t * 18 + i));
+            const reach = Math.min(clipScale - 1.04, 0.36 + 0.09 * vfx.pyro.tier);
+            const len = r * reach * (0.84 + 0.16 * Math.sin(t * 18 + i));
             const fx = Math.cos(a) * (r * 0.80);
             const fy = Math.sin(a) * (r * 0.80);
             const tx = Math.cos(a) * (r + len);
@@ -2307,42 +2241,42 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     }
 
     // ── Layer 5B: 冰霜（Cryo）— 六角雪晶星冠 + 旋转棱镜冰锥 ──
-    if (p.cryo > 0) {
-        drawCryoMastery(ctx, r, vfx.cryo, t);
-        drawCryoSnowflakeAndShards(ctx, r, p.cryo, t);
+    if (vfx.cryo.tier >= 2) {
+        drawCryoMastery(ctx, blurCap, r, vfx.cryo, t);
+        drawCryoSnowflakeAndShards(ctx, blurCap, r, p.cryo, t);
     }
 
     // ── Layer 5C: 疾风（Wind / _refine.forms.wind）— 青翠双螺旋涡流 + 切风弧刃 ──
     if (p.wind > 0 || rf.wind > 0) {
-        drawWindVortex(ctx, r, Math.max(p.wind, rf.wind), t, rf.wind);
+        drawWindVortex(ctx, blurCap, r, Math.max(p.wind, rf.wind), t, rf.wind);
     }
 
     // ── Layer 5D: 飞剑（Flying Sword / _refine.forms.sword）— 青白游离小剑影绕核 ──
     if (p.flyingSword > 0 || rf.sword > 0) {
-        drawFlyingSwordPhantoms(ctx, r, Math.max(p.flyingSword, rf.sword), t, rf.sword);
+        drawFlyingSwordPhantoms(ctx, blurCap, r, Math.max(p.flyingSword, rf.sword), t, rf.sword);
     }
 
     // ── Layer 5E: [Ver 13.1] 集束星雨 / 冰棺 / 磁暴 / 瘟疫 超凡阶位徽记叠加（保留原弹主体特效） ──
     // 缩略图跳过：四套徽记会叠在元素外环上，38px 下无法分辨，只留主锻造环 + 核心色
-    if (rf.permafrost > 0 && !isMicro) {
-        drawRefinedPermafrostCrown(ctx, r, rf.permafrost, t);
+    if (rf.permafrost > 0) {
+        drawRefinedPermafrostCrown(ctx, blurCap, r, rf.permafrost, t);
     }
-    if (rf.cluster > 0 && !isMicro) {
-        drawRefinedClusterMeteors(ctx, r, rf.cluster, t);
+    if (rf.cluster > 0) {
+        drawRefinedClusterMeteors(ctx, blurCap, r, rf.cluster, t);
     }
-    if (rf.tesla > 0 && !isMicro) {
-        drawRefinedTeslaCoilRing(ctx, r, rf.tesla, t);
+    if (rf.tesla > 0) {
+        drawRefinedTeslaCoilRing(ctx, blurCap, r, rf.tesla, t);
     }
-    if (rf.plague > 0 && !isMicro) {
-        drawRefinedPlagueSporeRing(ctx, r, rf.plague, t);
+    if (rf.plague > 0) {
+        drawRefinedPlagueSporeRing(ctx, blurCap, r, rf.plague, t);
     }
 
     // ── Layer 6: 闪电（Lightning）— 黄色外绕跳动电弧 + 高亮白芯 ──
     if (p.lightning > 0) {
-        drawLightningMastery(ctx, r, vfx.lightning, t);
+        drawLightningMastery(ctx, blurCap, r, vfx.lightning, t);
     }
-    if (p.lightning > 0) {
-        const bolts = Math.min(4, 1 + Math.ceil(p.lightning * 0.7));
+    if (vfx.lightning.tier >= 2) {
+        const bolts = Math.min(isMicro ? 2 : 4, 1 + Math.ceil(p.lightning * 0.7));
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -2358,7 +2292,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
             }
             ctx.strokeStyle = COMPOSITE_COLORS.lightning;
             ctx.shadowColor = '#fde047';
-            ctx.shadowBlur = Math.max(3, r * 0.4);
+            ctx.shadowBlur = Math.min(blurCap, Math.max(3, r * 0.4));
             ctx.lineWidth = Math.max(1.1, Math.min(2.0, r * 0.15));
             ctx.beginPath();
             pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
@@ -2373,7 +2307,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     }
 
     // ── [Ver 17.2] Ⅴ 阶满层印章 / 精炼专精词条金环（高阶与多属性词条的最终读数） ──
-    drawMasterySeal(ctx, r, p, t, isMicro);
+    if (maxTier >= 4) drawMasterySeal(ctx, blurCap, r, p, t);
 
     ctx.restore();
 }

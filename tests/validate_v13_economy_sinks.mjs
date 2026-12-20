@@ -83,7 +83,7 @@ function fixture() {
 
 assert.deepEqual(MARBLE_SHOP_RARITIES.map(r => r.chance), [35, 48, 14, 3]);
 assert.deepEqual(economics.SHOP_ALLOWED_ATTR_TYPES, ['damage', 'bounce', 'pierce', 'scatter', 'pyro', 'cryo', 'lightning', 'venom']);
-assert.deepEqual([0, 1, 2].map(economics.getMagazineExpandPrice), [45, 85, Infinity]);
+assert.equal(getEffectiveSelectionReq({ runMagazineBonusSlots: 2 }), 3);
 assert.deepEqual([0, 1, 20].map(economics.getPaidPreHeatPrice), [14, 20, 36]);
 assert.deepEqual([0, 1, 20].map(economics.getPaidFurnaceFloorPrice), [24, 34, 54]);
 assert.deepEqual([0, 1, 20].map(economics.getPaidPegInfusionPrice), [14, 19, 44]);
@@ -102,7 +102,8 @@ for (let round = 1; round <= 4; round++) {
     assert.notEqual(stock, oldStock);
     assert.equal(game.runShopRefreshes, 0);
     assert.equal(stock.some(it => it.kind === 'starter_boost'), round === 3);
-    assert.equal(stock.some(it => it.kind === 'shop_relic'), round >= 2);
+    assert.ok(stock.some(it => it.kind === 'shop_relic'));
+    assert.equal(stock.length, round <= 2 ? 3 : 5);
     game.runShopRefreshes = 3;
     game.sys_updateRunShopScheduleForRound();
     assert.equal(game.runShopRefreshes, 3);
@@ -112,10 +113,15 @@ let seed = 13;
 const rng = () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 2 ** 32);
 const drawn = new Set();
 for (let i = 0; i < 1000; i++) {
-    const shelf = generateStageShopInventory({ round: i % 100 + 1, runRng: rng });
-    for (const kind of ['combat_potion', 'targeted_marble', 'magazine_expand', 'grind_material_pack', 'rune']) {
-        assert.ok(shelf.some(item => item.kind === kind), kind);
-    }
+    const round = i % 100 + 1;
+    const shelf = generateStageShopInventory({ round, runRng: rng });
+    const kinds = shelf.map(item => item.kind);
+    assert.ok(!kinds.includes('magazine_expand'));
+    assert.ok(kinds.includes(round === 3 ? 'starter_boost' : 'combat_potion'));
+    assert.ok(kinds.includes('targeted_marble'));
+    assert.equal(kinds.includes('rune'), round >= 3);
+    assert.equal(kinds.includes('reforge_ticket'), round >= 6);
+    assert.equal(kinds.includes('refinement_catalyst'), round >= 11);
     const roll = rollMarbleShopDraw(rng);
     const forced = createGrindMaterialPackItem('elements', 'legendary', rng, { forceTranscendent: true, isBigBoss: true });
     assert.equal(forced.transcendentChance, 0);
@@ -162,7 +168,8 @@ function purchase(item) {
     assert.equal(game.runShopInventory.length, 0);
 }
 const relic = game.runShopInventory.find(it => it.kind === 'shop_relic');
-const material = game.runShopInventory.find(it => it.kind === 'grind_material_pack');
+// The material pack now rotates into the equipment slot starting at R6.
+const material = generateStageShopInventory({ round: 6, runRng: () => 0.999 }).find(it => it.kind === 'grind_material_pack');
 purchase(material);
 assert.deepEqual(restored().pendingGrindMaterialPacks[0].marbleTypes, material.marbleTypes);
 purchase(relic);
@@ -177,9 +184,8 @@ purchase(salve);
 assert.equal(game.wallHp, 4);
 purchase({ kind: 'combat_potion', potionId: 'blade_elixir', price: 18 });
 purchase({ kind: 'combat_potion', potionId: 'iron_ward_tonic', price: 16 });
-purchase({ kind: 'magazine_expand', price: 45 });
-purchase({ kind: 'magazine_expand', price: 85 });
-game.runShopInventory = [{ kind: 'magazine_expand', price: 85 }];
+assert.equal(getEffectiveSelectionReq(game), 3);
+game.runShopInventory = [{ kind: 'magazine_expand', price: 45 }];
 assert.equal(game.ui_buyRunShopItem(0), false);
 purchase({ kind: 'targeted_marble', price: 14, marbleType: 'pyro' });
 purchase({ kind: 'targeted_marble', price: 18, marbleType: 'cryo' });
@@ -205,8 +211,8 @@ assert.ok(!game.relicOverlayReturnState.choiceIds.includes(relic.relicId));
 game._relicOverlaySession.active = false;
 const forge = { phase: 'forged_ready', canClaim: true, currentRune: { ...RUNE_DB[0], level: 1 },
     catalysts: [], fuelPaid: 12, fuelCost: 12, overforgeTier: 0, totalStrikes: 3, usedFreeWorkshopFuel: false };
-spend('rune reroll', 8, () => rerollForgedRune(game, forge));
-spend('rune reroll', 14, () => rerollForgedRune(game, forge));
+spend('rune reroll', 20, () => rerollForgedRune(game, forge));
+spend('rune reroll', 40, () => rerollForgedRune(game, forge));
 assert.equal(forge.paidRerolls, 2);
 const slot = getActiveModuleSlots(3, 12)[0];
 game.currentModuleLayout = Array(12).fill(null);
@@ -228,8 +234,8 @@ const loaded = fixture();
 assert.equal(loaded.sys_loadRunState(), true);
 assert.equal(loaded.runFragments, game.runFragments);
 assert.deepEqual(economics.readRunEconomy(loaded), economics.readRunEconomy(game));
-assert.equal(loaded.runMagazineBonusSlots, 2);
-assert.equal(getEffectiveSelectionReq(loaded), 5);
+assert.equal(loaded.runMagazineBonusSlots, 0);
+assert.equal(getEffectiveSelectionReq(loaded), 3);
 assert.equal(loaded.runShopRefreshes, 2);
 assert.equal(loaded._runPreCombatBuffs.damageMultBonus, 0.35);
 assert.equal(loaded._runPreCombatBuffs.shieldGrant, 3);
@@ -250,6 +256,6 @@ assert.equal(loaded.runShopPaidExtraGrindsThisRound, 0);
 assert.equal(loaded.runShopTargetedMarblesBoughtThisRound, 0);
 assert.equal(loaded.runShopPotionsBoughtThisRound, 0);
 assert.equal(loaded._runPreCombatBuffs.damageMultBonus, 0);
-assert.equal(loaded.runMagazineBonusSlots, 2);
+assert.equal(getEffectiveSelectionReq(loaded), 3);
 assert.equal(loaded.runPaidPegInfusions, 2);
 console.log('PASS sys_saveRunState → sys_loadRunState and next-round reset');

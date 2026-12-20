@@ -27,7 +27,7 @@
 
 import { audio } from '../audio.js';
 import { CONFIG } from '../config.js';
-import { getExtraGrindPrice } from '../data/run_economy_config.js';
+import { getExtraGrindPrice, runShelfCapacity } from '../data/run_economy_config.js';
 import { workshopSupplySummary } from './workshop_hud.js';
 import { Z_INDEX } from './kit/tokens.js';
 import { ensureAmmoVault, openAmmoVaultModal } from '../combat/ammo_vault.js';
@@ -349,7 +349,7 @@ function ensureWorkshopHallStyles() {
             flex-direction: column;
             justify-content: space-between;
             gap: 6px;
-            padding: max(8px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+            padding: max(8px, calc(var(--pwa-safe-top, env(safe-area-inset-top, 0px)) + 8px)) 12px max(12px, env(safe-area-inset-bottom));
             overflow: hidden;
             z-index: 1;
             background: transparent;
@@ -2260,14 +2260,14 @@ export function buildWorkshopHallStations(game, options = {}) {
         title: '分馏研磨',
         shortName: '分馏研磨',
         deviceName: '炼金分馏仪',
-        badge: '析出 ×3',
-        subtitle: '析出 ×3 弹珠 · 钉盘研磨',
+        badge: game?.reforgeTickets ? '重铸券就绪' : '强化素材',
+        subtitle: '主力弹强化 · 新基底可重铸',
         accent: '#8fae86',
         tagBg: '#12301f',
         tagFg: '#c8f7d4',
         feverGauge: false,
         chips: [
-            { text: '×3 弹珠', tone: 'is-jade', icon: 'alembic', iconClass: 'is-jade' },
+            { text: '素材吸收', tone: 'is-jade', icon: 'alembic', iconClass: 'is-jade' },
             ...(ownedModulesCount > 0 ? [{ text: `×${ownedModulesCount}`, tone: '', icon: 'module' }] : []),
             ...(ownedRunesCount > 0 ? [{ text: `×${ownedRunesCount}`, tone: 'is-arcane', icon: 'orb', iconClass: 'is-arcane' }] : []),
         ],
@@ -2342,7 +2342,8 @@ export function buildWorkshopHallStations(game, options = {}) {
             shortName: ms.shortName || '神秘行商',
             deviceName: ms.deviceName || '旅商秘摊',
             badge: `可购 ${affordable}`,
-            subtitle: ms.stockSummary || ms.subtitle || '奇珍弹珠 · 炼金秘药',
+            subtitle: ms.stockSummary || ms.subtitle || ('本轮 ' + runShelfCapacity(game?.round) + ' 席 · '
+                + (game?.round >= 11 ? '专精催化' : game?.round >= 6 ? '重铸券' : game?.round >= 3 ? '符文钉盘' : '基础补给')),
             accent: ms.accent || '#b06ad8',
             tagBg: '#221236',
             tagFg: '#efdcff',

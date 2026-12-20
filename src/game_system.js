@@ -26,8 +26,8 @@ import {
     SpecialSlot,
 } from './entities.js';
 import { CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
-import { getBossRewardPackRarity, generateStageShopInventory, containsTranscendent } from './data/stage_shop_catalog.js';
-import { readRunEconomy, roundEconomy } from './data/run_economy_config.js';
+import { getBossRewardPackRarity, generateStageShopInventory, isShelfItemUnlocked, containsTranscendent } from './data/stage_shop_catalog.js';
+import { readRunEconomy, roundEconomy, runShelfCapacity } from './data/run_economy_config.js';
 import { ecaEmit, ensureNarrativeProgress } from './campaign/eca_companion.js';
 import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
 import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
@@ -968,6 +968,8 @@ export const game_system = {
 
     sys_initGameStart() {
         this._runId = createRunId();
+        this.starterLoadoutChosen = false;
+        this.starterLoadoutId = null;
         this.campaignMode = isCampaign100fMode(this) ? 'campaign_100f' : (this.campaignMode || 'standard_20f');
         this.crystalTerrains = [];
         this.pendingGrindMaterialPacks = [];
@@ -1014,8 +1016,10 @@ export const game_system = {
 
         // 新局首个遗物也走 round-start resolver，避免再依赖固定入口。
         this.sys_queueRoundStartReward({ type: 'relic', source: 'run_start', round: this.round });
-        // 开局直接给一次待加工弹珠包，作为本局第一次研磨入口；精华奖励不再参与主循环。
-        this.sys_queueRoundStartReward({ type: 'marble_pack', packId: 'mixed', source: 'run_start', round: this.round });
+        // The tutorial still needs its scripted first throw. Normal runs go straight to the three equipped columns.
+        if (this._isTutorialRun) {
+            this.sys_queueRoundStartReward({ type: 'marble_pack', packId: 'mixed', source: 'run_start', round: this.round });
+        }
         if (CONFIG.gameplay.runShopAlwaysAvailable !== false) this.sys_updateRunShopScheduleForRound();
         this._roundStartCheckpointReady = true;
         this.sys_saveRunState();
@@ -2501,7 +2505,7 @@ export const game_system = {
         const rewardOnly = new Set(CONFIG.gameplay.bottomRewardOnlyTypes || []);
         const weights = this.unlockedWeights || CONFIG.probabilities || {};
         const candidates = Object.entries(weights)
-            .filter(([type, weight]) => !rewardOnly.has(type) && (weight || 0) > 0)
+            .filter(([type, weight]) => !containsTranscendent(type) && !rewardOnly.has(type) && (weight || 0) > 0)
             .map(([type, weight]) => ({ type, weight: Math.max(0, Number(weight) || 0) }));
         if (candidates.length === 0) return Array.from({ length: count }, () => 'white');
 
@@ -3251,6 +3255,8 @@ export const game_system = {
         // @section:resolver_preflight - 重入守卫与队列清理
         if (this._roundStartResolverActive) return false;
         if (this._roundStartResolverCurrentRewardId && this._relicOverlaySession?.active) return false;
+        if (this.round === 1 && this.starterLoadoutChosen === false
+            && this.workshop_chooseStarter?.(() => this.sys_startRoundStartResolver())) return true;
         // [Ver 13.1] R3 战斗结算通过进入 R4 时发放首炼券并立即落盘
         if (this.sys_checkGrantFirstRefineTicket?.()) {
             try { this.sys_saveRunState?.(); } catch { /* ignore */ }
@@ -5098,7 +5104,7 @@ export const game_system = {
                     'wallHp', 'wallMaxHp', 'pinkPegCount', 'marbleSizeBonus', 'pendingWorkshopPacks',
                     'boardLayout', 'ownedBoardLayouts', 'unlockedModuleSlots', 'unlockedSlots', 'slotCount',
                     '_lastUnlockedSlotType', 'purchasedSkillIds', 'ownedModuleComponents',
-                    'pendingGrindMaterialPacks', 'relicOverlayReturnState', 'plinkoFever', 'ammoVault', 'ammoQueue',
+                    'pendingGrindMaterialPacks', 'relicOverlayReturnState', 'plinkoFever', 'ammoVault', 'ammoQueue', '_chargedAmmoQueue',
                     'currentModuleLayout', 'pendingRoundStartRewards', 'runeInventory', 'plinkoMutationPity',
                     'workshopRun', 'workshopState', 'replaceAmmoContext', 'runRefineCount', 'runCondenseCount']);
                 for (const key of options.economyPurchase) {
@@ -5375,6 +5381,8 @@ export const game_system = {
                 bottomRewardZones: bottomRewardZonesData,
                 boardBottomY: Number.isFinite(this.boardBottomY) ? this.boardBottomY : 0,
                 ammoQueue: ammoQueueData,
+                starterLoadoutChosen: this.starterLoadoutChosen !== false,
+                starterLoadoutId: this.starterLoadoutId || null,
                 ammoHistory: this._ammoHistory || [],
                 marbleQueue: marbleQueueData,
                 marblesPool: marblesPoolData,
@@ -5727,6 +5735,15 @@ export const game_system = {
             this.shotIdCounter = Math.max(savedShotCounter, (this._roundFirstShotId ?? -1) + 1);
             this.ammoQueue = (state.ammoQueue || []).map(recipe => JSON.parse(JSON.stringify(recipe)));
             this.ammoVault = Array.isArray(state.ammoVault) ? state.ammoVault.map(recipe => JSON.parse(JSON.stringify(recipe))) : [];
+            // Legacy saves already have a live build. Never grant a second starter over it.
+            this.starterLoadoutChosen = state.starterLoadoutChosen !== false || state.round > 1;
+            this.starterLoadoutId = state.starterLoadoutId || null;
+            const excess = state.workshopRun?.baseMagazine?.slice(3) || [];
+            if (excess.length) this.ammoVault.push(...workshopCloneRecipes(excess));
+            if (state.resumePoint === 'combat_idle') {
+                const spare = this.ammoQueue.splice(3);
+                if (!excess.length) this.ammoVault.push(...spare);
+            }
             // [Ver 13.1/13.3] 恢复概率淬火计数、R3 首炼券、已觉醒超凡形态与战场持续网格实体
             this.runRefineCount = Number.isFinite(state.runRefineCount) ? Math.max(0, Math.floor(state.runRefineCount)) : 0;
             this.firstRefineTicket = !!state.firstRefineTicket;
@@ -5951,7 +5968,11 @@ export const game_system = {
                 this.meta_applyUpgrades();
             }
             this.runFragments = state.runFragments || 0;
-            this.runShopInventory = (state.runShopInventory || []).filter(item => !containsTranscendent(item));
+            const stock = state.runShopInventory || [];
+            const receipt = stock.find(item => item?.kind === 'campaign_market_receipt');
+            this.runShopInventory = stock.filter(item => isShelfItemUnlocked(this, item))
+                .slice(0, runShelfCapacity(this.round));
+            if (receipt) this.runShopInventory.push(receipt);
             Object.assign(this, readRunEconomy(state));
             this.plinkoFever = state.plinkoFever || null;
             this._plinkoFeverEpoch = this._runLifecycleEpoch;

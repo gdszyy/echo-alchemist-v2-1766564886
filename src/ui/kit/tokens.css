@@ -206,7 +206,7 @@
     --z-crt: 9000;
 
     /* ── 10. 安全区与战斗底栏锁死高度常量 ── */
-    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-top: var(--pwa-safe-top, env(safe-area-inset-top, 0px));
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --mobile-bottom-dock-h: 96px;
     --desktop-bottom-dock-h: 108px;

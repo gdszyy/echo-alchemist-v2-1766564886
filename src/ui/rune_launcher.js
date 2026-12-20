@@ -20,7 +20,7 @@ import {
     MAX_CORE_AXIS_RUNEWORD_LEVEL, parseRuneGrid, calcRuneBaseStats, getRuneId,
     rune_merge, rune_reforge, getNewRunewordsOnPlacement, analyzeRuneGridAxes,
     predictPlacementDetails, findFormableRunewords, findMergeableRuneGroups,
-    rune_merge_smart, selectReforgeCandidates,
+    rune_merge_smart, selectReforgeCandidates, evaluateRuneGridByColumns, calcRuneColumnBonusesForBullet,
 } from '../rune_system.js';
 import { arrangeRunes, arrangeForRuneword } from './rune_arrangement.js';
 import { renderAttrSvgIcon } from './bullet_card.js';
@@ -67,7 +67,7 @@ function _ui_renderPotionStatusRow(previewEl, { sigilClass, statusText, toneColo
     }
 }
 import { openRuneAnvilForge, renderRuneGemPipsHtml, RUNE_RARITY_FRAME_TOKENS } from './rune_anvil_ui.js';
-import { RUNE_FORGE_FRAGMENT_COST } from '../combat/rune_forging.js';
+import { getRuneForgeCount, getRuneForgePrice, RUNE_ELEMENTS } from '../combat/rune_forging.js';
 
 /**
  * 构建符文图标 HTML（统一的符文展示辅助函数 — Ver 14.0 彻底去除 "L1"/"Lv.1" 贴字）
@@ -132,6 +132,117 @@ const runeDefinition = entry => RUNE_DB.find(def => def.id === getRuneId(entry))
 const runeLevelOf = entry => Math.max(1, Number(entry?.level) || 1);
 const gainsWord = prediction => prediction.newRunewords.length || prediction.upgradedRunewords.length;
 
+const COLUMN_LABELS = {
+    damageMult: '伤害', shieldIgnore: '破盾', critChanceBonus: '暴击', executePct: '斩杀', fragOnKill: '击杀碎片',
+    burnThresholdDelta: '燃点', pierceDecayReduction: '减衰', bounceBonus: '弹跳',
+    scatterBonus: '散射', venomDotMult: '毒伤', affinityBonusMult: '增伤',
+};
+
+function columnValue(key, value, level = 1) {
+    const delta = (key.endsWith('Mult') ? value - 1 : value) * level;
+    const sign = delta < 0 ? '' : '+';
+    if (key === 'burnThresholdDelta') return delta + '°';
+    if (['fragOnKill', 'bounceBonus', 'scatterBonus'].includes(key)) return sign + delta;
+    return sign + Math.round(delta * 100) + '%';
+}
+
+function columnEffectText(def, level) {
+    const describe = effect => Object.entries(effect).map(([key, value]) =>
+        COLUMN_LABELS[key] + columnValue(key, value, level)).join('、');
+    return describe(def.columnEffect.universal) + ' · ' + _ui_getStatInfo(def.element).name
+        + '共鸣 ' + describe(def.columnEffect.affinity);
+}
+
+function mountColumnBoard(grid) {
+    if (!grid?.parentElement || grid.parentElement.classList.contains('rune-column-board')) return;
+    const board = document.createElement('div');
+    board.className = 'rune-column-board';
+    board.innerHTML = `
+        <style>
+            #phase-rune-launcher .rune-column-board #rune-grid-container { width: 100%; }
+            #phase-rune-launcher .rune-column-board {
+                width: min(100%, clamp(180px, 27dvh, 210px));
+                min-width: 0;
+                margin: 5px auto;
+            }
+            #phase-rune-launcher .rune-column-heads {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                text-align: center;
+                font-size: 12px;
+                font-variant-numeric: tabular-nums;
+                line-height: 1.35;
+                color: #cbd3dc;
+            }
+            #phase-rune-launcher .rune-column {
+                background: linear-gradient(#222833, #10131c);
+                border: 1px solid #67502c;
+                box-shadow: inset 0 1px #4c4132;
+                margin: 0 1px;
+                padding: 4px 0;
+                overflow-wrap: anywhere;
+            }
+            #phase-rune-launcher .rune-column strong { display: block; color: #f3dfaa; }
+            #phase-rune-launcher .rune-column span { display: block; }
+            #phase-rune-launcher .rune-column[data-resonant="true"] {
+                border-color: #4ec796;
+                background: #102822;
+            }
+            #phase-rune-launcher .rune-column .rune-affinity { color: #99f6cd; }
+            #phase-rune-launcher .rune-cross-combos {
+                font-size: 12px;
+                text-align: center;
+                padding: 3px;
+                border-block: 1px solid #67502c;
+                color: #f3dfaa;
+                background: #10131c;
+                overflow-wrap: anywhere;
+            }
+            #phase-rune-launcher #rune-launcher-content .rune-column-board *,
+            #phase-rune-launcher #rune-launcher-content section.rune-matrix { border-radius: 0 !important; }
+        </style>
+        <div class="rune-column-heads" aria-label="按列生效的弹药加成"></div>
+        <div class="rune-cross-combos" aria-live="polite"></div>`;
+    grid.before(board);
+    board.lastElementChild.before(grid);
+}
+
+function renderColumnBoard(game) {
+    const grid = document.getElementById('rune-grid-container');
+    if (!grid?.parentElement) return;
+    mountColumnBoard(grid);
+    const board = grid.parentElement;
+    const { columns, crossCombos } = evaluateRuneGridByColumns(game.runeGrid);
+    const ammo = game.ammoQueue?.length ? game.ammoQueue
+        : game._chargedAmmoQueue?.length ? game._chargedAmmoQueue : game.workshopRun?.baseMagazine || [];
+    // Firing shifts the queue, not the column bound when the magazine was issued.
+    const slots = new Map();
+    ammo.forEach((recipe, index) => {
+        if (!recipe || recipe._isMirrorPhantom) return;
+        const slot = Number.isInteger(recipe.slotIndex) ? recipe.slotIndex : index;
+        slots.set(slot, recipe);
+    });
+    board.querySelector('.rune-column-heads').innerHTML = columns.map(({ slotIndex, runes }) => {
+        const recipe = slots.get(slotIndex);
+        const bonus = calcRuneColumnBonusesForBullet(game.runeGrid, slotIndex, recipe);
+        const attrs = RUNE_ELEMENTS.filter(key => recipe?.[key] > 0).sort((a, b) => recipe[b] - recipe[a]);
+        const preview = attrs.length ? _ui_getStatInfo(attrs[0]).name + ' ' + recipe[attrs[0]]
+            : recipe ? '伤害 ' + Math.floor(recipe.damage || 0) : '空弹槽';
+        const universal = new Set(runes.flatMap(rune => Object.keys(rune.columnEffect.universal)));
+        const effects = [...universal].map(key => `<span>${COLUMN_LABELS[key]}${columnValue(key, bonus[key])}</span>`);
+        const matches = new Set(bonus.activeBadges.filter(badge => badge.matched).map(badge => badge.element));
+        const resonance = [...matches].map(key => `<span class="rune-affinity">${_ui_getStatInfo(key).name}共鸣</span>`);
+        const detail = runes.map(rune => columnEffectText(rune, rune.level)).join('；');
+        return `<div class="rune-column" data-slot="${slotIndex}" data-resonant="${bonus.affinityMatched}"
+                    title="${_ui_escapeHtml(detail)}">
+            <strong>${slotIndex + 1} 号弹</strong><span>${_ui_escapeHtml(preview)}</span>
+            ${effects.join('') || '<span>待装入</span>'}${resonance.join('')}
+        </div>`;
+    }).join('');
+    const combos = crossCombos.map(word => word.name + (word.level > 1 ? ' ×' + word.level : ''));
+    board.querySelector('.rune-cross-combos').textContent = '跨列组合 · ' + (combos.join(' / ') || '未激活');
+}
+
 function predictSwap(grid, from, to, before) {
     // 交换会同时改变两格，不能把原格的符文当成第二枚材料。
     const next = grid.slice();
@@ -177,9 +288,15 @@ function runeButton(label, action) {
 if (typeof IntersectionObserver !== 'undefined' && typeof document !== 'undefined') {
     const panel = document.getElementById('phase-rune-launcher');
     if (panel) {
+        const chamber = document.getElementById('current-ammo-render');
+        const ammoChanges = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
+            if (window.game && document.body.classList.contains('pc-mode')) renderColumnBoard(window.game);
+        });
         new IntersectionObserver(([entry]) => {
+            ammoChanges?.disconnect();
             const game = window.game;
             if (!entry.isIntersecting || !game || !document.body.classList.contains('pc-mode')) return;
+            if (chamber) ammoChanges?.observe(chamber, { childList: true });
             game._ui_applyRuneLauncherSemantics(panel, true);
             game._ui_updateLauncherShardCount();
             game._ui_renderRuneWorkbench(parseRuneGrid(game.runeGrid, RUNEWORD_DB));
@@ -455,16 +572,17 @@ export const rune_launcher_system = {
     _ui_ensureRuneAnvilEntryBtn() {
         if (typeof document === 'undefined') return;
         const runFrags = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+        const forgePrice = getRuneForgePrice(getRuneForgeCount(this));
         const metaEl = document.getElementById('rune-anvil-entry-meta');
         const btnEl = document.getElementById('rune-anvil-entry-btn');
         if (metaEl) {
-            const ready = runFrags >= RUNE_FORGE_FRAGMENT_COST;
+            const ready = runFrags >= forgePrice;
             metaEl.textContent = ready
-                ? `局内碎片 ${runFrags} · 起炉 ${RUNE_FORGE_FRAGMENT_COST} ›`
-                : `局内碎片 ${runFrags} / ${RUNE_FORGE_FRAGMENT_COST}`;
+                ? `局内碎片 ${runFrags} · 起炉 ${forgePrice} ›`
+                : `局内碎片 ${runFrags} / ${forgePrice}`;
         }
         if (btnEl) {
-            btnEl.dataset.ready = String(runFrags >= RUNE_FORGE_FRAGMENT_COST);
+            btnEl.dataset.ready = String(runFrags >= forgePrice);
         }
     },
 
@@ -684,14 +802,13 @@ export const rune_launcher_system = {
             return;
         }
         const lv = (typeof rune === 'object' && rune.level) ? Math.max(1, rune.level) : 1;
-        const statInfo = _ui_getStatInfo(def.baseStat || def.element);
-        const layers = (def.baseStatPerLevel || 1) * lv;
+
         previewEl.dataset.hasRune = '1';
         previewEl.innerHTML = `
             <span class="rune-preview-icon">${renderAttrSvgIcon(def.element, { size: 18 })}</span>
             <span class="rune-preview-body">
                 <strong class="rune-preview-name">${def.name} <em>Lv.${lv}</em></strong>
-                <small class="rune-preview-meta">${statInfo.name} ${layers} 层${hintText ? ` · ${hintText}` : ''}</small>
+                <small class="rune-preview-meta">${columnEffectText(def, lv)}${hintText ? ` · ${hintText}` : ''}</small>
             </span>
         `;
     },
@@ -830,6 +947,7 @@ export const rune_launcher_system = {
 
     _ui_drawRuneMatrix() {
         const grid = this.runeGrid;
+        renderColumnBoard(this);
         const from = this._selectedGridCellIdx;
         const pending = from != null ? grid[from] : this.runeInventory?.[this._pendingPlacementRuneIdx];
         const before = from != null ? parseRuneGrid(grid, RUNEWORD_DB).activatedRunewords : [];
@@ -981,7 +1099,7 @@ export const rune_launcher_system = {
                         </div>
                     </div>
                 </div>
-                <div class="rune-picker-detail-desc">装入后，${elementMeta.name}属性层数 +${statAmount}（直接计入子弹属性分阶强化）。</div>
+            <div class="rune-picker-detail-desc">${columnEffectText(runeDef, runeLevel)}。装入后，${elementMeta.name}属性层数 +${statAmount}（仅计法阵，不给子弹添加属性）。</div>
                 ${runewordHtml}
             `;
         };
@@ -1535,7 +1653,7 @@ export const rune_launcher_system = {
 
 
     /**
-     * [Ver 17.2] 更新符文盘属性层数汇总（原先的「共鸣层数」已退役；层数只用于子弹分阶强化展示）
+     * 汇总法阵材料层数。弹药加成另按列预览，不向配方注入属性。
      * @param {Object} baseStats - calcRuneBaseStats 算出的各属性累计层数
      * @private
      */

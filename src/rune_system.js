@@ -26,7 +26,9 @@
  */
 
 import { loot_calcRuneDrop } from './loot_system.js';
-import { getPegInfusionBlockReason, RUNE_DB } from './rune_config.js';
+import { getPegInfusionBlockReason, RUNE_DB, RUNEWORD_DB, RUNE_COLUMN_INDICES } from './rune_config.js';
+
+export { RUNE_COLUMN_INDICES };
 
 const CENTER_CELL_INDEX = 4;
 
@@ -68,6 +70,73 @@ function getRuneId(entry) {
 
 function getRuneLevel(entry) {
     return entry?.level > 0 ? entry.level : 1;
+}
+
+const COLUMN_DEFAULTS = Object.freeze({
+    damageMult: 1, shieldIgnore: 0, critChanceBonus: 0, executePct: 0, fragOnKill: 0,
+    affinityBonusMult: 1, burnThresholdDelta: 0, pierceDecayReduction: 0,
+    bounceBonus: 0, scatterBonus: 0, venomDotMult: 1,
+});
+
+function readColumn(grid, slotIndex, runeDb) {
+    const runes = [];
+    for (const cellIndex of RUNE_COLUMN_INDICES[slotIndex] || []) {
+        const entry = grid[cellIndex];
+        const id = getRuneId(entry);
+        if (!id) continue;
+        const def = runeDb.find(rune => rune.id === id);
+        if (!def?.columnEffect) continue;
+        const level = Number.isFinite(entry.level) ? Math.max(1, Math.floor(entry.level)) : 1;
+        runes.push({ id, level, cellIndex, element: def.element, columnEffect: def.columnEffect });
+    }
+    return runes;
+}
+
+function addColumnEffect(result, effect, level) {
+    for (const [key, value] of Object.entries(effect)) {
+        if (!Object.hasOwn(COLUMN_DEFAULTS, key)) continue;
+        result[key] += (value - COLUMN_DEFAULTS[key]) * level;
+    }
+}
+
+// A slot outside the three physical columns (e.g. a phantom) has no implicit column.
+export function calcRuneColumnBonusesForBullet(runeGrid = [], slotIndex = 0, recipe = {}, runeDb = RUNE_DB) {
+    const result = { ...COLUMN_DEFAULTS, affinityMatched: false, activeBadges: [] };
+    if (!Number.isInteger(slotIndex) || !RUNE_COLUMN_INDICES[slotIndex]) return result;
+    for (const rune of readColumn(runeGrid, slotIndex, runeDb)) {
+        const { element, level, columnEffect } = rune;
+        addColumnEffect(result, columnEffect.universal, level);
+        const matched = Number(recipe?.[element]) > 0;
+        if (matched) {
+            addColumnEffect(result, columnEffect.affinity, level);
+            result.affinityMatched = true;
+        }
+        result.activeBadges.push({ id: rune.id, cellIndex: rune.cellIndex, element, level, matched });
+    }
+    return result;
+}
+
+// A row can link three bullets even outside the centre. This is a column
+// combo, not a new spell activation: parseRuneGrid still uses CORE_AXIS_PATHS.
+const CROSS_COLUMN_PATHS = LEGACY_LINE_PATHS.filter(path => path[0] % 3 !== path[2] % 3);
+
+export function evaluateRuneGridByColumns(runeGrid = [], runeDb = RUNE_DB, runewordDb = RUNEWORD_DB) {
+    const activeCells = new Set();
+    const columns = RUNE_COLUMN_INDICES.map((cells, slotIndex) => {
+        const runes = readColumn(runeGrid, slotIndex, runeDb);
+        for (const rune of runes) activeCells.add(rune.cellIndex);
+        return { slotIndex, cells, runes };
+    });
+    const ids = runeGrid.map(getRuneId);
+    const crossCombos = [];
+    for (const word of runewordDb) {
+        if (!word.pattern?.length) continue;
+        const paths = isCoreAxisWord(word)
+            ? findCoreAxisMatches(word.pattern, ids, word.spellFormula, CROSS_COLUMN_PATHS)
+            : findLooseLineMatches(word.pattern, ids).filter(path => path.some(i => i % 3 !== path[0] % 3));
+        if (paths.length) crossCombos.push({ ...word, level: paths.length, paths });
+    }
+    return { columns, crossCombos, activeCells };
 }
 
 /**
@@ -226,17 +295,14 @@ function findRunewordSpellMatches(runeword, idGrid) {
  * @param {Object} formula - 可选法阵公式配置
  * @returns {number[][]}
  */
-function findCoreAxisMatches(pattern, idGrid, formula = {}) {
+function findCoreAxisMatches(pattern, idGrid, formula = {}, paths = CORE_AXIS_PATHS) {
     const { coreRuneId: centerRune, outerRuneIds: outerPattern } = getAxisIngredients(pattern, formula);
     const endpointOrder = formula.endpointOrder || 'flex';
     const matches = [];
 
-    if (!centerRune || idGrid[CENTER_CELL_INDEX] !== centerRune) {
-        return matches;
-    }
-
-    for (const indices of CORE_AXIS_PATHS) {
-        const [left, , right] = indices;
+    for (const indices of paths) {
+        const [left, center, right] = indices;
+        if (!centerRune || idGrid[center] !== centerRune) continue;
         const endpointRunes = [idGrid[left], idGrid[right]];
         if (endpointRunes.some(r => r === null || r === undefined)) continue;
 
@@ -245,7 +311,7 @@ function findCoreAxisMatches(pattern, idGrid, formula = {}) {
             : sequenceMatchesPatternUnordered(endpointRunes, outerPattern);
 
         if (endpointsMatch) {
-            matches.push(indices);
+            matches.push([...indices]);
         }
     }
 

@@ -8,6 +8,8 @@
 import { MarbleDefinition } from '../entities.js';
 import { CONFIG } from '../config.js';
 import { getEffectiveSelectionReq } from '../game_phase.js';
+import { STARTER_LOADOUTS, applyStarterLoadout } from '../data/starter_loadouts.js';
+import { renderBulletPentagon, renderBulletCardHtml, renderAttrSvgIcon, openBulletAnatomyModal, getAttrMeta } from './bullet_card.js';
 import { containsTranscendent } from '../data/stage_shop_catalog.js';
 import { commitFragmentSpend, getExtraGrindPrice, SHOP_ALLOWED_ATTR_TYPES } from '../data/run_economy_config.js';
 import { setWorkshopOrigin, workshopAllowsRegrind } from '../workshop_regrind.js';
@@ -28,6 +30,7 @@ import {
 } from './progressive_disclosure.js';
 import {
     WORKSHOP_MARBLE_COUNT,
+    classifyGrindOutcome, applyMaterialEssenceToBullet, grindEssenceGains, reforgeMainBulletSlot, smeltBaseMarbleToEssence,
     workshopBuildActiveState,
     workshopCanDeferBoundary,
     workshopCloneRecipes,
@@ -140,15 +143,221 @@ function isPaidMaterial(pack) {
     return ['marble_shop_purchase', 'grind_material_pack', 'run_shop_purchase'].includes(pack?.source);
 }
 
+function weaponDialog(title) {
+    const root = document.createElement('div');
+    root.id = 'weapon-workbench';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', title);
+    for (const name of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
+        root.addEventListener(name, event => event.stopPropagation(), { passive: true });
+    }
+    root.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if (event.key !== 'Tab') return;
+        const buttons = root.querySelectorAll('button:enabled');
+        const edge = event.shiftKey ? buttons[0] : buttons[buttons.length - 1];
+        if (document.activeElement === edge) {
+            event.preventDefault();
+            buttons[event.shiftKey ? buttons.length - 1 : 0]?.focus();
+        }
+    });
+    document.body.appendChild(root);
+    return root;
+}
+
+function openStarter(game, resume) {
+    if (game.starterLoadoutChosen !== false || game.round !== 1 || typeof document === 'undefined') return false;
+    if (document.getElementById('weapon-workbench')) return true;
+    const root = weaponDialog('选择起始弹匣');
+    const cards = STARTER_LOADOUTS.map(pack => {
+        const lead = pack.bullets[0];
+        const rows = pack.bullets.map((recipe, index) => {
+            const values = Object.entries(grindEssenceGains(recipe)).map(([key, n]) =>
+                `<span>${renderAttrSvgIcon(key)}${n}</span>`).join('');
+            return `<span class="weapon-column">列 ${index + 1}${values}</span>`;
+        }).join('');
+        return `<button type="button" class="weapon-pack" data-starter="${pack.id}">
+            <strong>${pack.name}</strong><span class="weapon-focus">${pack.focus}</span>
+            ${renderBulletPentagon(lead)}<span class="weapon-rows">${rows}</span>
+        </button>`;
+    }).join('');
+    root.innerHTML = `<section class="weapon-panel alch-riveted-panel">
+        <h2>选择起始弹匣</h2><p>三选一 · 三枚主力弹分别对应三列符文</p>
+        <div class="weapon-packs">${cards}</div>
+        <p class="weapon-note" role="status">图示为首发弹评级 · 选择后可持续强化</p>
+    </section>`;
+    root.querySelector('button').focus();
+    root.addEventListener('click', event => {
+        event.stopPropagation();
+        const id = event.target.closest('[data-starter]')?.dataset.starter;
+        if (!id || !root.isConnected) return;
+        const before = { workshopRun: game.workshopRun, ammoQueue: game.ammoQueue,
+            starterLoadoutChosen: false, starterLoadoutId: game.starterLoadoutId };
+        if (!applyStarterLoadout(game, id)) return;
+        if (game._roundStartCheckpointReady && game.sys_saveRunState?.() === false) {
+            Object.assign(game, before);
+            root.querySelector('.weapon-note').textContent = '弹匣未能保存，请重新选择';
+            return;
+        }
+        root.remove();
+        resume();
+    });
+    return true;
+}
+
+function growthTargets(game, state) {
+    if (state.regrind || state.ammoFusionSealed || game._isTutorialRun) return null;
+    const magazine = game.workshopRun?.baseMagazine;
+    return magazine?.length === 3 ? magazine : null;
+}
+
+function resolveGrindResults(game, state) {
+    if (!growthTargets(game, state) || state.growthOutcomes) return;
+    const rng = typeof game.runRng === 'function' ? game.runRng : Math.random;
+    state.growthOutcomes = state.recipes.map((recipe, i) => {
+        const seed = recipe._marbleIndex ?? i;
+        const opts = { source: state.source, seedRarity: state.marbleRarities?.[seed] ?? game.marbleQueue?.[seed]?.rarity, rng };
+        const result = classifyGrindOutcome(recipe, opts);
+        if (i === 0 && result === 'material_essence' && game.reforgeTickets > 0) {
+            game.reforgeTickets--;
+            return 'base_marble';
+        }
+        return result;
+    });
+}
+
+function attributeChanges(before, after) {
+    const next = grindEssenceGains(after);
+    const previous = grindEssenceGains(before);
+    return [...new Set([...Object.keys(next), ...Object.keys(previous)])].map(key => {
+        const change = (next[key] || 0) - (previous[key] || 0);
+        return change ? `<span class="${change > 0 ? 'is-up' : 'is-down'}">${getAttrMeta(key).name} ${change > 0 ? '↑' : '↓'}${Math.abs(change)}</span>` : '';
+    }).join('') || '当前属性已满';
+}
+
+function openWeaponGrowth(game, state) {
+    const targets = growthTargets(game, state);
+    if (!targets || typeof document === 'undefined') return false;
+    if (document.getElementById('weapon-workbench')) return true;
+    resolveGrindResults(game, state);
+    const root = weaponDialog('研磨结算');
+    root.dataset.mode = 'growth';
+    const steps = [workshopCloneRecipes(targets)];
+    let slot = 0;
+    function render() {
+        const index = steps.length - 1;
+        const magazine = steps[index];
+        const input = state.recipes[index];
+        const base = state.growthOutcomes[index] === 'base_marble';
+        const gains = base ? smeltBaseMarbleToEssence(input) : grindEssenceGains(input);
+        const old = magazine[slot];
+        const infused = applyMaterialEssenceToBullet(old, gains);
+        const forged = base ? reforgeMainBulletSlot(old, input) : null;
+        const product = forged || infused;
+        const source = base
+            ? renderBulletPentagon(input, { round: game.round, compareTo: old })
+            : '<svg class="weapon-vial" viewBox="0 0 48 56" aria-hidden="true"><path fill="#101c24" stroke="#d9b16a" stroke-width="2" d="M16 4h16v6h-2v8l12 21-6 11H12L6 39l12-21v-8h-2Z"/><path fill="#48caa5" d="M15 30h18l6 10-5 7H14l-5-7Z"/><path stroke="#f6dd99" stroke-width="3" d="M14 5h20M15 13h18"/><path stroke="#dbfff4" stroke-width="2" d="m18 32-4 8"/></svg>';
+        const cards = magazine.map((recipe, i) => renderBulletCardHtml(recipe, {
+            index: i, round: game.round, badgeText: '主力 ' + (i + 1), selected: slot === i,
+            showInfoBtn: true, infoBtnAttrs: 'data-info="' + i + '"',
+            dataAttrs: 'data-main-slot="' + i + '" aria-pressed="' + (slot === i) + '"',
+        })).join('');
+        const confirm = base ? '重铸替换 (继承40%)' : '吸收素材';
+        root.innerHTML = `<section class="weapon-panel alch-riveted-panel">
+            <h2>${base ? '新基底弹珠' : '强化素材'} <small class="alch-lcd">${index + 1} / ${state.recipes.length}</small></h2>
+            <div class="weapon-result ${base ? 'is-forged' : ''}">${source}
+                <div><strong>${base ? '选 1 颗主力弹重铸' : '选 1 颗主力弹吸收'}</strong>
+                <div class="weapon-values">${attributeChanges({}, input)}</div></div>
+            </div>
+            <div class="weapon-slots">${cards}</div>
+            <div class="weapon-compare" aria-live="polite">
+                <strong>主力 ${slot + 1} · ${base ? '重铸后' : '吸收后'}</strong>
+                <div class="weapon-values">${attributeChanges(old, product)}</div>
+                ${base ? `<strong>熔炼吸收</strong><div class="weapon-values">${attributeChanges(old, infused)}</div>` : ''}
+            </div>
+            <div class="weapon-tools">${index ? '<button data-step="back">上一步</button>' : ''}
+            <button data-step="trial">试射预览</button></div>
+            <footer>${base ? '<button data-step="smelt">熔炼为素材</button>' : ''}
+                <button class="weapon-primary" data-step="apply">${confirm}</button>
+            </footer></section>`;
+        root.querySelector('[data-main-slot="' + slot + '"]').focus({ preventScroll: true });
+        root.onclick = event => {
+            event.stopPropagation();
+            if (game.workshopState !== state || !root.isConnected) return;
+            const info = event.target.closest('[data-info]');
+            if (info) return openBulletAnatomyModal(game, magazine[Number(info.dataset.info)]);
+            const card = event.target.closest('[data-main-slot]');
+            if (card) {
+                slot = Number(card.dataset.mainSlot);
+                return render();
+            }
+            const action = event.target.closest('[data-step]')?.dataset.step;
+            if (!action) return;
+            if (action === 'back') {
+                steps.pop();
+                return render();
+            }
+            const next = magazine.slice();
+            next[slot] = action === 'smelt' ? infused : product;
+            if (action === 'trial') return game.workshop_openTrial?.({ recipes: next, oldRecipes: magazine });
+            if (steps.length === state.recipes.length) {
+                if (game.workshop_commitWeaponGrowth(state, next)) root.remove();
+            } else {
+                steps.push(next);
+                render();
+            }
+        };
+    }
+    root.addEventListener('keydown', event => {
+        if (event.target.matches('[data-main-slot]') && ['Enter', ' '].includes(event.key)) {
+            event.preventDefault();
+            event.target.click();
+        }
+    });
+    render();
+    return true;
+}
+
 export function workshopSupplySummary(game) {
     const buffs = game._runPreCombatBuffs;
     const parts = [`弹匣 ${getEffectiveSelectionReq(game)} 发`];
+    if (game.reforgeTickets) parts.push('重铸券 ×' + game.reforgeTickets);
     if (buffs?.damageMultBonus) parts.push(`锋刃 +${Math.round(buffs.damageMultBonus * 100)}%`);
     if (buffs?.shieldGrant) parts.push(`铁壁 +${buffs.shieldGrant}`);
     return parts.join(' · ');
 }
 
 export const workshop_system = {
+    workshop_chooseStarter(resume) {
+        return openStarter(this, resume);
+    },
+
+    workshop_commitWeaponGrowth(state, next) {
+        if (this.workshopState !== state || !workshopIsSettled(state) || this._workshopActionInFlight
+            || !growthTargets(this, state) || next.length !== 3) return false;
+        if (this._workshopBattleReturn) return this.workshop_returnAfterPack(next);
+        if (!this.workshop_resolvePotionBeforeCombat('growth:' + state.packageId, () => {
+            this.workshop_commitWeaponGrowth(state, next);
+        })) return false;
+        if (this.workshopState !== state) return true;
+        this._workshopActionInFlight = true;
+        try {
+            this.ammoQueue = workshopCloneRecipes(next);
+            this._chargedAmmoQueue = null;
+            this.workshop_finishPackOverlay(this.ammoQueue);
+            this.workshopState = null;
+            this._marblePackGrindActive = false;
+            this._marblePackGrindKey = null;
+            this.workshop_hideHud();
+            this.ui_hideModuleEditorEntry?.();
+            this.phase_startCombatPhase();
+            return true;
+        } finally {
+            this._workshopActionInFlight = false;
+        }
+    },
+
     workshop_buyExtraGrind() {
         const paid = this.runShopPaidExtraGrindsThisRound || 0;
         const price = getExtraGrindPrice(paid);
@@ -173,6 +382,7 @@ export const workshop_system = {
     _workshopKeyHandler: null,
 
     workshop_resetRunState() {
+        if (typeof document !== 'undefined') document.getElementById('weapon-workbench')?.remove();
         this.workshop_closeTrial();
         closeAmmoFusion(this, false);
         this._workshopPlaybackPaused = false;
@@ -280,8 +490,9 @@ export const workshop_system = {
 
     workshop_startPack(pack, options = {}) {
         if (!pack || !Array.isArray(pack.marbleTypes) || pack.marbleTypes.length === 0) return false;
+        if (this.starterLoadoutChosen === false && openStarter(this, () => this.workshop_startPack(pack, options))) return true;
         const fixedPurchase = isPaidMaterial(pack);
-        if (fixedPurchase && containsTranscendent(pack)) return false;
+        if (containsTranscendent(pack)) return false;
         if (this.workshopState?.active && !options.replaceActive) return false;
         if (this.round > 1 && this.workshopRun?.lastActualRound === this.round
             && workshopAllowsRegrind(this)) return false;
@@ -351,16 +562,9 @@ export const workshop_system = {
         let gachaDrawn = null;
         // Paid material is already rolled. The free funnel can replace even a
         // one-bead targeted pack with a miracle draw, so never re-roll it here.
-        if (!fixedPurchase && !this._isTutorialRun && !options.restored && !options.skipGacha) {
-            if (isMaterialPack) {
-                gachaDrawn = rollRelicGatedMarbles(this, sourcePack.marbleTypes.length, Math.random, sourcePack);
-            } else {
-                gachaDrawn = rollRelicGatedMarbles(this, Math.max(1, pack.marbleTypes?.length || WORKSHOP_MARBLE_COUNT));
-                pack = {
-                    ...pack,
-                    marbleTypes: gachaDrawn.map(d => d.type),
-                };
-            }
+        if (!fixedPurchase && !isMaterialPack && !this._isTutorialRun && !options.restored && !options.skipGacha) {
+            gachaDrawn = rollRelicGatedMarbles(this, Math.max(1, pack.marbleTypes?.length || WORKSHOP_MARBLE_COUNT));
+            pack = { ...pack, marbleTypes: gachaDrawn.map(d => d.type) };
         }
 
         this.workshopState = workshopBuildActiveState(pack, {
@@ -371,7 +575,7 @@ export const workshop_system = {
             deferAllowed: canDefer,
         });
         // Paid packs retain the exact purchase count, including one targeted bead.
-        if (fixedPurchase) this.workshopState.marbleTypes = pack.marbleTypes.slice();
+        if (fixedPurchase || isMaterialPack) this.workshopState.marbleTypes = pack.marbleTypes.slice();
         this._marblePackGrindActive = true;
         this._marblePackGrindKey = pack.id;
         this._roundStartCheckpointReady = false;
@@ -402,11 +606,9 @@ export const workshop_system = {
         this.workshop_syncEditorAvailability();
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
         if (gachaDrawn && gachaDrawn.length > 0) {
-            const targetCount = isMaterialPack
-                ? sourcePack.marbleTypes.length
-                : Math.max(1, getArcadeGachaCandidateCount(this) || gachaDrawn.length);
+            const targetCount = Math.max(1, getArcadeGachaCandidateCount(this) || gachaDrawn.length);
             openGachaDrawCeremony(this, targetCount, {
-                pack: isMaterialPack ? sourcePack : null,
+                pack: null,
                 onComplete: (physicallyDrawn) => {
                     // [v13.5 / Ver 16.7] 将三段式炼金分馏仪真实析出的弹珠（含稀有度/初始层数）同步写回工坊队列与钉盘手牌
                     if (Array.isArray(physicallyDrawn) && physicallyDrawn.length > 0 && this.workshopState?.active) {
@@ -633,6 +835,7 @@ export const workshop_system = {
         this._workshopPlaybackPaused = false;
         state.status = 'settled';
         this.workshopState.recipes = recipes;
+        resolveGrindResults(this, state);
         this._marblePackGrindActive = false;
         this.isWorkshopAiming = false;
         this.workshop_renderHud();
@@ -644,7 +847,7 @@ export const workshop_system = {
         });
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
         // [v11.0-M4] 子弹炼成高张力实弹预演演出（左下角铭牌 + 主画面实弹试射靶场）
-        if (!this._isTutorialRun && !state.regrind && recipes.length > 0) {
+        if (!state.growthOutcomes && !this._isTutorialRun && !state.regrind && recipes.length > 0) {
             const label = state.chargedRecipes?.length > 0 ? '⚔️ 对比并装填' : '⚔️ 装填并出战';
             openBulletShowcaseCeremony(this, recipes, {
                 primaryActionLabel: label,
@@ -658,6 +861,7 @@ export const workshop_system = {
         if (this._workshopActionInFlight || !workshopIsSettled(this.workshopState)) return false;
         const state = this.workshopState;
         if (state.regrind) return false;
+        if (growthTargets(this, state)) return openWeaponGrowth(this, state);
         const newRecipes = workshopCloneRecipes(state.recipes);
         newRecipes.forEach((recipe, slot) => {
             const index = recipe._marbleIndex;
@@ -778,6 +982,9 @@ export const workshop_system = {
     },
 
     workshop_hideHud() {
+        if (!this.workshopState && document.getElementById('weapon-workbench')?.dataset.mode === 'growth') {
+            document.getElementById('weapon-workbench').remove();
+        }
         if (this.phase !== 'gathering' && this.workshop_trialActive?.()) this.workshop_closeTrial();
         const hud = document.getElementById('workshop-hud');
         const phaseGathering = document.getElementById('phase-gathering');
@@ -878,6 +1085,11 @@ export const workshop_system = {
         const hud = this.workshop_ensureHudBinding();
         if (!hud) return;
         const state = this.workshopState;
+        if (state.status === 'settled' && growthTargets(this, state)) {
+            hud.hidden = true;
+            openWeaponGrowth(this, state);
+            return;
+        }
         this.workshop_preparePresentation();
         if (state.status === 'settled' || state.regrind || this.workshop_addsPackGuidance() || this._isTutorialRun || this._tutorialActive) {
             this.workshop_renderRegrindHud(hud, phaseGathering);

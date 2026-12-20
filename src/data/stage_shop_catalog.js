@@ -9,17 +9,16 @@
  *     - mirror_sync (镜像同调阵, epic, 46 碎片)
  *     - wide_narrow (沙漏收束阵, epic, 44 碎片)
  *  2. 定义 STAGE_SHOP_PROFILES（7 档章节/阶段货架与世界观文案：提灯拾荒商）
- *  3. 导出 getStageShopProfile(round, chapter), BUYABLE_BOARD_LAYOUTS, generateStageShopInventory(game, count = RUN_SHELF_SIZE)
- *     - 保证：每次至少 1 个未拥有的直购 board_layout、阶段特色 pinboard_module、
- *       未解锁特殊槽 (recall/split/wheel) 或 slot_count / slot_expand、阶段技能解锁、阶段符文
- *     - R3 首访含免费 starter_boost
- *     - 绝对零 marble_pack 或抽卡券
+ *  3. 按回合渐进开放 3 / 5 / 6 / 7 席。R3 首访援助占一个席位。
+ *     货架、刷新、旧存档过滤共用同一套解锁规则。
  */
 
 import { CONFIG, SKILL_DB, RELIC_DB } from '../config.js';
 import { relicUnavailableReason } from '../relic_choices.js';
 import { SHOP_ALLOWED_ATTR_TYPES, SHOP_RELIC_PRICE_BY_RARITY, COMBAT_POTION_CATALOG,
-    getMagazineExpandPrice, getTargetedMarblePrice } from './run_economy_config.js';
+    runShelfCapacity, REFORGE_TICKET_PRICE, getTargetedMarblePrice } from './run_economy_config.js';
+import { getRefinementCatalystOffer } from '../combat/ammo_refinement.js';
+import { rollUnifiedAttrAndRarity } from './unified_loot_pool.js';
 import { RUNE_DB } from '../rune_config.js';
 import { MODULE_DEFS } from '../pinboard_modules.js';
 import { isTranscendentMarbleType } from '../workshop_flow.js';
@@ -484,47 +483,79 @@ function makeRuneItem(r) {
 export function availableShopRelic(game, relic) {
     return !!relic && !relic.cursed && SHOP_RELIC_PRICE_BY_RARITY[relic.rarity] > 0
         && !(game.ownedRelics || []).includes(relic.id) && !containsTranscendent(relic)
-        && ['selection_reroll', 'relic_reroll', 'flat_damage_up', 'early_temp_shield',
-            'pink_peg_up', 'unlock_skill', 'permanent_size_up'].includes(relic.effect)
+        && ((game.round || 1) >= 6 || relic.rarity === 'common'
+            || ['mirror_magazine', 'fate_reroll_token'].includes(relic.id))
+        && ['selection_reroll', 'relic_reroll', 'flat_damage_up', 'early_temp_shield', 'mirror_magazine',
+            'pink_peg_up', 'unlock_skill', 'permanent_size_up', 'unlock_marble'].includes(relic.effect)
         && !relicUnavailableReason(game, relic);
+}
+
+export function isShelfItemUnlocked(game, item) {
+    if (!item || containsTranscendent(item)) return false;
+    const round = game.round || 1;
+    switch (item.kind) {
+    case 'combat_potion': case 'targeted_marble': return true;
+    case 'shop_relic': return availableShopRelic(game, RELIC_DB.find(r => r.id === item.relicId));
+    case 'starter_boost': return isStarterBoostVisit(game);
+    case 'pinboard_module': case 'board_layout': case 'rune': case 'grind_material_pack':
+    case 'slot_count': case 'slot_expand': case 'slot_unlock': return round >= 3;
+    case 'skill_unlock': case 'reforge_ticket': return round >= 6;
+    case 'refinement_catalyst': return round >= 11;
+    default: return false;
+    }
+}
+
+export function getShelfCatalyst(game) {
+    const magazine = game.workshopRun?.baseMagazine || game.ammoQueue || [];
+    const choices = [];
+    magazine.slice(0, 3).forEach((recipe, slot) => {
+        if (!recipe || containsTranscendent(recipe)) return;
+        for (const key of SHOP_ALLOWED_ATTR_TYPES) {
+            const offer = getRefinementCatalystOffer(recipe, key, game);
+            if (offer.eligible) choices.push({ ...offer, slot });
+        }
+    });
+    return choices.sort((a, b) => b.available - a.available)[0];
 }
 
 function addSupplyShelf(items, game, round) {
     const rng = resolveRng(game);
-    const potions = Object.keys(COMBAT_POTION_CATALOG);
-    for (let i = 0; i < 2; i++) {
-        const potionId = takeRandom(potions, rng);
-        const potion = COMBAT_POTION_CATALOG[potionId];
-        items.push({ kind: 'combat_potion', potionId, name: potion.name, desc: potion.desc,
-            rarity: 'common', price: potion.price(round) });
-    }
-    const marbleType = takeRandom([...SHOP_ALLOWED_ATTR_TYPES], rng);
-    items.push({ kind: 'targeted_marble', marbleType, name: `定向珠 · ${MARBLE_BIAS_LABELS[marbleType]}`,
+    const potionId = takeRandom(Object.keys(COMBAT_POTION_CATALOG), rng);
+    const potion = COMBAT_POTION_CATALOG[potionId];
+    items.push(isStarterBoostVisit(game) ? createStarterBoostItem() : {
+        kind: 'combat_potion', potionId, name: potion.name, desc: potion.desc,
+        rarity: 'common', price: potion.price(round),
+    });
+    const roll = rollUnifiedAttrAndRarity(game, rng, {
+        attributesForRarity: (_, weights) => Object.fromEntries(SHOP_ALLOWED_ATTR_TYPES.map(key => [key, weights[key]])),
+    });
+    const marbleType = roll.attr;
+    items.push({ kind: 'targeted_marble', marbleType, name: '定向珠 · ' + MARBLE_BIAS_LABELS[marbleType],
         desc: '一枚指定属性珠，直接加入待研磨队列。', rarity: 'rare',
         price: getTargetedMarblePrice(game.runShopTargetedMarblesBoughtThisRound) });
-    if (round >= 2) {
-        const relic = takeRandom(RELIC_DB.filter(r => availableShopRelic(game, r)), rng);
-        if (relic) items.push({ kind: 'shop_relic', relicId: relic.id, name: relic.name, desc: relic.desc,
-            rarity: relic.rarity, price: SHOP_RELIC_PRICE_BY_RARITY[relic.rarity] });
-    }
-    const price = getMagazineExpandPrice(game.runMagazineBonusSlots);
-    if (Number.isFinite(price)) items.push({ kind: 'magazine_expand', name: '弹匣扩容',
-        desc: `本局装填上限提升至 ${4 + (game.runMagazineBonusSlots || 0)} 发。`, rarity: 'rare', price });
+    const eligible = RELIC_DB.filter(r => availableShopRelic(game, r));
+    const tier = eligible.filter(r => r.rarity === roll.rarity);
+    const relic = takeRandom(tier.length ? tier : eligible, rng);
+    if (relic) items.push({ kind: 'shop_relic', relicId: relic.id, name: relic.name, desc: relic.desc,
+        rarity: relic.rarity, price: SHOP_RELIC_PRICE_BY_RARITY[relic.rarity] });
 }
 
-export const RUN_SHELF_SIZE = 12;
+export const RUN_SHELF_SIZE = runShelfCapacity(11);
 export function generateStageShopInventory(game = {}, count = RUN_SHELF_SIZE) {
-    const targetCount = Math.max(1, Math.floor(Number(count) || RUN_SHELF_SIZE));
     const cfg = CONFIG.gameplay || {};
-    const round = Math.max(1, Math.floor(Number(game?.round) || 1));
-    const profile = getStageShopProfile(round, game?.chapter);
+    const round = Math.max(1, Math.floor(Number(game.round) || 1));
+    const targetCount = Math.min(runShelfCapacity(round), Math.max(0, Math.floor(count)));
+    const profile = getStageShopProfile(round, game.chapter);
     const items = [];
-
-    // 0. R3 首访免费补给
-    if (isStarterBoostVisit(game)) {
-        items.push(createStarterBoostItem());
-    }
     addSupplyShelf(items, game, round);
+    if (round <= 2) return items.slice(0, targetCount);
+    const rng = resolveRng(game);
+    const runes = RUNE_DB.filter(r => r.id && !containsTranscendent(r));
+    const preferred = runes.filter(r => profile.runeRarities.includes(r.rarity));
+    const rune = takeRandom(preferred.length ? preferred : runes, rng);
+    if (rune) items.push(makeRuneItem(rune));
+    const equipment = [];
+
 
     // 1. 直购钉盘阵型：每次至少上架 1 个尚未拥有的直购 board_layout
     const ownedLayouts = new Set(Array.isArray(game?.ownedBoardLayouts) ? game.ownedBoardLayouts : []);
@@ -533,18 +564,14 @@ export function generateStageShopInventory(game = {}, count = RUN_SHELF_SIZE) {
     const fallbackLayouts = BUYABLE_BOARD_LAYOUTS.filter(l => !ownedLayouts.has(l.id));
     const layoutPool = (stageLayouts.length > 0 ? stageLayouts : fallbackLayouts).slice();
     const chosenLayout = takeRandom(layoutPool, resolveRng(game));
-    if (chosenLayout && items.length < targetCount) {
-        items.push(makeBoardLayoutItem(chosenLayout));
-    }
+    if (chosenLayout) equipment.push(makeBoardLayoutItem(chosenLayout));
 
     // 2. 阶段特色钉板组件（pinboard_module）
     const buyableModules = Object.values(MODULE_DEFS || {}).filter(m => m && !m.retired && Number(m.price) > 0);
     const stageModules = buyableModules.filter(m => profile.moduleIds.includes(m.id));
     const modPool = (stageModules.length > 0 ? stageModules : buyableModules).slice();
     const chosenMod = takeRandom(modPool, resolveRng(game));
-    if (chosenMod && items.length < targetCount) {
-        items.push(makePinboardModuleItem(chosenMod));
-    }
+    if (chosenMod) equipment.push(makePinboardModuleItem(chosenMod));
 
     // 3. 未解锁特殊槽 (recall/split/wheel) 或 slot_count / slot_expand
     const totalSlots = (cfg.moduleCols || 4) * (cfg.moduleRows || 3);
@@ -588,22 +615,7 @@ export function generateStageShopInventory(game = {}, count = RUN_SHELF_SIZE) {
         });
     }
     const chosenUtility = takeRandom(utilityItems, resolveRng(game));
-    if (chosenUtility && items.length < targetCount) {
-        items.push(chosenUtility);
-    }
-
-    // 4. 阶段研磨材料包（3 方向 × 稀有度 × 50% 纯净弹珠）
-    if (items.length < targetCount) {
-        const rng = resolveRng(game);
-        const dirs = Object.keys(GRIND_MATERIAL_PACK_DIRECTIONS);
-        const dirKey = dirs[Math.floor(Math.min(0.999999, Math.max(0, Number(rng()) || 0)) * dirs.length)] || 'firepower';
-        const rRoll = Number(rng()) || 0;
-        let rarityKey = 'common';
-        if (round >= 41) rarityKey = rRoll < 0.45 ? 'epic' : 'rare';
-        else if (round >= 13) rarityKey = rRoll < 0.25 ? 'epic' : (rRoll < 0.75 ? 'rare' : 'common');
-        else rarityKey = rRoll < 0.4 ? 'rare' : 'common';
-        items.push(createGrindMaterialPackItem(dirKey, rarityKey, rng));
-    }
+    if (chosenUtility && round >= 6) equipment.push(chosenUtility);
 
     // 5. 阶段技能解锁（source === 'shop'）
     const purchasedSkillSet = new Set(game?.purchasedSkillIds || []);
@@ -611,21 +623,20 @@ export function generateStageShopInventory(game = {}, count = RUN_SHELF_SIZE) {
     const stageSkills = allShopSkills.filter(s => profile.skillIds.includes(s.id));
     const skillPool = (stageSkills.length > 0 ? stageSkills : allShopSkills).slice();
     const chosenSkill = takeRandom(skillPool, resolveRng(game));
-    if (chosenSkill && items.length < targetCount) {
-        items.push(makeSkillUnlockItem(chosenSkill));
+    if (chosenSkill && round >= 6) equipment.push(makeSkillUnlockItem(chosenSkill));
+    if (round >= 6) {
+        const direction = takeRandom(Object.keys(GRIND_MATERIAL_PACK_DIRECTIONS), rng);
+        equipment.push(createGrindMaterialPackItem(direction, round >= 11 ? 'epic' : 'rare', rng));
     }
-
-    // 5. 阶段符文补齐（绝对不生成 marble_pack 或抽卡券）
-    const allRunes = (RUNE_DB || []).filter(r => r && r.id);
-    const stageRunes = allRunes.filter(r => profile.runeRarities.includes(r.rarity));
-    const runePool = (stageRunes.length > 0 ? stageRunes : allRunes).slice();
-    while (items.length < targetCount && runePool.length > 0) {
-        const r = takeRandom(runePool, resolveRng(game)) || allRunes[Math.floor(resolveRng(game)() * allRunes.length)];
-        if (r) items.push(makeRuneItem(r));
-        if (runePool.length === 0 && items.length < targetCount && allRunes.length > 0) {
-            runePool.push(...allRunes);
-        }
+    if (equipment.length) items.push(takeRandom(equipment, rng));
+    if (round >= 6) items.push({ kind: 'reforge_ticket', name: '基底重铸券', price: REFORGE_TICKET_PRICE,
+        rarity: 'rare', desc: '下次研磨首颗必出新基底，可继承旧弹 40% 层数或熔炼。' });
+    if (round >= 11) {
+        const offer = getShelfCatalyst(game);
+        items.push({ kind: 'refinement_catalyst', name: '碎片专精催化剂', rarity: 'epic',
+            price: offer?.cost ?? 35, slot: offer?.slot, attrKey: offer?.attrKey, rank: offer?.rank,
+            desc: offer ? '主力弹 ' + (offer.slot + 1) + ' · ' + offer.affixName + '，立即催化，不消耗层数。'
+                : '需要主力弹属性达到专精门槛，强化后刷新货架。' });
     }
-
-    return items.filter(item => !containsTranscendent(item)).slice(0, targetCount);
+    return items.filter(item => isShelfItemUnlocked(game, item)).slice(0, targetCount);
 }

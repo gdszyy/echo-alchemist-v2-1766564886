@@ -5,7 +5,7 @@ import { relicImpactText, relicProtocolCanTrigger, relicUnavailableReason } from
 import {
     MARBLE_AFFINITY_PASSIVES, bounceHitMult, burnMult, calcAttributeProtocolBonus,
     calcDoomsdayTimerDamage, calcGreedyWheelNextChance, countRelic, explosionMult,
-    frozenHitMult, laserWidthMult, relicSkillCap, venomLayers, venomTickMult,
+    frozenHitMult, laserWidthMult, mirrorMagazineRarityBonus, relicSkillCap, venomLayers, venomTickMult,
 } from '../src/relic_passives.js';
 import { applyFiringModifiers } from '../src/combat/emplacement_recipe.js';
 import { resolveBulletAttrPerks } from '../src/combat/attribute_scaling.js';
@@ -134,24 +134,22 @@ test('attribute_protocol counts current + remaining, applies 8% per own kind and
     assert.equal(last.damage, 100);
 });
 
-test('mirror_magazine appends once above the cap, deep clones, and never writes through to baseMagazine', () => {
+test('mirror_magazine improves rarity without appending a live or charged round', () => {
     const base = [{ damage: 10 }, { damage: 20, pyro: 5, nestedPayload: { damage: 9 } }, { damage: 1 }];
     const snapshot = structuredClone(base);
     const game = actor([], { ammoQueue: base, workshopRun: { baseMagazine: base } });
     assert.equal(relicUnavailableReason(game, catalog.get('mirror_magazine')), null);
+    assert.equal(mirrorMagazineRarityBonus(game), 0);
     pickup(game, 'mirror_magazine');
-    assert.equal(game.ammoQueue.length, 4);
-    const phantom = game.ammoQueue[3];
-    assert.equal(phantom._isMirrorPhantom, true);
-    assert.equal(phantom.damage, 13);
-    phantom.nestedPayload.damage = 0;
+    assert.equal(mirrorMagazineRarityBonus(game), 0.06);
+    assert.deepEqual(game.ammoQueue, snapshot);
     pickup(game, 'mirror_magazine');
-    assert.equal(game.ammoQueue.length, 4);
+    assert.equal(mirrorMagazineRarityBonus(game), 0.06);
+    assert.deepEqual(game.ammoQueue, snapshot);
     assert.deepEqual(game.workshopRun.baseMagazine, snapshot);
     const charged = actor(['mirror_magazine'], { _chargedAmmoQueue: structuredClone(base) });
     pickup(charged, 'mirror_magazine');
-    assert.equal(charged._chargedAmmoQueue.at(-1).damage, 17);
-    assert.equal(charged._chargedAmmoQueue.at(-1).bounce, 1);
+    assert.deepEqual(charged._chargedAmmoQueue, snapshot);
     const pending = actor([], { phase: 'gathering', ammoQueue: base });
     pickup(pending, 'mirror_magazine');
     assert.deepEqual(base, snapshot);
@@ -493,7 +491,7 @@ test('ember_fuse lowers the explosion threshold by 35° and amplifies explosion 
     close(boosted.radius, above.radius * 1.25);
 });
 
-test('mirror_magazine gives a fresh fourth phantom each round without growing the persistent magazine', () => {
+test('mirror_magazine echoes the opener once per round without growing the magazine', () => {
     const base = [{ damage: 10 }, { damage: 20 }, { damage: 30 }];
     const game = actor(['mirror_magazine'], {
         workshopRun: { baseMagazine: base }, ui_updateUI: noop, sys_resetMultiplier: noop,
@@ -504,10 +502,13 @@ test('mirror_magazine gives a fresh fourth phantom each round without growing th
         game.round = round;
         game.ammoQueue = base;
         assert.equal(game_phase.phase_startCombatPhase.call(game), true);
-        assert.equal(game.ammoQueue.length, 4);
-        assert.equal(game.ammoQueue.at(-1)._isMirrorPhantom, true);
-        assert.equal(game.ammoQueue.at(-1).damage, 19.5);
-        assert.equal(base.length, 3);
+        assert.deepEqual(game.ammoQueue.map(r => r.slotIndex), [0, 1, 2]);
+        const shots = fire(game);
+        const mirrors = shots.filter(r => r._mirrorMagazineEcho);
+        assert.equal(mirrors.length, 1);
+        close(mirrors[0].damage, shots.find(r => !r._isEchoChild).damage * 0.65);
+        assert.equal(fire(game).some(r => r._mirrorMagazineEcho), false);
+        assert.deepEqual(base, [{ damage: 10 }, { damage: 20 }, { damage: 30 }]);
     }
 });
 

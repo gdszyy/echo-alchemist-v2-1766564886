@@ -1,5 +1,5 @@
 import {
-    hasRelic, countRelic, buildMirrorMagazinePhantomShot, calcGreedyWheelNextChance,
+    hasRelic, calcGreedyWheelNextChance,
     relicSkillCap, laserWidthMult, burnMult, frozenHitMult, venomTickMult
 } from './relic_passives.js';
 import { 
@@ -12,7 +12,8 @@ import {
     rotateTowards, adjustColorBrightness, lerpColor, lerp, hexToRgba 
 } from './entities.js';
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
-import { resolveProjectileTerrainHit, tickCrystalTerrainEndOfTurn, spawnCampaignTerrainForRound } from './combat/crystal_terrain_system.js';
+import { MAGAZINE_SIZE, issueMagazineSlots, projectileImpactBaseDamage } from './combat/projectile_recipe.js';
+import { alignCampaignTerrainForBattle, resolveProjectileTerrainHit, tickCrystalTerrainEndOfTurn, spawnCampaignTerrainForRound } from './combat/crystal_terrain_system.js';
 import { ecaEmit, mountEcaCompanionToast } from './campaign/eca_companion.js';
 import { CELL_TYPE } from './world_sim/cell.js';
 import { previewVeinCutImpact } from './world_sim/campaign/alpha_network_telemetry.js';
@@ -788,7 +789,7 @@ function drawBottomRewardZones(ctx, zones) {
 }
 
 export function getEffectiveSelectionReq(game) {
-    return Math.min(5, (CONFIG.gameplay.selectionReq || 3) + Math.max(0, Math.floor(Number(game?.runMagazineBonusSlots) || 0)));
+    return MAGAZINE_SIZE;
 }
 
 function buildFallbackMarbleQueue(game) {
@@ -1982,7 +1983,7 @@ phase_gathering_getRandomPegType() {
         // [BUGFIX #5a] 删除冗余的 this.phase = 'combat' 赋值
         // 原 Bug: phase_switchPhase 内部已赋值 this.phase = newPhase，此处重复赋值冗余
         // --- [核心修复 1]：修复属性访问错误 ---
-        this.ammoQueue = Array.isArray(this.ammoQueue) ? this.ammoQueue.filter(isUsableAmmo) : [];
+        this.ammoQueue = Array.isArray(this.ammoQueue) ? this.ammoQueue.filter(r => isUsableAmmo(r) && !r._isMirrorPhantom) : [];
 
         this.workshop_rechargeOldAmmo?.();
 
@@ -2000,25 +2001,15 @@ phase_gathering_getRandomPegType() {
             this.ammoQueue = [...carried, ...this.ammoQueue];
             this._carryOverAmmo = null;
         }
-        // 子弹持有上限：基础 3 颗，局内扩容最多 5 颗
-        const _bulletCap = getEffectiveSelectionReq(this);
-        if (this.ammoQueue.length > _bulletCap) {
-            this.ammoQueue = this.ammoQueue.slice(0, _bulletCap);
-        }
         if (!this.ammoQueue.length && !recoverEmptyMagazine(this, 'round-entry')) return false;
+        // 装填时绑定槽位，换序和连射仍沿用原符文列。旧存档的镜像弹不再占槽。
+        this.ammoQueue = issueMagazineSlots(this.ammoQueue);
+        if (!this.ammoQueue.length) return false;
         // 仅成功装填后兑现一次护盾。伤害加成随本轮所有实弹生效。
         const buffs = this._runPreCombatBuffs;
         if (buffs && Number.isFinite(buffs.shieldGrant) && buffs.shieldGrant > 0) {
             this.playerShield = (this.playerShield || 0) + buffs.shieldGrant;
             buffs.shieldGrant = 0;
-        }
-        const mirrorStacks = countRelic(this, 'mirror_magazine');
-        if (mirrorStacks && this.ammoQueue.length && this._mirrorMagazineRound !== (this.round || 1)) {
-            if (!this.ammoQueue.some(r => r?._isMirrorPhantom)) {
-                const phantom = buildMirrorMagazinePhantomShot(this.ammoQueue, mirrorStacks);
-                if (phantom) this.ammoQueue.push(phantom);
-            }
-            this._mirrorMagazineRound = this.round || 1;
         }
         this._combatAmmoRound = this.round;
         this._ammoFailureRound = null;
@@ -2041,6 +2032,7 @@ phase_gathering_getRandomPegType() {
         const march = isCampaign100fMode(this);
         if (march) {
             prepareCampaignMarchBattle(this);
+            alignCampaignTerrainForBattle(this);
         } else if (this.phase !== 'training' && Array.isArray(this.enemies)) {
             // 标准局没有围墙内或待入场敌人时，补一行避免空场。
             const hasInWallEnemy = this.enemies.some(e =>
@@ -3021,6 +3013,7 @@ phase_gathering_getRandomPegType() {
         if (march) {
             this._pendingBossSpawn = null;
             stepCampaignMarchTurn(this, { round: this.round });
+            alignCampaignTerrainForBattle(this);
             // The combat dock may render before the round-start resolver.
             if (this.phase === 'combat' && this.firstSkillChargeUnlocked && this._lastSpGrantRound !== this.round) {
                 this._lastSpGrantRound = this.round;
@@ -3109,7 +3102,9 @@ phase_gathering_getRandomPegType() {
 
     phase_resolveCrystalTerrainHit(projectile, terrain) {
         this.phase_warnCampaignVein(terrain);
-        const result = resolveProjectileTerrainHit(this, projectile, terrain);
+        const result = resolveProjectileTerrainHit(this, projectile, terrain, {
+            damage: projectileImpactBaseDamage(projectile),
+        });
         if (isCampaign100fMode(this)) recordCampaignCrystalVeinDestroyed(this, terrain, result);
         return result;
     },
@@ -3438,6 +3433,7 @@ phase_gathering_getRandomPegType() {
                 this.isChargingShot = false;
                 this.chargeProgress = 0;
                 if (this.pendingFireVelocity) {
+                    // 仅在 combat_fireNextShot 统一缩放，避免连射和回响二次减速。
                     const firedVelocity = this.pendingFireVelocity;
                     const firedOrigin = this.pendingFireOrigin;
                     this._launcherShotAimRotation = Math.atan2(firedVelocity.y, firedVelocity.x);

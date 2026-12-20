@@ -126,24 +126,13 @@ function applyElementInjectorOpeningBoost(finalRecipe, remaining) {
     return finalRecipe;
 }
 
-function buildMirrorMagazinePhantomShot(magazine, stacks = 1) {
-    let strongest = null;
-    let bestScore = -Infinity;
-    for (const shot of magazine || []) {
-        if (!shot || shot._isMirrorPhantom) continue;
-        const score = SHOT_ATTRIBUTES.reduce((sum, key) => sum + (shot[key] || 0),
-            (shot.damage || 0) + (shot.multicast || 0) * 2);
-        if (score > bestScore) {
-            strongest = shot;
-            bestScore = score;
-        }
-    }
-    if (!strongest) return null;
-    const phantom = JSON.parse(JSON.stringify(strongest));
-    phantom.damage = Math.max(1, (phantom.damage || 0) * (stacks >= 2 ? 0.85 : 0.65));
-    if (stacks >= 2) phantom.bounce = (phantom.bounce || 0) + 1;
-    phantom._isMirrorPhantom = true;
-    return phantom;
+export function mirrorMagazineRarityBonus(game) {
+    return hasRelic(game, 'mirror_magazine') ? 0.06 : 0;
+}
+
+// 旧版商店仍会调用此接口。镜像现在由首发回响触发，不再向库存追加子弹。
+function buildMirrorMagazinePhantomShot() {
+    return null;
 }
 
 export {

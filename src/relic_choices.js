@@ -188,7 +188,7 @@ export function relicImpactText(game, relic, options = {}) {
     case 'thunder_coil': return '每层连射转为 1 次保底闪电链、+1 闪电层数与 +25% 闪电链伤害。';
     case 'ember_fuse': return '过热爆炸阈值降低 35°（最低 60°），爆炸伤害 +20%。';
     case 'element_injector': return '每回合首发自动吸收其余每发弹药最高属性的 35% 层数（向上取整，不删除任何子弹）。';
-    case 'mirror_magazine': return '每回合战斗开始时，复制最强弹药的幻影弹追加到弹匣末尾（不占 3 槽上限）。继承 65% 伤害，2 层时继承 85% 并额外弹射 1 次。';
+    case 'mirror_magazine': return '每回合首发触发一次镜像回响，继承 65% 伤害（两层 85%），不占三枚主力弹槽。稀有、史诗和传说合计掉率 +6%。';
     case 'attribute_protocol': return '弹匣含 3 种以上不同属性时（含当前弹，最后一发也算），子弹伤害 ×(1 + 自身属性种类数 × 8%)。';
     case 'echo_reverberation': {
         const preview = echoExample(game, c.ammo);

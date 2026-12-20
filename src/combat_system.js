@@ -8,7 +8,7 @@ import { recordAmmo } from './combat/ammo_diagnostics.js';
 import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
 import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
 import { prepareAmmoForShot } from './combat/ammo_magazine.js';
-import { continuousBeamTiming, projectileImpactBaseDamage } from './combat/projectile_recipe.js';
+import { MAGAZINE_SIZE, issueMagazineSlots, continuousBeamTiming, projectileImpactBaseDamage } from './combat/projectile_recipe.js';
 import {
     META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, POTION_SPELL_DB, BETA_GOLEM_COMBAT
 } from './config.js';
@@ -22,7 +22,7 @@ import {
     rotateTowards, adjustColorBrightness, lerpColor, lerp, hexToRgba, RuneLoot
 } from './entities.js';
 import { loot_calcRuneDrop } from './loot_system.js';
-import { calcRuneBaseStats, parseRuneGrid } from './rune_system.js';
+import { calcRuneColumnBonusesForBullet, parseRuneGrid } from './rune_system.js';
 import { RUNE_DB, RUNEWORD_DB } from './rune_config.js';
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
@@ -506,6 +506,13 @@ function awardKillScore(game, enemy) {
         game.scoreMultiplier = before + 0.25;
         game.ui_updateMultiplierUI?.();
     }
+}
+
+// 只读取列效果，不把符文元素写回配方。未绑定弹槽的法术和环境伤害不吃第一列。
+function shotColumnBonuses(game, config) {
+    const slot = config.slotIndex;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= MAGAZINE_SIZE || !Array.isArray(game.runeGrid)) return null;
+    return calcRuneColumnBonusesForBullet(game.runeGrid, slot, config);
 }
 
 export const combat_system = {
@@ -6221,6 +6228,7 @@ export const combat_system = {
                 ? projectile.chargeShotId
                 : (this._activeLaserShotId != null ? this._activeLaserShotId : null));
         const config = projectile.config;
+        const column = config._runeColumnBonuses ?? shotColumnBonuses(this, config);
         const scatterPairShare = config._scatterPairMainDamageScale == null ? 1 : config._scatterInheritRatio;
         // 两层副弹与主弹使用同一伤害档位，其他属性仍按各自实际继承的层数计。
         const v172Perks = v172_perksOf(scatterPairShare === 1
@@ -6253,6 +6261,7 @@ export const combat_system = {
             const scale = config._scatterPairMainDamageScale ?? calcShotSynergyDampener(synergyRecipe).shotDamageScale;
             dmg = Math.max(unsplit >= 1 ? 1 : unsplit, calcEffectiveBaseDamage(unsplit) * scale) * scatterPairShare;
         }
+        if (column) dmg *= (column.damageMult ?? 1) * (column.affinityBonusMult ?? 1);
 
         // [技能系统迭代] 动能爆发技能：弹跳命中时额外加伤
         if (config._kineticBurstDmg && config._kineticBurstDmg > 0) {
@@ -6618,9 +6627,10 @@ export const combat_system = {
         const damagePerk = v172Perks.damage || {};
         const damageAffixLv = v172_affixLevel(v172Affixes, 'damage');
         const critChance = Math.min(1, (config._critChance || 0)
+            + (column?.critChanceBonus || 0)
             + Math.max(0, Number(damagePerk.critChanceBonus) || 0)
             + 0.05 * damageAffixLv);
-        const critDamage = (config._critDamage || 1.0)
+        const critDamage = Math.max(config._critDamage || 1, column?.critChanceBonus > 0 ? 1.5 : 1)
             + Math.max(0, Number(damagePerk.critDmgBonus) || 0)
             + 0.05 * damageAffixLv;
         if (critChance > 0 && random() < critChance) {
@@ -6643,6 +6653,7 @@ export const combat_system = {
         }
         // 裂甲/穿甲：对持盾目标的穿透折算为额外伤害（shieldIgnoreRatio 0..0.20）
         const shieldIgnoreRatio = Math.max(0, Number(damagePerk.shieldIgnoreRatio) || 0)
+            + (column?.shieldIgnore || 0)
             + (config._pierceShieldIgnore ? 0.20 : 0);
         if (shieldIgnoreRatio > 0) {
             const hasShield = (enemy.shieldCharges || 0) > 0 || (Array.isArray(enemy.affixes) && enemy.affixes.includes('shield'));
@@ -6789,6 +6800,9 @@ export const combat_system = {
         const shieldChargesBefore = enemy.shieldCharges || 0;
         const wardBarrierBefore = enemy.wardBarrier || 0;
         const frozenBonus = Math.max(frozenAtImpact, frozenHitMult(this, enemy, freezeTempThreshold));
+        if (column?.executePct > 0 && enemy.hp <= enemy.maxHp * column.executePct) {
+            dmg = Math.max(dmg, enemy.hp);
+        }
         const damageResult = enemy.takeDamage(dmg * frozenBonus, projectile, false, { elementChannel: channel });
 
         // [v15.4 · 03 §A.8] 弹射洞灌注：命中时解成元素状态 + `infusion_<element>` 反应 id
@@ -7402,7 +7416,7 @@ export const combat_system = {
         }
 
         if (killed) {
-            this.combat_finalizeEnemyKill(enemy, actualDmg, shotId);
+            this.combat_finalizeEnemyKill(enemy, actualDmg, shotId, false, column?.fragOnKill);
         }
 
         // 爆炸逻辑 (保留并增强视觉)
@@ -7499,10 +7513,13 @@ export const combat_system = {
     },
 
     // @perf-impact: 冰霜新星击杀复用现有死亡特效与遗物粒子预算，仅在击杀时触发。
-    combat_finalizeEnemyKill(enemy, hpDamage, shotId = null, isRelicChainKill = false) {
+    combat_finalizeEnemyKill(enemy, hpDamage, shotId = null, isRelicChainKill = false, fragOnKill = 0) {
         // 调用者持有本次伤害的致命结果。此处只处理死亡后的结算。
         if (enemy._combatKillFinalized) return;
         enemy._combatKillFinalized = true;
+        if (fragOnKill > 0 && !this.isShowcaseSandbox && !this.trainingGround?.active && this.phase !== 'training') {
+            this.runFragments = (this.runFragments || 0) + fragOnKill;
+        }
         this.combat_recordBetaSiegeVictory?.(enemy);
         // [Ver 13.1] 瘟疫 Ⅰ 阶击杀兜底：即使经 DoT/瘟疫Ⅱ等路径致死，也确保 100% 剩余毒层传染邻格
         if ((enemy._plagueRank || 0) >= 1 && (enemy.venomStacks || 0) > 0 && !enemy._plagueSpreadTriggered && typeof this.combat_refine_spreadPlagueContagion === 'function') {
@@ -7819,11 +7836,18 @@ export const combat_system = {
     // @section:fire_ammo_selection - 弹药选择与配方读取
     combat_fireNextShot(vel, origin = null) {
         if (!prepareAmmoForShot(this)) return;
+        // 兼容旧存档和直接恢复的弹匣；已经换序的子弹保留原槽位。
+        if (this.ammoQueue.length > MAGAZINE_SIZE || this.ammoQueue.some(r => r._isMirrorPhantom)
+            || this.ammoQueue === this.workshopRun?.baseMagazine) {
+            this.ammoQueue = issueMagazineSlots(this.ammoQueue);
+            if (!this.ammoQueue.length) return;
+        }
         this.combat_skillCharge_onShot?.();
 
         // 标记首发子弹
-        if (this._roundFirstShotId === null) {
+        if (this._roundFirstShotId == null) {
             this._roundFirstShotId = this.shotIdCounter;
+            this._nextMagazineSlot = 0;
         }
 
         // [修复] 递归提取套娃配方，并确保使用深拷贝防止后续逻辑修改原始配方
@@ -7835,6 +7859,10 @@ export const combat_system = {
             const recipeCopy = (typeof structuredClone === 'function')
                 ? structuredClone(r)
                 : JSON.parse(JSON.stringify(r));
+            if (!Number.isInteger(r.slotIndex) || r.slotIndex < 0 || r.slotIndex >= MAGAZINE_SIZE) {
+                recipeCopy.slotIndex = this._nextMagazineSlot || 0;
+            }
+            this._nextMagazineSlot = ((this._nextMagazineSlot || 0) + 1) % MAGAZINE_SIZE;
             if (isCampaign100fMode(this) && Number.isFinite(Number(recipeCopy.damage))) {
                 const previousBonus = Number(recipeCopy._campaignBaseDamageBonus) || 0;
                 const currentBonus = getCampaignModifier(this, 'base_damage_up');
@@ -7856,6 +7884,7 @@ export const combat_system = {
             : null;
 
         applyFiringModifiers(this, finalRecipe, this.ammoQueue, isRoundOpeningShot);
+        finalRecipe._runeColumnBonuses = shotColumnBonuses(this, finalRecipe);
         const buffs = this._runPreCombatBuffs;
         if (buffs?.flatDamageBonus || buffs?.damageMultBonus) {
             const flat = Number.isFinite(buffs.flatDamageBonus) ? Math.max(0, buffs.flatDamageBonus) : 0;
@@ -7953,12 +7982,10 @@ export const combat_system = {
             * mcIntervalScale
         )));
 
-        // [剑刃风暴] 携带剑刃风暴的回合首发子弹飞行速度减半，让风暴更久停留在战场
-        let fireVel = vel;
-        if (isRoundOpeningShot && this.activeRunewordEffects && this.activeRunewordEffects['blade_storm']
-            && vel && Number.isFinite(vel.x) && Number.isFinite(vel.y)) {
-            fireVel = { x: vel.x * 0.5, y: vel.y * 0.5 };
-        }
+        // 主弹、连射和首发回响共用一次缩放，不改变瞄准向量和对敌碰撞半径。
+        const bladeScale = isRoundOpeningShot && this.activeRunewordEffects?.blade_storm ? 0.5 : 1;
+        const speedScale = CONFIG.gameplay.projectileSpeedScale * bladeScale;
+        const fireVel = new Vec2(vel.x * speedScale, vel.y * speedScale);
 
         if (!this.suppressCombatEffects && !this.isShowcaseSandbox) {
             const recoilAngle = Math.atan2(Number(fireVel?.y) || -1, Number(fireVel?.x) || 0);
@@ -7967,17 +7994,23 @@ export const combat_system = {
             this._cannonRecoilDir = { x: Math.cos(recoilAngle), y: Math.sin(recoilAngle) };
         }
 
-        // @perf-impact: one opening echo per trigger, outside the multicast and wheel loops.
-        if (isRoundOpeningShot && hasRelic(this, 'russian_doll')) {
-            this.burstQueue.push({
-                delay: 3, x: fireOrigin?.x, y: fireOrigin?.y, shotId, isLast: false,
-                vel: new Vec2(fireVel.x, fireVel.y).rotate(0.09),
-                recipe: {
-                    ...finalRecipe, damage: finalRecipe.damage * 0.5, _isEchoChild: true,
-                    echo: 0, _echoShotChance: 0, multicast: 0, _originalMulticast: 0, scatter: 0,
-                    isMatryoshka: false, nestedPayload: null, _greedyWheelEnabled: false
-                }
-            });
+        // @perf-impact: 每件首发遗物只排入一次回响，不随连射、散射和轮盘复制。
+        if (isRoundOpeningShot) {
+            const queueEcho = (share, angle, mirror = false) => {
+                this.burstQueue.push({
+                    delay: 3, x: fireOrigin?.x, y: fireOrigin?.y, shotId, slotIndex: finalRecipe.slotIndex, isLast: false,
+                    vel: fireVel.rotate(angle),
+                    recipe: {
+                        ...finalRecipe, damage: finalRecipe.damage * share, _isEchoChild: true,
+                        _mirrorMagazineEcho: mirror, echo: 0, _echoShotChance: 0,
+                        multicast: 0, _originalMulticast: 0, scatter: 0,
+                        isMatryoshka: false, nestedPayload: null, _greedyWheelEnabled: false
+                    }
+                });
+            };
+            if (hasRelic(this, 'russian_doll')) queueEcho(0.5, 0.09);
+            const mirror = countRelic(this, 'mirror_magazine');
+            if (mirror) queueEcho(mirror >= 2 ? 0.85 : 0.65, -0.09, true);
         }
 
         this.burstQueue.push({
@@ -7986,6 +8019,7 @@ export const combat_system = {
             y: fireOrigin ? fireOrigin.y : undefined,
             vel: fireVel,
             recipe: finalRecipe,
+            slotIndex: finalRecipe.slotIndex,
             shotId: shotId,
             isLast: isOnlyOne,
             greedyWheelChain: !!finalRecipe._greedyWheelEnabled,
@@ -8027,6 +8061,7 @@ export const combat_system = {
                     y: fireOrigin ? fireOrigin.y : undefined,
                     vel: fireVel,
                     recipe: shotRecipe,
+                    slotIndex: shotRecipe.slotIndex,
                     shotId: shotId,
                     isLast: isLastInBurst
                 });

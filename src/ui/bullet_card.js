@@ -1147,6 +1147,44 @@ export function buildAttrProgressHtml(recipe = {}, { maxRows = 4, hint = '' } = 
  * - 底部区：可选超凡/特殊角标行 + 3 行统一灰描边连续水平 5 星进度条（火力 / 弹道 / 元素）
  * 适配 375×667 全部场景：选弹、预演、弹药库、倍率熔炉、概率淬火、战斗底栏与演示画廊。
  */
+const OVERALL_RARITIES = ['common', 'rare', 'epic', 'legendary', 'transcendent'];
+const OVERALL_LABELS = ['普通', '稀有', '史诗', '传说', '超凡'];
+
+// Damage and volley share the firepower axis. Keep physical trajectories separate.
+export function renderBulletPentagon(recipe, options = {}) {
+    const model = options.model ?? buildBulletCardModel(recipe, 0, options);
+    const profile = model.starProfile;
+    const axes = buildRadarAxes(profile).slice(2);
+    axes.unshift({ label: '火力', stars: profile.firepower.exactStars, color: '#ef6666' });
+    const point = (index, radius) => {
+        const angle = index * 2 * Math.PI / 5 - Math.PI / 2;
+        return [38 + Math.cos(angle) * radius, 39 + Math.sin(angle) * radius].map(n => n.toFixed(2));
+    };
+    const ring = radius => axes.map((_, i) => point(i, radius).join(',')).join(' ');
+    const points = axes.map((axis, i) => point(i, Math.max(3, axis.stars * 5.4)).join(',')).join(' ');
+    const labels = axes.map(axis => _escapeHtml(axis.label) + ' ' + axis.stars.toFixed(1)).join('，');
+    const nodes = axes.map((axis, i) => {
+        const [x, y] = point(i, 33);
+        return `<circle cx="${x}" cy="${y}" r="2.8" fill="${axis.stars ? axis.color : '#495467'}"/>`;
+    }).join('');
+    const rating = profile.overallStars;
+    const grade = profile.refinedForms.length ? 4
+        : Math.max(OVERALL_RARITIES.indexOf(model.rarity), Math.min(3, rating - 1));
+    const stars = Array.from({ length: 5 }, (_, i) =>
+        `<polygon points="${_fiveStarPoints(7 + 14 * i, 7, 6, 3)}" fill="${i < rating ? '#f3cd75' : '#485468'}"/>`).join('');
+    const target = options.compareTo;
+    const diff = target ? Math.round((profile.overallExact - computeBulletStarProfile(target, options).overallExact) * 10) : 0;
+    const delta = diff ? `<b class="vbc-delta ${diff > 0 ? 'is-up' : 'is-down'}">${diff > 0 ? '↑' : '↓'}${(Math.abs(diff) / 10).toFixed(1)}</b>` : '';
+    return `<span class="vbc-rating" data-rarity="${OVERALL_RARITIES[grade]}">
+        <svg class="vbc-pentagon" viewBox="0 0 76 76" role="img" aria-label="${labels}"><title>${labels}</title>
+            <polygon points="${ring(27)}" stroke="#596577" fill="#090e16"/>
+            <polygon points="${ring(13.5)}" stroke="#354455" fill="none"/>
+            <polygon points="${points}" stroke="#91e2db" stroke-width="1.6" fill="#348e89" fill-opacity=".55"/>${nodes}
+        </svg>
+        <span class="vbc-rank"><span class="vbc-rarity-badge">${OVERALL_LABELS[grade]}</span>${delta}
+        <svg viewBox="0 0 70 14" role="img" aria-label="综合 ${rating} 星"><g class="vbc-star-fill-layer">${stars}</g></svg></span></span>`;
+}
+
 export function renderBulletCardHtml(recipe, options = {}) {
     const {
         index = 0,
@@ -1217,7 +1255,7 @@ export function renderBulletCardHtml(recipe, options = {}) {
         ? `<div class="vbc-stats-inline">${statusBadgeHtml || ''}${disabledReason ? `<span class="vbc-disabled-msg" style="font-size:10px;">${disabledReason}</span>` : ''}</div>`
         : '';
 
-    const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact, dense: true })).join('');
+    const chart = renderBulletPentagon(recipe, { ...options, model: m });
     const outerTag = showInfoBtn ? 'div' : 'button';
     const outerAttrs = showInfoBtn
         ? `role="button" tabindex="${disabled ? '-1' : '0'}" ${disabled ? 'aria-disabled="true"' : ''}`
@@ -1231,20 +1269,14 @@ export function renderBulletCardHtml(recipe, options = {}) {
         ${infoBtnHtml}
         <div class="vbc-corner-bar">
             <div class="vbc-corner-left">${topBadge}${tierBadge}${carryTag}</div>
-            <div class="vbc-corner-right">${renderOverallStarsHtml(sp.overallStars, { tierKey: sp.tierKey, exactScore: sp.overallExact })}</div>
+            <div class="vbc-corner-right">${multiPart}<span class="vbc-stat-dmg" aria-label="伤${m.dmg}" style="${BULLET_CARD_TYPE_SCALE.primary}color:#ef4444;">${renderAttrSvgIcon('damage')}${m.dmg}</span></div>
         </div>
         <div class="vbc-top-row">
             ${orbVisual}
-            <div class="vbc-head-right">
-                <div class="vbc-stats-inline">
-                    <span class="vbc-stat-dmg" aria-label="伤${m.dmg}" style="${BULLET_CARD_TYPE_SCALE.primary}color:#ef4444;">${renderAttrSvgIcon('damage')}${m.dmg}</span>${multiPart}
-                </div>
-                ${statusLine}
-            </div>
+            <div class="vbc-head-right">${statusLine}${chart}</div>
         </div>
-        ${specialRow}
         ${masteryRow}
-        <div class="vbc-star-matrix" title="${sp.calibrationSummary}" aria-label="${sp.calibrationSummary}">${starRowsHtml}</div>
+        ${specialRow}
     </${outerTag}>`;
 }
 

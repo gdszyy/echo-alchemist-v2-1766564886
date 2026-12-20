@@ -3,7 +3,7 @@
  *
  * 严格遵循 docs/ui_architecture/04_rune_forging_anvil_spec.md：
  *  1. 100% 脱离 DOM / Canvas / Audio，支持无头单测与蒙特卡洛验算；
- *  2. 固定起炉燃料 RUNE_FORGE_FRAGMENT_COST = 12，严禁空炉零投入产出；
+ *  2. 本轮每次起炉或付费重掷翻倍，最高 160 碎片；
  *  3. 元素定向偏置超线性公式：W(e) = 1.0 + 12.0 * Math.pow(count, 1.25)，覆盖全部 19 种弹珠属性映射；
  *  4. 精准锤击堆箱子收缩曲线：
  *     - 阶段一（合格线 Q >= 100）：48% → 38% → 30%（极淬 +50 / 精准 +36，2 格炉温容错）→ 成型 T0 Lv.1 符文并解锁「收锤落袋」；
@@ -12,6 +12,8 @@
  */
 
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, RARITY_DISPLAY } from '../rune_config.js';
+import { getUnifiedPoolOdds, rollUnifiedAttrAndRarity } from '../data/unified_loot_pool.js';
+import { commitFragmentSpend } from '../data/run_economy_config.js';
 
 export const RUNE_FORGE_UPGRADE_CONFIG = Object.freeze({
     tierBaseChance: Object.freeze([0.20, 0.14, 0.09, 0.05]),
@@ -21,8 +23,26 @@ export const RUNE_FORGE_UPGRADE_CONFIG = Object.freeze({
     perfectDoubleJumpChance: 0.35,
 });
 
-export const RUNE_FORGE_FRAGMENT_COST = 12;
+export const RUNE_FORGE_FRAGMENT_COST = 20;
+export const RUNE_FORGE_PRICE_CAP = 160;
 export const FORGE_BASE_COST = RUNE_FORGE_FRAGMENT_COST;
+
+export function getRuneForgePrice(forgesThisRound = 0) {
+    return Math.min(RUNE_FORGE_PRICE_CAP, FORGE_BASE_COST * Math.pow(2, Math.max(0, Math.floor(forgesThisRound) || 0)));
+}
+
+// The economy snapshot already persists and resets _paidRuneOffer each round.
+// After claim or shatter retain only the counter, never a claimable duplicate.
+export function getRuneForgeCount(game) {
+    const offer = game?._paidRuneOffer;
+    if (!offer || offer.round !== game.round) return 0;
+    const count = offer.forgesThisRound ?? (offer.currentRune ? 1 + (offer.paidRerolls || 0) : 0);
+    return Number.isSafeInteger(count) && count > 0 ? count : 0;
+}
+
+export function clearRuneForgeOffer(game) {
+    game._paidRuneOffer = { round: game.round, forgesThisRound: getRuneForgeCount(game) };
+}
 export const RUNE_FORGE_QUALIFY_SCORE = 100;
 export const RUNE_FORGE_MAX_CATALYSTS = 3;
 export const RUNE_FORGE_MAX_STRIKES = 6;
@@ -92,13 +112,12 @@ export const STAGE2_OVERFORGE_CURVE = Object.freeze([
 ]);
 
 /**
- * T0 → T4 「稀有度 × 等级」双重池基准概率矩阵（逐行权重和严格 = 100）
+ * 各阶允许的稀有度与等级。先按公示抽档，再在同档内按权重抽等级。
  */
 export const TIER_POOL_MATRIX = Object.freeze({
     T0: Object.freeze([
-        { rarity: 'common',    level: 1, weight: 70 },
-        { rarity: 'rare',      level: 1, weight: 25 },
-        { rarity: 'epic',      level: 1, weight: 5  },
+        // Rarity is drawn by the unified pool. These weights only select levels within a rarity.
+        ...Object.entries(getUnifiedPoolOdds().rarities).map(([rarity, weight]) => ({ rarity, level: 1, weight })),
     ]),
     T1: Object.freeze([
         { rarity: 'common',    level: 2, weight: 22 },
@@ -240,13 +259,6 @@ function weightedPick(entries, rng) {
     return entries[entries.length - 1] || null;
 }
 
-function weightedPickMap(weightMap, rng) {
-    const list = Object.entries(weightMap || {})
-        .filter(([, w]) => Number(w) > 0)
-        .map(([key, weight]) => ({ key, weight: Number(weight) }));
-    const picked = weightedPick(list, rng);
-    return picked ? picked.key : RUNE_ELEMENTS[0];
-}
 
 function makeRuneOutput(runeDef, level) {
     const lv = clamp(Math.floor(Number(level) || 1), 1, 3);
@@ -660,106 +672,59 @@ function enforceMonotonicUpgrade(candidate, prevRune, targetRarity, targetLevel,
     return makeRuneOutput(chosen.def, chosen.lv);
 }
 
-/**
- * 核心抽取接口：按池阶位 (T0..T4) + 元素定向偏置 + 上一锤符文（单调不降级 + 有机小偏移 + 稀疏矩阵代偿）抽取新符文
- *
- * @param {'T0'|'T1'|'T2'|'T3'|'T4'|number} poolTier
- * @param {object} biasWeights - computeElementBiasWeights 返回值或元素权重表
- * @param {object|null} prevRune - 上一锤成型符文（T0 为 null）
- * @param {Function} [rng=Math.random]
- * @param {object} [options] - { isCritical?: boolean }
- */
+// Draw rarity first, then renormalize within that rarity. A missing element
+// must never silently turn a common roll into a legendary rune (or vice versa).
+function drawRune(odds, allowedRarities, bias, rng, excludeId = null) {
+    const { rarity, attr } = rollUnifiedAttrAndRarity(null, rng, {
+        odds,
+        allowedRarities,
+        attributesForRarity(key, weights) {
+            const attrs = {};
+            for (const rune of RUNE_DB) {
+                if (rune.rarity !== key || rune.id === excludeId) continue;
+                attrs[rune.element] = weights[rune.element] * (bias?.weights[rune.element] ?? 1);
+            }
+            return attrs;
+        },
+    });
+    return RUNE_DB.find(rune => rune.rarity === rarity && rune.element === attr && rune.id !== excludeId);
+}
+
+export function rollRuneReplacement(game, current, rng = Math.random) {
+    if (!RARITY_ORDER.includes(current?.rarity)) return null;
+    const def = drawRune(getUnifiedPoolOdds(game), [current.rarity], null, rng, current.id);
+    return makeRuneOutput(def, current.level);
+}
+
+function eligibleForgeCells(tierKey, prevRune) {
+    const pool = TIER_POOL_MATRIX[tierKey];
+    if (!prevRune) return pool;
+    const previous = prevRune.rarity ?? RUNE_BY_ID.get(prevRune.id)?.rarity;
+    const value = getRuneCompositeValue(previous, prevRune.level);
+    const cells = pool.filter(cell => RARITY_RANK[cell.rarity] >= RARITY_RANK[previous]
+        && getRuneCompositeValue(cell.rarity, cell.level) > value);
+    // An early legendary may already exceed every cell in the next tier.
+    if (cells.length) return cells;
+    return [{ rarity: 'legendary', level: Math.min(3, (prevRune.level || 1) + 1), weight: 1 }];
+}
+
 export function rollForgedRune(poolTier, biasWeights, prevRune = null, rng = Math.random, options = {}) {
     const rand = safeRng(rng);
-    const { tierIdx, tierKey } = normalizeTierKey(poolTier);
+    const { tierKey } = normalizeTierKey(poolTier);
     const bias = normalizeBiasInput(biasWeights);
-    const basePool = TIER_POOL_MATRIX[tierKey] || TIER_POOL_MATRIX.T0;
-
-    // Step 1: 严格单调不降级过滤双重池 + 极淬/七彩增益
-    let prevRank = -1;
-    let prevVal = -1;
-    let prevElement = null;
-    if (prevRune) {
-        const prevDef = RUNE_BY_ID.get(prevRune.id);
-        const pr = prevRune.rarity || prevDef?.rarity || 'common';
-        const plv = clamp(Math.floor(Number(prevRune.level) || 1), 1, 3);
-        prevRank = RARITY_RANK[pr] ?? 0;
-        prevVal = getRuneCompositeValue(pr, plv);
-        prevElement = prevRune.element || prevDef?.element || null;
-    }
-
-    let validCells = basePool.filter((cell) => {
-        if (!prevRune) return true;
-        if (prevVal >= 220) return cell.rarity === 'legendary' && cell.level === 3;
-        return (RARITY_RANK[cell.rarity] ?? 0) >= prevRank
-            && getRuneCompositeValue(cell.rarity, cell.level) > prevVal;
-    });
-    if (validCells.length === 0) {
-        validCells = prevVal >= 220
-            ? [{ rarity: 'legendary', level: 3, weight: 100 }]
-            : basePool.slice();
-    }
-
-    const weightedCells = validCells.map((c) => ({
-        rarity: c.rarity,
-        level: c.level,
-        weight: c.weight,
-        val: getRuneCompositeValue(c.rarity, c.level),
+    const odds = options.odds ?? getUnifiedPoolOdds(options.game);
+    const cells = eligibleForgeCells(tierKey, prevRune);
+    const def = drawRune(odds, cells.map(cell => cell.rarity), bias, rand);
+    const levels = cells.filter(cell => cell.rarity === def.rarity);
+    const best = Math.max(...levels.map(cell => cell.level));
+    const weightedLevels = levels.map(cell => ({
+        ...cell,
+        weight: cell.level === best
+            ? cell.weight * (options.isCritical ? 1.35 : 1) * (1 + (bias.rainbowBonus || 0))
+            : cell.weight,
     }));
-
-    // 极淬核心：最高两档格子权重 ×1.35
-    if (options.isCritical && weightedCells.length > 0) {
-        const sortedByVal = weightedCells.slice().sort((a, b) => b.val - a.val);
-        const topSet = new Set(sortedByVal.slice(0, 2));
-        for (const cell of weightedCells) {
-            if (topSet.has(cell)) cell.weight *= 1.35;
-        }
-    }
-
-    // 七彩催化珠：T1+ 池中高于池内最低稀有度的格子额外 ×(1 + rainbowBonus)
-    if (bias.rainbowBonus > 0 && tierIdx >= 1 && weightedCells.length > 1) {
-        let minRk = Infinity;
-        for (const c of weightedCells) minRk = Math.min(minRk, RARITY_RANK[c.rarity] ?? 0);
-        for (const c of weightedCells) {
-            if ((RARITY_RANK[c.rarity] ?? 0) > minRk) {
-                c.weight *= (1 + bias.rainbowBonus);
-            }
-        }
-    }
-
-    const pickedCell = weightedPick(weightedCells, rand) || weightedCells[0];
-    const targetRarity = pickedCell.rarity;
-    const targetLevel = pickedCell.level;
-
-    // Step 2: 催化锚定 + RUNEWORD_DB 词条共现邻域有机小偏移
-    let chosenElement;
-    if (prevElement && tierIdx >= 1) {
-        const stageCfg = STAGE2_OVERFORGE_CURVE[clamp(tierIdx - 1, 0, STAGE2_OVERFORGE_CURVE.length - 1)];
-        const driftRate = stageCfg?.driftRate ?? 0.12;
-        const neighbors = RUNEWORD_COOCCURRENCE_NEIGHBORS[prevElement];
-        if (neighbors && Object.keys(neighbors).length > 0 && rand() < driftRate) {
-            chosenElement = weightedPickMap(neighbors, rand);
-        } else {
-            const anchored = { ...bias.weights };
-            if (bias.activeElements.includes(prevElement)) {
-                anchored[prevElement] = (anchored[prevElement] || 1.0) * 1.25;
-            }
-            chosenElement = weightedPickMap(anchored, rand);
-        }
-    } else {
-        chosenElement = weightedPickMap(bias.weights, rand);
-    }
-
-    // Step 3: 17 符文稀疏矩阵代偿解析
-    const resolved = resolveSparseMatrixRune(chosenElement, targetRarity, targetLevel, {
-        tierIdx,
-        catalystCountForElement: bias.counts[chosenElement] || 0,
-        prevRune,
-        rng: rand,
-    });
-
-    // Step 4: 最终强单调不降级 + 防原地踏步校验
-    return enforceMonotonicUpgrade(resolved, prevRune, targetRarity, targetLevel, chosenElement, rand);
+    const { level } = weightedPick(weightedLevels, rand);
+    return enforceMonotonicUpgrade(makeRuneOutput(def, level), prevRune, def.rarity, level, def.element, rand);
 }
 
 /**
@@ -791,7 +756,8 @@ export function createRuneForgeSession(options = {}) {
     return {
         phase: 'prepare', // 'prepare' | 'stage1' | 'forged_ready' | 'stage2' | 'finalized' | 'masterwork' | 'claimed' | 'shattered'
         ...(isCampaign100fMode(options.game ?? options) && { requiresOverforgeConfirmation: true }),
-        fuelCost: RUNE_FORGE_FRAGMENT_COST,
+        fuelCost: getRuneForgePrice(getRuneForgeCount(options.game)),
+        poolOdds: getUnifiedPoolOdds(options.game),
         fuelPaid: 0,
         usedFreeWorkshopFuel: Boolean(options.usedFreeWorkshopFuel),
         freeWorkshopFuelActive: false,
@@ -975,29 +941,11 @@ function mergeBiasWithCatalyst(baseBias, nextCatalyst) {
     return computeElementBiasWeights([...baseList, ...nextCatalyst.elementList]);
 }
 
-function rollSameTierTransmuteRune(tierKey, biasWeights, prevRune, rng) {
-    const rand = safeRng(rng);
-    const { tierIdx } = normalizeTierKey(tierKey);
-    const bias = normalizeBiasInput(biasWeights);
-    const basePool = TIER_POOL_MATRIX[tierKey] || TIER_POOL_MATRIX.T0;
-    const pickedCell = weightedPick(basePool, rand) || basePool[0];
-    const chosenElement = weightedPickMap(bias.weights, rand);
-    let candidate = resolveSparseMatrixRune(chosenElement, pickedCell.rarity, pickedCell.level, {
-        tierIdx,
-        catalystCountForElement: bias.counts[chosenElement] || 0,
-        prevRune,
-        rng: rand,
-    });
-    if (prevRune && candidate.id === prevRune.id) {
-        const sameRarityOthers = RUNE_DB.filter((r) => r.rarity === candidate.rarity && r.id !== prevRune.id);
-        const anyOthers = RUNE_DB.filter((r) => r.id !== prevRune.id);
-        const pool = sameRarityOthers.length > 0 ? sameRarityOthers : anyOthers;
-        if (pool.length > 0) {
-            const pick = pool[Math.floor(rand() * pool.length) % pool.length];
-            candidate = makeRuneOutput(pick, candidate.level);
-        }
-    }
-    return candidate;
+function rollSameTierTransmuteRune(tierKey, biasWeights, prevRune, rng, odds) {
+    const pool = TIER_POOL_MATRIX[tierKey] || TIER_POOL_MATRIX.T0;
+    const def = drawRune(odds, pool.map(cell => cell.rarity), normalizeBiasInput(biasWeights), rng, prevRune?.id);
+    const cell = weightedPick(pool.filter(entry => entry.rarity === def.rarity), rng);
+    return makeRuneOutput(def, cell.level);
 }
 
 /**
@@ -1011,9 +959,7 @@ export function setSessionCatalysts(session, catalysts = []) {
 }
 
 /**
- * 点燃锻炉起炉（默认强制校验 12 局内碎片；禁止空炉零投入！）
- * 当 options.freeWorkshopFuel === true 且本会话尚未消耗过本次工坊免费炉火补贴时，
- * 允许 0 碎片起炉（不扣除 game.runFragments，并标记 session.usedFreeWorkshopFuel = true）。
+ * 首次起炉可用工坊赠火抵扣，本轮起炉与付费重掷共享次数。
  *
  * @param {object} session - createRuneForgeSession 返回值
  * @param {object|null} game - 游戏状态（含 runFragments；单测中也可通过 options.fuelPaid 传入）
@@ -1023,31 +969,34 @@ export function igniteRuneForge(session, game = null, options = {}) {
     if (!session || session.phase !== 'prepare') {
         return { ok: false, reason: 'invalid_phase', output: null };
     }
-    const required = session.fuelCost || RUNE_FORGE_FRAGMENT_COST;
+    const count = getRuneForgeCount(game);
+    const required = getRuneForgePrice(count);
     const available = game != null
         ? Math.max(0, Math.floor(Number(game.runFragments) || 0))
         : Math.max(0, Math.floor(Number(options.fuelPaid) || 0));
-    const useFreeSubsidy = options?.freeWorkshopFuel === true && !session.usedFreeWorkshopFuel;
-
-    // 硬铁律：未启用工坊免费炉火补贴（或本次补贴已消耗）时，空炉 / 燃料不足严格拒绝起炉，零产出！
-    if (!useFreeSubsidy && available < required) {
+    const useFreeSubsidy = options.freeWorkshopFuel === true && count === 0 && !session.usedFreeWorkshopFuel;
+    const price = useFreeSubsidy ? 0 : required;
+    if (available < price) {
         return { ok: false, reason: 'empty_furnace', required, available, output: null };
     }
-
-    if (useFreeSubsidy) {
-        // 工坊单次免费炉火：不扣除 game.runFragments，同时锁定本会话补贴已消耗
-        session.usedFreeWorkshopFuel = true;
-        session.freeWorkshopFuelActive = true;
-    } else {
-        // 扣除局内碎片（若传入 game）
-        if (game != null) {
-            game.runFragments = available - required;
-            if (typeof game._displayedRunFragments === 'number') {
-                game._displayedRunFragments = Math.min(game._displayedRunFragments, game.runFragments);
+    if (game) {
+        const offer = { round: game.round, forgesThisRound: count + 1 };
+        if (typeof game.sys_saveRunState === 'function') {
+            if (!commitFragmentSpend(game, price, { _paidRuneOffer: offer })) {
+                return { ok: false, reason: 'save_failed', output: null };
             }
+        } else {
+            game.runFragments = available - price;
+            game._paidRuneOffer = offer;
         }
-        session.freeWorkshopFuelActive = false;
+        if (typeof game._displayedRunFragments === 'number') {
+            game._displayedRunFragments = Math.min(game._displayedRunFragments, game.runFragments);
+        }
+        session.poolOdds = getUnifiedPoolOdds(game);
     }
+    session.fuelCost = required;
+    if (useFreeSubsidy) session.usedFreeWorkshopFuel = true;
+    session.freeWorkshopFuelActive = useFreeSubsidy;
 
     const bias = computeElementBiasWeights(session.catalysts);
     session.bias = bias;
@@ -1306,7 +1255,7 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
         const nextTier = clamp(curTier + (doubleJump ? 2 : 1), 1, 4);
         const actualJump = nextTier - curTier;
         const prevRune = session.currentRune;
-        const upgradedRune = rollForgedRune(`T${nextTier}`, effectiveBias, prevRune, rand, { isCritical: evalRes.isCritical });
+        const upgradedRune = rollForgedRune(`T${nextTier}`, effectiveBias, prevRune, rand, { odds: session.poolOdds, isCritical: evalRes.isCritical });
 
         session.overforgeTier = nextTier;
         session.currentRune = upgradedRune;
@@ -1386,8 +1335,8 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
     // 情况 B（命中但 rand() >= p）：绝不碎裂！同阶随机重塑（原胚则直接铸出 T0 基础符文）
     const prevRune = session.currentRune;
     const transmutedRune = isRawBlank
-        ? rollForgedRune('T0', effectiveBias, null, rand, { isCritical: evalRes.isCritical })
-        : rollSameTierTransmuteRune(`T${curTier}`, effectiveBias, prevRune, rand);
+        ? rollForgedRune('T0', effectiveBias, null, rand, { odds: session.poolOdds, isCritical: evalRes.isCritical })
+        : rollSameTierTransmuteRune(`T${curTier}`, effectiveBias, prevRune, rand, session.poolOdds);
 
     session.overforgeTier = curTier;
     session.currentRune = transmutedRune;
@@ -1484,15 +1433,7 @@ export function getNextTierPreviewChips(session) {
         ? 0
         : Math.min(4, (session.overforgeTier || 0) + 1);
     const tierKey = `T${nextTierIdx}`;
-    const pool = TIER_POOL_MATRIX[tierKey] || TIER_POOL_MATRIX.T0;
-
-    let filtered = pool;
-    if (session.currentRune && nextTierIdx >= 1) {
-        const curRk = RARITY_RANK[session.currentRune.rarity] ?? 0;
-        const curVal = getRuneCompositeValue(session.currentRune.rarity, session.currentRune.level);
-        const strict = pool.filter((c) => (RARITY_RANK[c.rarity] ?? 0) >= curRk && getRuneCompositeValue(c.rarity, c.level) > curVal);
-        if (strict.length > 0) filtered = strict;
-    }
+    const filtered = eligibleForgeCells(tierKey, session.currentRune);
 
     const byRarity = { common: 0, rare: 0, epic: 0, legendary: 0 };
     const maxLvByRarity = { common: 1, rare: 1, epic: 1, legendary: 1 };

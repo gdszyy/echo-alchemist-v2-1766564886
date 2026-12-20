@@ -25,7 +25,7 @@ import { getRelicIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A7] �
 import { createModuleInstance, getActiveModuleSlots } from '../pinboard_modules.js';
 import { drawRelicChoices, relicImpactText, relicUnavailableReason, persistRelicOffer } from '../relic_choices.js';
 import { commitFragmentSpend, getRelicRerollPrice } from '../data/run_economy_config.js';
-import { buildMirrorMagazinePhantomShot, countRelic } from '../relic_passives.js';
+import { countRelic } from '../relic_passives.js';
 import { applyRelicEcho } from '../relic_echo.js';
 import { openInfoBubble, closeInfoBubble } from './kit/info_bubble.js';
 import { RARITY_TOKENS } from './kit/tokens.js';
@@ -436,7 +436,7 @@ export const shop_system = {
             combat_wall: ['底墙反弹'],
             grant_runes: ['获得符文'],
             desperation_damage: ['近防线增伤'],
-            mirror_magazine: ['回合开始', '复制强弹'],
+            mirror_magazine: ['首发镜像回响', '稀有及以上掉率 +6%'],
             echo_reverberation: ['属性达标', '追补弹匣'],
             element_injector: ['首发强化', '属性吸收'],
             corridor_arc: ['贴墙闪电', '撞墙强化'],
@@ -1032,19 +1032,8 @@ export const shop_system = {
         }
 
         // 战斗中补发本轮幻影。非战斗阶段交给开战钩子，不往基础弹匣写临时弹药。
-        if (relic.effect === 'mirror_magazine' && this.phase === 'combat') {
-            const queueKey = this.ammoQueue?.length ? 'ammoQueue' : '_chargedAmmoQueue';
-            const queue = this[queueKey];
-            if (queue?.length && !queue.some(shot => shot?._isMirrorPhantom)) {
-                const phantom = buildMirrorMagazinePhantomShot(queue, countRelic(this, 'mirror_magazine'));
-                if (phantom) {
-                    if (queue === this.workshopRun?.baseMagazine) this[queueKey] = queue.slice();
-                    this[queueKey].push(phantom);
-                    this._mirrorMagazineRound = this.round || 1;
-                    this.ui_updateAmmoUI?.();
-                    if (window.showToast) showToast('镜像弹夹已装填幻影弹（此后每回合自动触发）！');
-                }
-            }
+        if (relic.effect === 'mirror_magazine') {
+            if (window.showToast) showToast('首发镜像回响已启用 · 稀有、史诗和传说合计掉率 +6%');
         } else if (relic.effect === 'element_injector') {
             if (window.showToast) showToast('元素注入器已激活：每回合首发自动吸收其余弹药属性！');
         } else if (relic.effect === 'echo_reverberation') {

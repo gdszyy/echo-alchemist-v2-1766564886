@@ -10,7 +10,10 @@ export const getPaidFurnaceFloorPrice = n => Math.min(54, 24 + count(n) * 10);
 export const getPaidPegInfusionPrice = n => Math.min(44, 14 + count(n) * 5);
 export const getRelicRerollPrice = n => 8 + count(n) * 6;
 export const getRuneRerollPrice = n => 8 + count(n) * 6;
-export const getMagazineExpandPrice = (slots = 0) => slots === 0 ? 45 : slots === 1 ? 85 : Infinity;
+export const REFORGE_TICKET_PRICE = 32;
+export function runShelfCapacity(round) {
+    return round >= 11 ? 7 : round >= 6 ? 6 : round >= 3 ? 5 : 3;
+}
 export const getTargetedMarblePrice = n => 14 + count(n) * 4;
 
 export const COMBAT_POTION_CATALOG = Object.freeze({
@@ -42,7 +45,8 @@ export function readRunEconomy(state = {}) {
         const value = state._runPreCombatBuffs?.[key];
         if (Number.isFinite(value) && value > 0) saved._runPreCombatBuffs[key] = value;
     }
-    saved.runMagazineBonusSlots = Math.min(2, count(state.runMagazineBonusSlots));
+    saved.runMagazineBonusSlots = 0; // Retire expansion credits on legacy saves.
+    saved.reforgeTickets = count(state.reforgeTickets);
     saved._runFurnaceFloorPaid = state._runFurnaceFloorPaid === true;
     saved._paidRuneOffer = state._paidRuneOffer ? { ...state._paidRuneOffer } : null;
     return saved;
