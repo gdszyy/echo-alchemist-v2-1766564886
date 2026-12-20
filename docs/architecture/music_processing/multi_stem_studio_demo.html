@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<base href="/" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Echo Alchemist · 生产级 4 轨 AI 成品母带 BGM 控制台</title>
+<style>
+  :root {
+    --bg: #0b0a10; --panel: #14121d; --panel2: #1c1828; --border: #2c253d;
+    --gold: #e0b254; --gold-dim: #9b7a36; --crimson: #e05263; --emerald: #44c78e;
+    --cyan: #57b8ff; --text: #efe9dc; --muted: #9a91aa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 22px; color: var(--text); min-height: 100vh;
+    background: radial-gradient(circle at top, #1b142c 0%, var(--bg) 62%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+    gap: 12px; padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--border);
+  }
+  h1 { margin: 0; font-size: 21px; color: var(--gold); }
+  .sub { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .badge {
+    padding: 4px 10px; border-radius: 999px; font-size: 12px;
+    background: rgba(68,199,142,0.14); border: 1px solid rgba(68,199,142,0.5); color: #8ff2c6;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px; margin-bottom: 14px;
+  }
+  .card h2 {
+    margin: 0 0 12px 0; font-size: 13px; letter-spacing: 0.8px; color: var(--gold);
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    cursor: pointer; border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+    padding: 8px 13px; border-radius: 8px; font-size: 13px; font-weight: 600; transition: all .15s;
+  }
+  button:hover { border-color: var(--gold-dim); background: #262038; }
+  button.active {
+    background: linear-gradient(135deg, rgba(224,178,84,0.3), rgba(224,178,84,0.12));
+    border-color: var(--gold); color: #fff8e6; box-shadow: 0 0 12px rgba(224,178,84,0.2);
+  }
+  button.primary {
+    background: linear-gradient(135deg, #dfaa44, #a8741b); border-color: #f4cd7c; color: #161006;
+  }
+  button.small { padding: 5px 10px; font-size: 12px; }
+  .scene-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .scene-btn { text-align: left; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+  .scene-btn .title { font-size: 14px; font-weight: 700; }
+  .scene-btn .desc { font-size: 11px; color: var(--muted); font-weight: 400; line-height: 1.4; }
+  .scene-btn.active .desc { color: #eadcb6; }
+
+  .mixer { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .ch {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .ch-head { display: flex; justify-content: space-between; align-items: center; }
+  .ch-name { font-size: 14px; font-weight: 700; }
+  .ch-role { font-size: 11px; color: var(--muted); }
+  .val { font-size: 12px; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .bar-bg { height: 7px; background: #0c0a12; border-radius: 4px; overflow: hidden; }
+  .bar-fg { height: 100%; width: 0%; background: linear-gradient(90deg, var(--emerald), var(--gold)); transition: width .12s; }
+  input[type="range"] { width: 100%; accent-color: var(--gold); cursor: pointer; }
+  .solo.active { background: rgba(224,178,84,0.3); border-color: var(--gold); }
+  .mute.active { background: rgba(224,82,99,0.3); border-color: var(--crimson); }
+  .status {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px;
+    padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted);
+  }
+  .pill { padding: 3px 8px; border-radius: 6px; background: #1e192d; color: var(--text); font-variant-numeric: tabular-nums; }
+  a { color: var(--cyan); text-decoration: none; font-size: 12px; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Echo Alchemist · 生产级 4 轨 AI 成品母带 BGM 引擎</h1>
+      <div class="sub">直连正式生产 <code>SoundManager + HybridMusicController + MultiStemLayerEngine</code> · 4 场景 × 4 轨（Demucs v4 无缝拍点循环）</div>
+    </div>
+    <div class="row">
+      <span class="badge" id="statusBadge">待启动</span>
+      <a href="/docs/architecture/music_processing/dark_alchemy_music_layer_demo.html#scorePanel" target="_blank">旧 MIDI/采样工作台 ↗</a>
+    </div>
+  </header>
+
+  <div class="card">
+    <h2>
+      <span>1. 引擎与播放控制（直接驱动正式游戏音频管线）</span>
+      <span id="metaInfo" style="font-weight:400;color:var(--muted);"></span>
+    </h2>
+    <div class="row" style="margin-bottom:10px;">
+      <button id="btnStart" class="primary">▶ 启动正式 BGM 引擎</button>
+      <button id="btnStop">■ 停止</button>
+      <span style="width:1px;height:22px;background:var(--border);margin:0 4px;"></span>
+      <button id="btnLayoutUnified" class="active">🔗 Unified 同主旋律模式（圣所↔战斗零换歌）</button>
+      <button id="btnLayoutFour">🎼 4-Master 四母带模式（独立圣所 96 BPM）</button>
+      <span style="width:1px;height:22px;background:var(--border);margin:0 4px;"></span>
+      <button id="btnEngineMulti" class="active">💿 4 轨 AI 母带（生产默认）</button>
+      <button id="btnEngineSynth">🎹 旧 MIDI/采样对照</button>
+    </div>
+    <div class="row">
+      <span style="font-size:12px;color:var(--muted);">战斗动态强度 (Intensity L0–L5)：</span>
+      <div class="row" id="levelBtns">
+        <button class="small" data-lv="0">L0</button>
+        <button class="small" data-lv="1">L1</button>
+        <button class="small" data-lv="2">L2</button>
+        <button class="small active" data-lv="3">L3</button>
+        <button class="small" data-lv="4">L4</button>
+        <button class="small" data-lv="5">L5</button>
+      </div>
+      <span style="width:1px;height:20px;background:var(--border);margin:0 4px;"></span>
+      <button class="small" id="btnVeil">⏸️ 暂停面纱 (Veil)</button>
+      <button class="small" id="btnRiser">⚡ Riser 蓄力</button>
+      <button class="small" id="btnImpact">💥 Impact 重击</button>
+      <span style="margin-left:auto;font-size:12px;color:var(--muted);">总音量</span>
+      <input id="volRange" type="range" min="0" max="1" step="0.01" value="0.72" style="width:110px;" />
+    </div>
+    <div class="status">
+      <span>当前母带：<strong class="pill" id="stTrack">—</strong></span>
+      <span>逻辑场景：<strong class="pill" id="stScene">sanctuary</strong></span>
+      <span>BPM：<strong class="pill" id="stBpm">—</strong></span>
+      <span>节拍：<strong class="pill" id="stBar">Bar 1 · Beat 1</strong></span>
+      <span>已就绪场景：<strong class="pill" id="stReady">0/4</strong></span>
+      <span>节点回收：<strong class="pill" id="stRecycled">0</strong></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>2. 四大游戏场景无缝切换（含交错混响过渡 · 绝无双 BPM 鼓点打架）</span></h2>
+    <div class="scene-grid">
+      <button class="scene-btn active" data-scene="sanctuary">
+        <span class="title">🏛️ 圣所 / 工坊 (Sanctuary)</span>
+        <span class="desc">Unified 模式下共享战斗主旋律但抽掉真鼓与重低音；4-Master 模式下切至 96 BPM 圣所母带</span>
+      </button>
+      <button class="scene-btn" data-scene="combat">
+        <span class="title">⚔️ 常规战斗 (Combat · 118 BPM)</span>
+        <span class="desc">Unified 模式下拍点对齐直接推入真鼓组与贝斯，零换歌无缝进入激战</span>
+      </button>
+      <button class="scene-btn" data-scene="boss_calm">
+        <span class="title">👁️ Boss 一阶段 (Boss Calm · 132 BPM)</span>
+        <span class="desc">交错混响冲刷：先抽离旧鼓 → 大教堂湿声承接 → 切入 Boss 合唱/弦乐 → 新战鼓砸入</span>
+      </button>
+      <button class="scene-btn" data-scene="boss_rage">
+        <span class="title">🔥 Boss 狂暴 (Boss Rage · 144 BPM)</span>
+        <span class="desc">满配哥特圣咏合唱 + 疾速原声战鼓 + 厚重低频爆发</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>3. 4 轨成品母带实时调音台（实时反映引擎当前自动分层增益，并支持手动 Solo / Mute）</span>
+      <button class="small" id="btnReset">恢复自动分层</button>
+    </h2>
+    <div class="mixer" id="mixer"></div>
+  </div>
+</div>
+
+<script type="module">
+import { SoundManager } from '/src/audio.js';
+import { MusicEngine } from '/src/music_engine.js';
+import { HybridMusicController } from '/src/audio/stem_bgm_player.js';
+import { fetchAudioPackManifest } from '/src/audio/audio_pack_manifest.js';
+
+const STEMS = [
+  { id: 'drums',  name: 'Drums',  role: '原声鼓组 / 打击乐' },
+  { id: 'bass',   name: 'Bass',   role: '低音 / Sub 贝斯' },
+  { id: 'vocals', name: 'Vocals', role: '圣咏合唱 / 人声' },
+  { id: 'other',  name: 'Other',  role: '主旋律 / 羽管键琴 / 弦乐铜管' },
+];
+
+let sm = null;
+let music = null;
+let curScene = 'sanctuary';
+let curLevel = 3;
+let veilOn = false;
+
+const mixerEl = document.getElementById('mixer');
+for (const s of STEMS) {
+  const div = document.createElement('div');
+  div.className = 'ch';
+  div.innerHTML = `
+    <div class="ch-head">
+      <div>
+        <div class="ch-name">${s.name}</div>
+        <div class="ch-role">${s.role}</div>
+      </div>
+      <span class="val" id="val-${s.id}">—</span>
+    </div>
+    <div class="bar-bg"><div class="bar-fg" id="bar-${s.id}"></div></div>
+    <input type="range" id="rng-${s.id}" min="0" max="1.3" step="0.01" value="1" />
+    <div class="row">
+      <button class="small solo" id="solo-${s.id}">S 独奏</button>
+      <button class="small mute" id="mute-${s.id}">M 静音</button>
+    </div>
+  `;
+  mixerEl.appendChild(div);
+  div.querySelector(`#rng-${s.id}`).addEventListener('input', (e) => {
+    if (!music) return;
+    music.setMultiStemGain(s.id, parseFloat(e.target.value));
+  });
+  div.querySelector(`#solo-${s.id}`).addEventListener('click', (e) => {
+    if (!music) return;
+    const active = e.currentTarget.classList.contains('active');
+    document.querySelectorAll('.solo').forEach(b => b.classList.remove('active'));
+    if (!active) {
+      e.currentTarget.classList.add('active');
+      music.setMultiStemSolo(s.id);
+    } else {
+      music.setMultiStemSolo(null);
+    }
+  });
+  div.querySelector(`#mute-${s.id}`).addEventListener('click', (e) => {
+    if (!music) return;
+    const next = !e.currentTarget.classList.contains('active');
+    e.currentTarget.classList.toggle('active', next);
+    music.setMultiStemMute(s.id, next);
+  });
+}
+
+async function boot() {
+  if (music) {
+    if (!music.playing) music.start();
+    if (sm?.ctx?.state === 'suspended') await sm.ctx.resume();
+    return;
+  }
+  const badge = document.getElementById('statusBadge');
+  badge.textContent = '正在加载 4 轨 AI 成品母带...';
+  sm = new SoundManager({ autoLoadManifest: false });
+  if (sm.ctx?.state === 'suspended') await sm.ctx.resume();
+  const synth = new MusicEngine(sm);
+  music = new HybridMusicController(sm, synth, { initialMode: 'hybrid', arrangement: 'auto' });
+  music.setVolume(parseFloat(document.getElementById('volRange').value));
+  window.__multiStemStudio = { sm, music };
+
+  const manifest = await fetchAudioPackManifest('/assets/audio/manifest.json');
+  sm.applyProductionAudioPack(manifest);
+  await music.loadManifest(manifest, {
+    samples: false,
+    multiStems: '/assets/audio/multi_stems/manifest.json',
+  });
+  music.setIntensityLevel(curLevel);
+  music.setSceneMode('sanctuary');
+  music.start();
+  badge.textContent = '4 轨 AI 母带引擎运行中';
+  document.getElementById('btnStart').textContent = '▶ 运行中';
+}
+
+function selectScene(scene) {
+  curScene = scene;
+  document.querySelectorAll('.scene-btn').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
+  if (!music) return;
+  if (scene === 'sanctuary') {
+    music.setSceneMode('sanctuary');
+  } else if (scene === 'combat') {
+    music.setSceneMode('combat');
+  } else if (scene === 'boss_calm') {
+    music.setSceneMode('boss');
+    music.setRage(false);
+  } else if (scene === 'boss_rage') {
+    music.setSceneMode('boss');
+    music.setRage(true);
+  }
+}
+
+document.getElementById('btnStart').addEventListener('click', () => boot());
+document.getElementById('btnStop').addEventListener('click', () => {
+  if (!music) return;
+  music.stop();
+  document.getElementById('btnStart').textContent = '▶ 继续播放';
+  document.getElementById('statusBadge').textContent = '已停止';
+});
+document.getElementById('btnLayoutUnified').addEventListener('click', () => {
+  document.getElementById('btnLayoutUnified').classList.add('active');
+  document.getElementById('btnLayoutFour').classList.remove('active');
+  music?.setMultiStemLayout('unified');
+});
+document.getElementById('btnLayoutFour').addEventListener('click', () => {
+  document.getElementById('btnLayoutFour').classList.add('active');
+  document.getElementById('btnLayoutUnified').classList.remove('active');
+  music?.setMultiStemLayout('four_masters');
+});
+document.getElementById('btnEngineMulti').addEventListener('click', () => {
+  document.getElementById('btnEngineMulti').classList.add('active');
+  document.getElementById('btnEngineSynth').classList.remove('active');
+  music?.setAudioMode('hybrid', { persist: false });
+});
+document.getElementById('btnEngineSynth').addEventListener('click', async () => {
+  document.getElementById('btnEngineSynth').classList.add('active');
+  document.getElementById('btnEngineMulti').classList.remove('active');
+  if (music) {
+    await music.loadSamples(sm.audioPackManifest);
+    music.setAudioMode('synth', { persist: false });
+  }
+});
+document.querySelectorAll('.scene-btn').forEach(b => b.addEventListener('click', async () => {
+  if (!music) await boot();
+  selectScene(b.dataset.scene);
+}));
+document.querySelectorAll('#levelBtns button').forEach(b => b.addEventListener('click', () => {
+  curLevel = parseInt(b.dataset.lv, 10);
+  document.querySelectorAll('#levelBtns button').forEach(x => x.classList.toggle('active', x === b));
+  music?.setIntensityLevel(curLevel);
+}));
+document.getElementById('btnVeil').addEventListener('click', (e) => {
+  veilOn = !veilOn;
+  e.currentTarget.classList.toggle('active', veilOn);
+  music?.pauseVeil(veilOn);
+});
+document.getElementById('btnRiser').addEventListener('click', () => music?.riser(0.95));
+document.getElementById('btnImpact').addEventListener('click', () => music?.impact());
+document.getElementById('volRange').addEventListener('input', (e) => music?.setVolume(parseFloat(e.target.value)));
+document.getElementById('btnReset').addEventListener('click', () => {
+  document.querySelectorAll('.solo, .mute').forEach(b => b.classList.remove('active'));
+  music?.resetMultiStemOverrides();
+});
+
+function poll() {
+  requestAnimationFrame(poll);
+  const st = music?.getMultiStemStatus();
+  if (!st) return;
+  document.getElementById('stTrack').textContent = st.active ? st.trackKey : (music.getAudioMode() === 'synth' ? 'synth (对照)' : '加载中');
+  document.getElementById('stScene').textContent = st.sceneKey;
+  document.getElementById('stBpm').textContent = st.bpm ? `${st.bpm} BPM` : '—';
+  document.getElementById('stBar').textContent = `Bar ${st.bar} · Beat ${st.beat}`;
+  document.getElementById('stReady').textContent = `${st.readyTracks.length}/4 (${st.readyTracks.join(', ') || '—'})`;
+  document.getElementById('stRecycled').textContent = String(st.disconnectedGroups);
+  for (const s of STEMS) {
+    const info = st.stems?.[s.id];
+    if (!info) continue;
+    const pct = Math.round(info.gain * 100);
+    document.getElementById(`val-${s.id}`).textContent = `${pct}%`;
+    document.getElementById(`bar-${s.id}`).style.width = `${Math.min(100, pct)}%`;
+    const rng = document.getElementById(`rng-${s.id}`);
+    if (document.activeElement !== rng) rng.value = info.gain.toFixed(2);
+  }
+}
+poll();
+</script>
+</body>
+</html>

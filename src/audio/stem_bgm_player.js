@@ -22,6 +22,7 @@ import {
     normalizeAudioPackManifest,
 } from './audio_pack_manifest.js';
 import { sampleHeadroom } from './bgm_voice_budget.js';
+import { MultiStemLayerEngine, MULTI_STEM_MANIFEST_URL } from './bgm_multi_stem.js';
 
 export const MIN_CROSSFADE_SEC = 1.2;
 
@@ -190,6 +191,16 @@ export class StemBgmPlayer {
         this._lastFadeOutCurve = null;
         this._disconnectedVoiceCount = 0;
         this._pendingResumeActivate = null;
+        this.multiStem = new MultiStemLayerEngine(this, { fetchImpl: this._fetch });
+    }
+
+    /**
+     * 装载 4 轨 AI 拆轨成品母带清单（assets/audio/multi_stems/manifest.json），
+     * 缺失或失败时静默回退单轨 MP3，零 404 / 零抛错。
+     */
+    loadMultiStemManifest(manifestOrUrl = MULTI_STEM_MANIFEST_URL) {
+        if (this.disposed || !this.multiStem) return Promise.resolve(null);
+        return this.multiStem.loadManifest(manifestOrUrl);
     }
 
     /**
@@ -240,6 +251,7 @@ export class StemBgmPlayer {
     }
 
     hasReadyStem(sceneKey, bossId = null) {
+        if (!bossId && this.multiStem?.hasReadyScene(sceneKey)) return true;
         const entry = this.resolveStemEntry(sceneKey, bossId);
         return !!(entry && entry.url && this.buffers.has(entry.url));
     }
@@ -297,10 +309,23 @@ export class StemBgmPlayer {
         this._desiredScene = key;
         this._desiredBossId = bossId || null;
 
+        // 优先走 4 轨 AI 拆轨成品母带引擎（样本级同步垂直分层 + 交错混响过渡）
+        if (!bossId && this.multiStem?.loaded && this.multiStem.hasReadyScene(key)) {
+            if (this.activeVoice) this._fadeOutSingleActive(fade, { atTime });
+            const ok = this.multiStem.activateScene(key, { crossfadeSec: fade, atTime });
+            if (ok) {
+                this.onStemStarted?.(atTime ?? this.ctx.currentTime);
+                return true;
+            }
+        }
+
         const entry = this.resolveStemEntry(key, bossId);
         if (!entry || !entry.url || this.failedUrls.has(entry.url)) {
             this.fadeOutActive(fade,{atTime});
             return false;
+        }
+        if (this.multiStem?.isActive()) {
+            this.multiStem.fadeOutActive(fade, { atTime });
         }
 
         // 如果已在播放同一条分轨，只需保持并平滑更新增益
@@ -382,6 +407,14 @@ export class StemBgmPlayer {
     }
 
     fadeOutActive(fadeSec = MIN_CROSSFADE_SEC, { allowShortStop = false, atTime } = {}) {
+        const multiAt = this.multiStem?.isActive()
+            ? this.multiStem.fadeOutActive(fadeSec, { allowShortStop, atTime })
+            : null;
+        const singleAt = this._fadeOutSingleActive(fadeSec, { allowShortStop, atTime });
+        return singleAt ?? multiAt;
+    }
+
+    _fadeOutSingleActive(fadeSec = MIN_CROSSFADE_SEC, { allowShortStop = false, atTime } = {}) {
         if (!this.activeVoice) return;
         const voice = this.activeVoice;
         this.activeVoice = null;
@@ -475,11 +508,28 @@ export class StemBgmPlayer {
         safeSetTarget(this.warmthEq.gain, 1.6 + this._threat * 1.4 + this._danger * 1.8, now, 0.25);
     }
 
+    setIntensityLevel(level) {
+        return this.multiStem?.setIntensityLevel(level);
+    }
+
+    setIntensity(v) {
+        return this.multiStem?.setIntensity(v);
+    }
+
+    setPauseVeil(on) {
+        return this.multiStem?.setPauseVeil(on);
+    }
+
+    setMultiStemLayout(layout) {
+        return this.multiStem?.setLayout(layout);
+    }
+
     dispose() {
         if (this.disposed) return;
         this.disposed=true;
         this.generation++;
         this._onStemReadyCallback=this._pendingResumeActivate=null;
+        this.multiStem?.dispose();
         this.stop(.05);
         for (const voice of this.fadingVoices) {
             voice.source.stop();
@@ -493,7 +543,7 @@ export class StemBgmPlayer {
     }
 
     isStemActive() {
-        return !!this.activeVoice;
+        return !!(this.activeVoice || this.multiStem?.isActive());
     }
 
     getStatus() {
@@ -502,12 +552,14 @@ export class StemBgmPlayer {
         const loadedStems = stemKeys.filter((k) => this.hasReadyStem(k));
         const bossThemesConfigured = Object.keys(this.manifest.bossThemes || {});
         const bossThemesLoaded = bossThemesConfigured.filter((k) => this.buffers.has(this.manifest.bossThemes[k]?.url));
+        const ms = this.multiStem?.getStatus?.() || null;
         return {
             manifestLoaded: !!this.manifest.loaded,
             packName: this.manifest.packName,
-            activeScene: this.activeVoice ? this.activeVoice.sceneKey : null,
-            activeStemUrl: this.activeVoice ? this.activeVoice.url : null,
-            isStemActive: !!this.activeVoice,
+            activeScene: ms?.active ? ms.sceneKey : (this.activeVoice ? this.activeVoice.sceneKey : null),
+            activeStemUrl: ms?.active ? `multi_stem:${ms.trackKey}` : (this.activeVoice ? this.activeVoice.url : null),
+            isStemActive: !!(this.activeVoice || ms?.active),
+            multiStem: ms,
             configuredCount: configuredStems.length,
             loadedCount: loadedStems.length,
             totalSlots: stemKeys.length,
@@ -552,8 +604,17 @@ export class HybridMusicController {
         };
         this.stems = new StemBgmPlayer(soundManager, { fetchImpl: options.fetchImpl, destination:synthEngine.mix.input });
         synthEngine.controlled=true;
-        synthEngine.stemSources=()=>this.stems.fadingVoices.size+Number(this.stems.isStemActive());
-        synthEngine.stemNodes=()=>this.stems.disposed?0:7+2*synthEngine.stemSources();
+        synthEngine.stemSources=()=>{
+            const single = this.stems.fadingVoices.size + Number(!!this.stems.activeVoice);
+            const multiGroups = (this.stems.multiStem?.fadingGroups?.size || 0) + Number(!!this.stems.multiStem?.isActive());
+            return single + multiGroups * 4;
+        };
+        synthEngine.stemNodes=()=>{
+            if (this.stems.disposed) return 0;
+            const single = this.stems.fadingVoices.size + Number(!!this.stems.activeVoice);
+            const multiGroups = (this.stems.multiStem?.fadingGroups?.size || 0) + Number(!!this.stems.multiStem?.isActive());
+            return 7 + 2 * single + 9 * multiGroups;
+        };
         this.stems.onStemStarted = when => {
             synthEngine.voices?.observeGraph(when);
             synthEngine.mix.syncLimiterPhase(when);
@@ -600,10 +661,20 @@ export class HybridMusicController {
             this.sm.music=this;
         }
 
-        // 当某个分轨在后台异步解码完成后，如果刚好处于对应场景且开启混合模式，自动平滑升级到分轨
+        // 当某个分轨（或 4 轨 AI 母带）在后台异步解码完成后，如果刚好处于对应场景且开启混合模式，自动平滑升级到分轨
         this.stems._onStemReadyCallback = url => {
-            const desired=this.stems.resolveStemEntry(this.getCanonicalStemKey(),this._bossId);
-            if (this.playing && this.mode === 'hybrid' && this.arrangement==='auto' && desired?.url===url) {
+            if (!this.playing || this.mode !== 'hybrid' || this.arrangement !== 'auto') return;
+            const canonical = this.getCanonicalStemKey();
+            if (typeof url === 'string' && url.startsWith('multi_stem:')) {
+                const trackKey = url.slice('multi_stem:'.length);
+                const expected = this.stems.multiStem?.resolveTrackKeyForScene(canonical);
+                if (!this._bossId && expected === trackKey) {
+                    this._reconcilePlayback(1.45);
+                }
+                return;
+            }
+            const desired=this.stems.resolveStemEntry(canonical,this._bossId);
+            if (desired?.url===url) {
                 this._reconcilePlayback(1.45);
             }
         };
@@ -620,19 +691,33 @@ export class HybridMusicController {
     // Loading stems alone is a supported operation. The shared production pack
     // is bound by SoundManager; isolated arrangers may opt in separately.
     async loadManifest(manifest, {samples = manifest === this.sm.audioPackManifest ||
-        ('_appliedPackSource' in this.sm && manifest === this.sm._appliedPackSource)} = {}) {
+        ('_appliedPackSource' in this.sm && manifest === this.sm._appliedPackSource), multiStems = false} = {}) {
         if (samples && !this.disposed) this.samplesReady = this.loadSamples(manifest);
-        await this.stems.loadManifest(manifest);
+        const jobs = [this.stems.loadManifest(manifest)];
+        if (multiStems && !this.disposed) {
+            jobs.push(this.stems.loadMultiStemManifest(typeof multiStems === 'string' || typeof multiStems === 'object' ? multiStems : MULTI_STEM_MANIFEST_URL));
+        }
+        await Promise.all(jobs);
         if (this.playing && !this.disposed) {
             this._reconcilePlayback(1.35);
         }
         return this.getStatus();
     }
 
+    loadMultiStemManifest(manifestOrUrl = MULTI_STEM_MANIFEST_URL) {
+        return this.stems.loadMultiStemManifest(manifestOrUrl).then((res) => {
+            if (res && this.playing && this.mode === 'hybrid' && this.arrangement === 'auto' && !this.disposed) {
+                this._reconcilePlayback(1.35);
+            }
+            return res;
+        });
+    }
+
     applyBedMix(stemKey, stem, fade, fadeAt) {
         this.synth.setBedGain(stem ? .0001 : 1,fade,fadeAt);
+        const multiActive = !!(stem && this.stems.multiStem?.isActive());
         const overlay = {sanctuary:0.055,combat:0.035,boss_calm:0.045,boss_rage:0.025};
-        safeSetTarget(this.synth.mix.overlay.gain,stem ? overlay[stemKey] : 0,fadeAt,fade/4);
+        safeSetTarget(this.synth.mix.overlay.gain, (stem && !multiActive) ? overlay[stemKey] : 0, fadeAt, fade/4);
     }
 
     _reconcilePlayback(crossfadeSec = null, landing = null) {
@@ -685,9 +770,11 @@ export class HybridMusicController {
         let stem=false;
         let fadeAt;
         if (this.mode==='hybrid' && this.arrangement==='auto') {
-            stem=this.stems.activateScene(stemKey,{bossId:this._bossId,crossfadeSec:fade,atTime:boundary.when});
-            if (stem && pickup) this.stems.activeVoice.scorePickup=true;
-            fadeAt = stem || hadActiveStem || start ? boundary.when : this.sm.ctx.currentTime;
+            const useMultiBeat = !this._bossId && this.stems.multiStem?.loaded && this.stems.multiStem.hasReadyScene(stemKey) && !pickup && !landing;
+            const activateAt = useMultiBeat ? undefined : boundary.when;
+            stem=this.stems.activateScene(stemKey,{bossId:this._bossId,crossfadeSec:fade,atTime:activateAt});
+            if (stem && pickup && this.stems.activeVoice) this.stems.activeVoice.scorePickup=true;
+            fadeAt = useMultiBeat ? this.sm.ctx.currentTime : (stem || hadActiveStem || start ? boundary.when : this.sm.ctx.currentTime);
         } else {
             // A manual source toggle is immediate. Reuse the exact timestamp
             // accepted by the outgoing voice, even across a render quantum.
@@ -885,8 +972,9 @@ export class HybridMusicController {
         this.synth.setSection(on ? 'rage' : 'calm');
         if (this.playing && this.sceneMode === 'boss') {
             // A direct scene selection already has its own downbeat. During an
-            // established calm section, give the rise four full bars instead.
-            if (on && this.director.profile.scene==='boss_calm' && !this.transport.queue.has('profile')) {
+            // established calm section, give the rise four full bars instead (synth/single-stem).
+            // Multi-stem studio masters use immediate beat-aligned staggered handoff.
+            if (on && !this.stems.multiStem?.isActive() && this.director.profile.scene==='boss_calm' && !this.transport.queue.has('profile')) {
                 const build=this.director.transitions.request('fx.4barRiser',{landDrop:true});
                 if (build) {
                     this.rageBuild=build;
@@ -908,7 +996,10 @@ export class HybridMusicController {
         this.director.arrangement=next;
         this._reconcilePlayback();
     }
-    setIntensityLevel(level,options) { this.synth.setIntensityLevel(level,options); }
+    setIntensityLevel(level,options) {
+        this.synth.setIntensityLevel(level,options);
+        this.stems.setIntensityLevel(level);
+    }
     loadSamples(manifest,options) { return this.synth.loadSamples(manifest,options); }
     setVoiceEngine(engine) { return this.synth.setVoiceEngine(engine); }
     getVoiceEngine() { return this.synth.getVoiceEngine(); }
@@ -918,12 +1009,22 @@ export class HybridMusicController {
     setTextureSolo(ids) { this.synth.setTextureSolo(ids); }
     setTextureMuted(ids) { this.synth.setTextureMuted(ids); }
     subscribeTexture(listener) { return this.synth.subscribeTexture(listener); }
-    pauseVeil(on) { this.synth.pauseVeil(on); }
+    pauseVeil(on) {
+        this.synth.pauseVeil(on);
+        this.stems.setPauseVeil(on);
+    }
+    setMultiStemLayout(layout) { return this.stems.setMultiStemLayout(layout); }
+    getMultiStemStatus() { return this.stems.multiStem?.getStatus?.() || null; }
+    setMultiStemSolo(name) { return this.stems.multiStem?.setStemSolo(name); }
+    setMultiStemMute(name, muted) { return this.stems.multiStem?.setStemMute(name, muted); }
+    setMultiStemGain(name, value) { return this.stems.multiStem?.setStemGainOverride(name, value); }
+    resetMultiStemOverrides() { return this.stems.multiStem?.resetStemOverrides(); }
     emitMusicEvent(type,payload) { return this.synth.emitMusicEvent(type,payload); }
     setCampaignActTheme(act) { return this.synth.setCampaignActTheme(act); }
 
     setIntensity(v) {
         this.synth.setIntensity(v);
+        this.stems.setIntensity(v);
     }
 
     setThreat(p) {

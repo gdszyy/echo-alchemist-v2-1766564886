@@ -186,11 +186,11 @@ function initAudio() {
         console.warn('[Core] HybridMusicController 启动失败：', e);
     }
 
-    // 一次性静默拉取方案 C 音频清单，共享给 SoundManager（18 类炼金 Foley）与 HybridMusicController（4 场景 BGM 分轨）
+    // 一次性静默拉取方案 C 音频清单，共享给 SoundManager（18 类炼金 Foley）与 HybridMusicController（4 场景 4 轨 AI 母带分层 BGM）
     fetchAudioPackManifest().then((manifest) => {
         instance.applyProductionAudioPack(manifest);
         if (_musicEngine && typeof _musicEngine.loadManifest === 'function') {
-            _musicEngine.loadManifest(manifest);
+            _musicEngine.loadManifest(manifest, { multiStems: true });
         }
         eventBus.emit('audio:pack_loaded', {
             manifest,

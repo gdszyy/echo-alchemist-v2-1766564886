@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "engine": "demucs-htdemucs-4stem",
+  "stemNames": [
+    "drums",
+    "bass",
+    "vocals",
+    "other"
+  ],
+  "defaultLayout": "unified",
+  "unifiedSanctuaryTrack": "combat",
+  "tracks": {
+    "sanctuary": {
+      "scene": "sanctuary",
+      "sourceTrack": "bgm_sanctuary_dmin_96bpm",
+      "label": "圣所/工坊（96 BPM · D Minor）",
+      "bpm": 96,
+      "gain": 0.8,
+      "sampleRate": 44100,
+      "durationSec": 60.0,
+      "bars": 24,
+      "loopStart": 0,
+      "loopEnd": 60.0,
+      "stems": {
+        "drums": {
+          "url": "assets/audio/multi_stems/sanctuary/drums.ogg",
+          "bytes": 735028,
+          "sha256": "8f96b750580c3c37",
+          "rmsDb": -29.92,
+          "peakDb": -4.48,
+          "active": true
+        },
+        "bass": {
+          "url": "assets/audio/multi_stems/sanctuary/bass.ogg",
+          "bytes": 669184,
+          "sha256": "a54da2b6de95bd52",
+          "rmsDb": -19.9,
+          "peakDb": -6.53,
+          "active": true
+        },
+        "vocals": {
+          "url": "assets/audio/multi_stems/sanctuary/vocals.ogg",
+          "bytes": 477728,
+          "sha256": "b0681a3694e9ae1a",
+          "rmsDb": -74.69,
+          "peakDb": -47.83,
+          "active": false
+        },
+        "other": {
+          "url": "assets/audio/multi_stems/sanctuary/other.ogg",
+          "bytes": 811467,
+          "sha256": "5bd1b78bd2bd885c",
+          "rmsDb": -15.14,
+          "peakDb": -1.96,
+          "active": true
+        }
+      },
+      "totalBytes": 2693407
+    },
+    "combat": {
+      "scene": "combat",
+      "sourceTrack": "bgm_combat_dmin_118bpm",
+      "label": "常规战斗（118 BPM · D Minor）",
+      "bpm": 118,
+      "gain": 0.84,
+      "sampleRate": 44100,
+      "durationSec": 63.0508,
+      "bars": 31,
+      "loopStart": 0,
+      "loopEnd": 63.0508,
+      "stems": {
+        "drums": {
+          "url": "assets/audio/multi_stems/combat/drums.ogg",
+          "bytes": 891588,
+          "sha256": "ae8fdef9800c672e",
+          "rmsDb": -17.9,
+          "peakDb": -1.84,
+          "active": true
+        },
+        "bass": {
+          "url": "assets/audio/multi_stems/combat/bass.ogg",
+          "bytes": 750662,
+          "sha256": "8de5405901c11fc6",
+          "rmsDb": -26.53,
+          "peakDb": -7.33,
+          "active": true
+        },
+        "vocals": {
+          "url": "assets/audio/multi_stems/combat/vocals.ogg",
+          "bytes": 708969,
+          "sha256": "9cc42ca307e76a1d",
+          "rmsDb": -42.69,
+          "peakDb": -15.57,
+          "active": true
+        },
+        "other": {
+          "url": "assets/audio/multi_stems/combat/other.ogg",
+          "bytes": 862728,
+          "sha256": "4aed6dc1321af2e0",
+          "rmsDb": -16.48,
+          "peakDb": -3.72,
+          "active": true
+        }
+      },
+      "totalBytes": 3213947
+    },
+    "boss_calm": {
+      "scene": "boss_calm",
+      "sourceTrack": "bgm_boss_calm_dmin_132bpm",
+      "label": "Boss 一阶段（132 BPM · D Minor）",
+      "bpm": 132,
+      "gain": 0.86,
+      "sampleRate": 44100,
+      "durationSec": 56.3636,
+      "bars": 31,
+      "loopStart": 0,
+      "loopEnd": 56.3636,
+      "stems": {
+        "drums": {
+          "url": "assets/audio/multi_stems/boss_calm/drums.ogg",
+          "bytes": 750470,
+          "sha256": "5fdf1b88aa60a34b",
+          "rmsDb": -25.71,
+          "peakDb": -5.54,
+          "active": true
+        },
+        "bass": {
+          "url": "assets/audio/multi_stems/boss_calm/bass.ogg",
+          "bytes": 671668,
+          "sha256": "e339eba10a772c0c",
+          "rmsDb": -27.94,
+          "peakDb": -11.35,
+          "active": true
+        },
+        "vocals": {
+          "url": "assets/audio/multi_stems/boss_calm/vocals.ogg",
+          "bytes": 692219,
+          "sha256": "4ebd19dde5f7485a",
+          "rmsDb": -25.04,
+          "peakDb": -6.17,
+          "active": true
+        },
+        "other": {
+          "url": "assets/audio/multi_stems/boss_calm/other.ogg",
+          "bytes": 782724,
+          "sha256": "037a9055661640fc",
+          "rmsDb": -16.33,
+          "peakDb": -3.43,
+          "active": true
+        }
+      },
+      "totalBytes": 2897081
+    },
+    "boss_rage": {
+      "scene": "boss_rage",
+      "sourceTrack": "bgm_boss_rage_dmin_144bpm",
+      "label": "Boss 狂暴（144 BPM · D Minor）",
+      "bpm": 144,
+      "gain": 0.9,
+      "sampleRate": 44100,
+      "durationSec": 53.3333,
+      "bars": 32,
+      "loopStart": 0,
+      "loopEnd": 53.3333,
+      "stems": {
+        "drums": {
+          "url": "assets/audio/multi_stems/boss_rage/drums.ogg",
+          "bytes": 740079,
+          "sha256": "e15233f7010962d5",
+          "rmsDb": -20.49,
+          "peakDb": -3.68,
+          "active": true
+        },
+        "bass": {
+          "url": "assets/audio/multi_stems/boss_rage/bass.ogg",
+          "bytes": 635347,
+          "sha256": "f728e80c90e45cc7",
+          "rmsDb": -20.43,
+          "peakDb": -8.06,
+          "active": true
+        },
+        "vocals": {
+          "url": "assets/audio/multi_stems/boss_rage/vocals.ogg",
+          "bytes": 669122,
+          "sha256": "be7150b0fd1bdd0b",
+          "rmsDb": -24.26,
+          "peakDb": -4.78,
+          "active": true
+        },
+        "other": {
+          "url": "assets/audio/multi_stems/boss_rage/other.ogg",
+          "bytes": 739380,
+          "sha256": "4977eeaf02da98fd",
+          "rmsDb": -18.36,
+          "peakDb": -3.93,
+          "active": true
+        }
+      },
+      "totalBytes": 2783928
+    }
+  },
+  "totalBytes": 11588363,
+  "totalFiles": 16
+}
