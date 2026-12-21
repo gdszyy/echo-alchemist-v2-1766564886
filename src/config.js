@@ -615,12 +615,12 @@ const CONFIG = {
             // 1. 摇奖 40 球物理球舱配比（供 gacha_ceremony.js 消费）
             gachaChamber: {
                 totalBalls: 40,
-                miracleBallCount: 1,       // 未解锁稀有属性存在时，恰好投放 1 颗封印奇迹金珠（2.5%）
-                miracleChance: 0.025,
-                // R1 白28 · 弹6 · 伤5 · 奇迹1。
+                miracleBallCount: 0,       // 随机池不投放超凡形态
+                miracleChance: 0,
+                // R1 白27 · 弹7 · 伤6。
                 starterQuotas: {
-                    bounce: 6,
-                    damage: 5,
+                    bounce: 7,
+                    damage: 6,
                 },
                 bounceQuotaByRound: { early: 6, mid: 4, late: 4 },
                 damageQuotaByRound: { early: 5, mid: 3, late: 2 },
@@ -628,12 +628,12 @@ const CONFIG = {
                 unlockedCategoryQuotas: {
                     rareCore: {
                         types: ['pierce', 'scatter', 'pyro', 'cryo', 'lightning', 'venom'],
-                        baseCount: 1,           // 刚解锁给 1 颗（2.5%）
-                        lateRoundThreshold: 8,  // R8+ 才可放宽到每类最多 2 颗
-                        lateCount: 2,
-                        maxPerType: 2,
-                        totalCapEarly: 6,
-                        totalCapLate: 8,        // R8+ 稀缺核心珠合计上限 8 颗
+                        baseCount: 2,
+                        lateRoundThreshold: 8,
+                        lateCount: 3,
+                        maxPerType: 3,
+                        totalCapEarly: 8,
+                        totalCapLate: 10,
                     },
                     highSpecial: {
                         types: ['laser', 'explosive', 'echo', 'resonance', 'rainbow', 'matryoshka'],
@@ -702,7 +702,7 @@ const CONFIG = {
                 boardSaturationMinMult: 0.35,   // 饱和衰减最低保留 35% 基础概率
                 relicBoostMult: 1.5,            // 对应属性倾向遗物的同化倍率
                 maxEffectiveChance: 0.22,       // 单次碰白钉同化概率绝对封顶 22%
-                forbiddenBallTypes: ['white', 'normal', 'laser', 'rainbow', 'matryoshka', 'explosive'],
+                forbiddenBallTypes: ['white', 'normal', 'lightning', 'laser', 'rainbow', 'matryoshka', 'explosive'],
             },
             // 5. 防数值爆炸软上限与递减收益参数（供 damage_calc.js / combat_system.js / plinko_fusion.js 消费）
             softCaps: {
@@ -1494,7 +1494,6 @@ const CONFIG = {
             damage: 0.10,
             cryo: 0.10,
             pyro: 0.10,
-            lightning: 0.09,
             pierce: 0.08,
             scatter: 0.08,
             echo: 0.08,
@@ -2179,6 +2178,7 @@ function describeMarbleAffinity(type, id) {
         return opening + `提高${name}在研磨台底部奖励区出现的概率。`;
     }
     const assimilation = CONFIG.gameplay.assimilationChance[type] > 0
+        && !CONFIG.balance.v12Funnel.assimilation.forbiddenBallTypes.includes(type)
         ? `本局${name}弹珠同化钉子的概率变为 ${CONFIG.gameplay.assimilationDoubleMultiplier} 倍。`
         : '';
     return `${opening}提高${name}弹珠出现的概率。${assimilation}`;

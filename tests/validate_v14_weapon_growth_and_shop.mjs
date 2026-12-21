@@ -31,9 +31,12 @@ test('three distinct starter magazines equip exactly one permanent bullet per ru
         assert.ok(game.workshopRun.baseMagazine[0].damage > 0);
         assert.equal(applyStarterLoadout(game, pack.id), false);
     }
-    assert.ok(STARTER_LOADOUTS[0].bullets.every(r => r.damage >= 9 && r.bounce));
+    assert.deepEqual(STARTER_LOADOUTS[0].bullets.map(r => r.damage), [8, 10, 7]);
+    assert.ok(STARTER_LOADOUTS[0].bullets.every(r => r.bounce));
     assert.ok(STARTER_LOADOUTS[1].bullets.every(r => r.scatter && r.pierce));
-    assert.ok(STARTER_LOADOUTS[2].bullets.some(r => r.pyro && r.cryo));
+    const ignition = STARTER_LOADOUTS[2].bullets;
+    assert.ok(ignition.every(r => !(r.pyro > 0 && r.cryo > 0)));
+    assert.deepEqual([ignition[2].lightning, ignition[2].scatter], [3, 1]);
     assert.equal(applyStarterLoadout({}, 'transcendent:wind'), false);
 });
 
@@ -50,7 +53,7 @@ test('ordinary results never roll a base, eligible results split 80/20, guarante
         { seedRarity: 'epic', roll: 0.19 }]) assert.equal(classifyGrindOutcome({}, opts), 'base_marble');
 });
 
-test('infusion caps only the chosen slot, reforge carries 40%, smelting boosts gains', () => {
+test('infusion caps only the chosen slot, reforge carries 55%, smelting recovers 60%', () => {
     const game = {};
     applyStarterLoadout(game, 'fan');
     const slots = game.workshopRun.baseMagazine;
@@ -64,10 +67,10 @@ test('infusion caps only the chosen slot, reforge carries 40%, smelting boosts g
     assert.equal(slots[1]._refine, undefined);
     const seed = { damage: 5, bounce: 2 };
     const reforged = reforgeMainBulletSlot({ damage: 20, bounce: 11, pyro: 5 }, seed);
-    assert.deepEqual(reforged, { damage: 13, bounce: 6, pyro: 2 });
+    assert.deepEqual(reforged, { damage: 16, bounce: 8, pyro: 2 });
     assert.deepEqual(seed, { damage: 5, bounce: 2 });
     const essence = smeltBaseMarbleToEssence(seed);
-    assert.ok(essence.damage > seed.damage && essence.bounce > seed.bounce);
+    assert.deepEqual(essence, { damage: 3, bounce: 1 });
 });
 
 test('settled workbench keeps ticket outcome on reload and rejects duplicate confirmation', () => {

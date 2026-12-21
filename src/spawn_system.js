@@ -1141,6 +1141,9 @@ export const spawn_system = {
         const b = CONFIG.balance;
         const spawnStartIndex = this.enemies.length;
         const spawnRound = resolveEnemySpawnRound(this, options);
+        const activeCount = this.enemies.filter(e => e?.active && !e.isDead && (e.hp ?? 1) > 0).length;
+        const bossOnly = options.bossOnly || this._pendingBossSpawn || this._nextBossRound === spawnRound;
+        const replenish = spawnRound >= 2 && !bossOnly && activeCount <= 3;
         
         // --- [优化] 动态血量修正逻辑 (V2: 指数膨胀) ---
         // [v9] 废除教程局锁死 effectiveRound=10 的特判，统一按真实回合曲线生成
@@ -1433,7 +1436,7 @@ export const spawn_system = {
         // 3. 填充剩余空位 (Fill Loop)
         // =========================================
         const pressureMinBonus = directorProfile && directorProfile.dominanceLevel >= 2 ? 1 : 0;
-        const minEnemies = Math.min(
+        const baseMinimum = Math.min(
             CONFIG.gameplay.enemyCols,
             CONFIG.gameplay.spawnMin + Math.floor(this.round / 4) + pressureMinBonus
         );
@@ -1452,6 +1455,10 @@ export const spawn_system = {
             const j = Math.floor(Math.random() * (i + 1));
             [freeCols[i], freeCols[j]] = [freeCols[j], freeCols[i]];
         }
+
+        const minEnemies = replenish
+            ? Math.min(currentCount + freeCols.length, baseMinimum + 2)
+            : baseMinimum;
 
         // 开始填充
         for (let c of freeCols) {
@@ -1583,6 +1590,18 @@ export const spawn_system = {
                 // [Phase 5B Task 5.B3] 初始化 SpriteRenderer
                 if (typeof e.initSprite === 'function') e.initSprite();
                 this.enemies.push(e);
+            }
+        }
+
+        // Include director presets and archetypes, but never modify surviving enemies.
+        if (replenish) {
+            for (let i = spawnStartIndex; i < this.enemies.length; i++) {
+                const enemy = this.enemies[i];
+                if (!enemy || enemy.isBoss || enemy.type === 'boss') continue;
+                const affixes = enemy.affixes || [];
+                enemy.affixes = spawnRound <= 3 ? affixes.filter(a => a !== 'shield') : [...affixes];
+                if (spawnRound <= 3) enemy.shieldCharges = 0;
+                if (!enemy.affixes.includes('haste')) enemy.affixes.push('haste');
             }
         }
 

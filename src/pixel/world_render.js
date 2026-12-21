@@ -131,24 +131,22 @@ export function pxDrawBackground(game, ctx) {
 
 // ─── 战斗墙体 ────────────────────────────────────────────────
 
-function buildPillar(w, h, seed) {
+// @perf-impact: 铸铁导轨按尺寸缓存，铆钉和黄铜嵌条只在缓存重建时绘制。
+function buildPillar(w, h, right) {
     const r = new Raster(w, h);
-    // 竖向石柱：块砌 + 右侧（内侧）亮棱 + 每隔一段黄铜箍
     for (let y = 0; y < h; y++) {
-        const block = Math.floor(y / 14);
         for (let x = 0; x < w; x++) {
-            let idx = 2;
-            if (hash2(block, x >> 3, seed) > 0.7) idx = 3;
-            if (y % 14 === 0) idx = 0;
-            if (x === 0) idx = 1;
-            if (x === w - 1) idx = 4;
-            if (x === w - 2) idx = 3;
-            r.set(x, y, S[idx]);
+            let color = '#1d2432';
+            if (x === 0 || y % 56 === 0) color = '#090d14';
+            else if (x === 1 || y % 56 === 1) color = '#404352';
+            else if (x === w - 2) color = '#493722';
+            else if (x === w - 1) color = y % 56 < 3 ? '#c8a04a' : '#9a7433';
+            r.set(right ? w - 1 - x : x, y, color);
         }
     }
-    for (let y = 20; y < h - 4; y += 56) {
-        brassBar(r, 0, y, w, 2);
-        rivet(r, (w >> 1) - 1, y + 4);
+    for (let y = 5; y < h - 3; y += 56) {
+        rivet(r, (w >> 1) - 1, y);
+        if (y + 46 < h) rivet(r, (w >> 1) - 1, y + 44);
     }
     return r.toCanvas();
 }
@@ -172,7 +170,7 @@ function buildLintel(w, h, seed) {
 }
 
 /**
- * 战斗反弹墙：左右石柱 + 顶部门楣，墙内沿 1px 青色刻线标出碰撞边界（必需读法，不随画质降级）。
+ * 战斗反弹墙：锻铁侧轨与门楣，黄铜内沿标记碰撞边界，三档画质共用。
  */
 export function pxDrawCombatWalls(game, ctx, wallLeftX, wallRightX, wallTopY) {
     const a = toBuffer(ctx, wallLeftX, wallTopY);
@@ -181,8 +179,8 @@ export function pxDrawCombatWalls(game, ctx, wallLeftX, wallRightX, wallTopY) {
     const bh = Math.max(4, Math.round(b.y - a.y));
     const pillarW = Math.min(bw, 10);
     const topH = 8;
-    const left = cacheGet(`pl|${pillarW}x${bh}`, () => buildPillar(pillarW, bh, 3));
-    const right = cacheGet(`pr|${pillarW}x${bh}`, () => buildPillar(pillarW, bh, 5));
+    const left = cacheGet(`pl|${pillarW}x${bh}`, () => buildPillar(pillarW, bh, false));
+    const right = cacheGet(`pr|${pillarW}x${bh}`, () => buildPillar(pillarW, bh, true));
     const fieldW = Math.round(b.x - a.x);
     const lintel = cacheGet(`lt|${fieldW + pillarW * 2}x${topH}`, () => buildLintel(fieldW + pillarW * 2, topH, 9));
     ctx.save();
@@ -192,19 +190,16 @@ export function pxDrawCombatWalls(game, ctx, wallLeftX, wallRightX, wallTopY) {
     const rx = Math.round(b.x);
     const ty = Math.round(a.y);
     ctx.drawImage(left, lx, ty);
-    ctx.drawImage(right, rx + pillarW, ty, -pillarW, bh); // 镜像：亮棱朝场内
+    ctx.drawImage(right, rx, ty);
     ctx.drawImage(lintel, lx, ty - topH);
-    // 碰撞边界刻线
-    ctx.fillStyle = RAMPS.cyan[3];
-    ctx.fillRect(Math.round(a.x) - 1, ty, 1, bh);
-    ctx.fillRect(rx, ty, 1, bh);
+    ctx.fillStyle = '#9a7433';
     ctx.fillRect(Math.round(a.x) - 1, ty - 1, rx - Math.round(a.x) + 2, 1);
     ctx.restore();
 }
 
 // ─── 防线 ────────────────────────────────────────────────────
 
-// @perf-impact: 防线每帧按缓冲宽度逐像素 fillRect（约 300–900 次，缓冲宽 ~287）；背景与墙体按尺寸缓存为整张画布，每帧各 1 次 drawImage。
+// @perf-impact: 常态每 10px 一段黄铜虚线，警戒和护盾保留原有绘制预算。
 /**
  * 防线（必需读法）：三种状态
  * - 有屏障：冰蓝符文链 + 「屏障 ×N」
@@ -242,17 +237,15 @@ export function pxDrawDefeatLine(game, ctx) {
             }
         }
     } else {
-        const Br = RAMPS.brass;
-        for (let x = 0; x < bw; x++) {
-            if (((x + t) % 10) < 6) { ctx.fillStyle = Br[3]; ctx.fillRect(x, y, 1, 1); }
-        }
+        ctx.fillStyle = 'rgba(200,160,74,0.45)';
+        for (let x = 0; x < bw; x += 10) ctx.fillRect(x, y, 6, 1);
     }
     ctx.restore();
     const label = shield > 0 ? `屏障×${shield}` : (isDanger ? '危险' : '防线');
     const color = shield > 0 ? RAMPS.ice[5] : (isDanger ? RAMPS.blood[5] : RAMPS.brass[5]);
     if (game.pixelFontReady !== false) {
         ctx.save();
-        ctx.font = '12px sans-serif';
+        ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'right';
         ctx.textBaseline = 'bottom';
         ctx.fillStyle = color;

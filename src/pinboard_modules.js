@@ -49,8 +49,28 @@ function createModuleUid(moduleId) {
     return `${moduleId}_${Date.now().toString(36)}_${moduleInstanceSeq.toString(36)}`;
 }
 
+// Only peg records migrate. A lightning rune or marble in the same save stays intact.
+export function restorePegType(peg) {
+    if (peg?.type === 'lightning') {
+        peg.type = 'damage';
+        peg.infusedRuneId = null;
+        peg.fusionSourceLevel = null;
+    }
+}
+
+function sanitizeModulePegs(instance) {
+    for (const [index, state] of Object.entries(instance.pegStates || {})) {
+        if (state?.type !== 'lightning') continue;
+        const copy = { ...state };
+        restorePegType(copy);
+        instance.pegStates[index] = copy;
+    }
+    for (const item of instance.pegStateOverflow || []) restorePegType(item?.state || item);
+    return instance;
+}
+
 export function createModuleInstance(moduleId, seed = {}) {
-    return {
+    return sanitizeModulePegs({
         id: moduleId,
         uid: seed.uid || createModuleUid(moduleId),
         rarity: seed.rarity || MODULE_DEFS[moduleId]?.rarity || 'common',
@@ -59,7 +79,7 @@ export function createModuleInstance(moduleId, seed = {}) {
         mechState: { v: 1, dropTargets: [0, 0, 0], bankCompletions: 0, ...(seed.mechState || {}) },
         pegStateOverflow: JSON.parse(JSON.stringify(seed.pegStateOverflow || [])),
         ...(seed.pegStateGeometryKey ? { pegStateGeometryKey: seed.pegStateGeometryKey } : {}),
-    };
+    });
 }
 
 export function normalizeMechState(raw) {
@@ -102,7 +122,7 @@ export function normalizeModuleEntry(entry) {
         if (!entry.pluginStates) entry.pluginStates = {};
         entry.mechState = normalizeMechState(entry.mechState);
         if (!entry.rarity) entry.rarity = MODULE_DEFS[entry.id]?.rarity || 'common';
-        return entry;
+        return sanitizeModulePegs(entry);
     }
     return null;
 }
@@ -1770,7 +1790,7 @@ export function createDefaultModuleLayout(totalSlots, activeSlots = CONFIG.gamep
  * 主入口：根据模块 ID 在指定矩形内构造实体集合
  */
 export function selectFusionTargetPegs(pegs, fusion, canvasWidth, canvasHeight, randomize = false) {
-    if (!Array.isArray(pegs) || !fusion || !fusion.count) return [];
+    if (!Array.isArray(pegs) || !fusion || !fusion.count || fusion.element === 'lightning') return [];
     const blanks = pegs.filter(p => p && p.type === 'normal');
     const targetCount = Math.min(fusion.count, blanks.length);
     const boardCenterX = (canvasWidth || 400) / 2;
@@ -1842,6 +1862,16 @@ function applyModulePegStates(pegs, ctx, moduleInstance) {
 
 export function setModulePegState(moduleEntry, peg, state) {
     const instance = getModuleInstance(moduleEntry);
+    if (state?.type === 'lightning') {
+        // A legacy checkpoint restores the live peg separately from the module.
+        if (state.source !== 'restored') {
+            if (peg?.type === 'lightning') peg.type = instance?.pegStates?.[peg.modulePegIdx]?.type || 'normal';
+            return false;
+        }
+        restorePegType(peg);
+        state = { ...state };
+        restorePegType(state);
+    }
     if (!instance || !peg || peg.modulePegIdx === undefined) return false;
     if (!instance.pegStates) instance.pegStates = {};
     instance.pegStates[String(peg.modulePegIdx)] = {
@@ -1855,7 +1885,7 @@ export function setModulePegState(moduleEntry, peg, state) {
 
 export function remapModulePegStates(instance, newModuleId) {
     if (!instance || !MODULE_DEFS[newModuleId]) return null;
-    return changeSavedModuleShape(instance, newModuleId);
+    return changeSavedModuleShape(sanitizeModulePegs(instance), newModuleId);
 }
 
 export function collectModuleLayoutOverflow(layout, inventory = []) {
@@ -1956,7 +1986,7 @@ export function buildModuleEntities(moduleEntry, originX, originY, width, height
             targetIdx += 1;
         }
     }
-    if (instance) remapSavedPegStates(instance, result.pegs, { x: originX, y: originY, w: width, h: height });
+    if (instance) remapSavedPegStates(sanitizeModulePegs(instance), result.pegs, { x: originX, y: originY, w: width, h: height });
     applyModulePegStates(result.pegs, ctx, getModuleInstance(moduleEntry));
     return result;
 }

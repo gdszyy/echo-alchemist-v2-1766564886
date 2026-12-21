@@ -11,6 +11,7 @@ import { MARBLE_SHOP_PRICE, isMarbleShopDraw } from './marble_shop_data.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { readQueuedShot } from './combat/emplacement_load.js';
 import { STACKABLE_ATTR_KEYS, MAX_BULLET_ATTR_LAYERS, SINGLE_LAYER_SPECIAL_ATTRS } from './combat/attribute_scaling.js';
+import { ONBOARDING_STAGE_RULES } from './data/progression_manifest.js';
 
 /*
  * ═══════════════════════════════════════════════════════════════════════════
@@ -117,7 +118,7 @@ export const TRANSCENDENT_MARBLE_FORMS = Object.freeze({
         color: '#f0abfc',
         sourceAttr: 'elements',
         baseDamage: 6,
-        attrs: Object.freeze({ pyro: 2, cryo: 2 }),
+        attrs: Object.freeze({ lightning: 2, venom: 2 }),
     }),
 });
 
@@ -256,7 +257,7 @@ export function applyTranscendentMarbleCompile(recipe, marbleOrType, options = {
     recipe._transcendentBaseAttrs = { ...meta.attrs };
     recipe.rarity = 'transcendent';
     recipe.isTranscendent = true;
-    return recipe;
+    return enforceThermalExclusion(recipe, { prefer: meta.sourceAttr });
 }
 
 /** 单条收集物的属性类型（字符串或 { type, level } 对象） */
@@ -380,7 +381,7 @@ function cloneRecipe(recipe) {
         if (clonedRefine) cloned._refine = clonedRefine;
         else delete cloned._refine;
     }
-    return cloned;
+    return enforceThermalExclusion(cloned);
 }
 
 // The roll belongs to the settled recipe, never to a render or a slot preview.
@@ -399,6 +400,20 @@ function layers(value) {
     return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
+// Merge into the preferred or stronger channel (fire wins ties). Overflow becomes flat damage.
+export function enforceThermalExclusion(recipe, { prefer } = {}) {
+    if (!(recipe?.pyro > 0 && recipe.cryo > 0)) return recipe;
+    const pyro = Number(recipe.pyro);
+    const cryo = Number(recipe.cryo);
+    const keepFire = prefer === 'pyro' || (prefer !== 'cryo' && pyro >= cryo);
+    const total = pyro + cryo;
+    const kept = Math.min(MAX_BULLET_ATTR_LAYERS, total);
+    recipe.pyro = keepFire ? kept : 0;
+    recipe.cryo = keepFire ? 0 : kept;
+    if (total > kept) recipe.damage = (Number(recipe.damage) || 0) + total - kept;
+    return recipe;
+}
+
 export function applyMaterialEssenceToBullet(recipe, essenceGains = {}) {
     const result = cloneRecipe(recipe) || {};
     for (const key of STACKABLE_ATTR_KEYS) {
@@ -410,7 +425,7 @@ export function applyMaterialEssenceToBullet(recipe, essenceGains = {}) {
         result[key] = key === 'explosive' ? true : 1;
         if (key === 'laser') result.isLaser = true;
     }
-    return result;
+    return enforceThermalExclusion(result);
 }
 
 function scaleAttributes(recipe, ratio) {
@@ -422,9 +437,48 @@ function scaleAttributes(recipe, ratio) {
     return scaled;
 }
 
-export function reforgeMainBulletSlot(oldRecipe, newBaseRecipe, inheritRatio = 0.4) {
-    const ratio = Number.isFinite(inheritRatio) ? Math.max(0, Math.min(1, inheritRatio)) : 0.4;
+export function reforgeMainBulletSlot(oldRecipe, newBaseRecipe, inheritRatio = 0.55) {
+    const ratio = Number.isFinite(inheritRatio) ? Math.max(0, Math.min(1, inheritRatio)) : 0.55;
     return applyMaterialEssenceToBullet(newBaseRecipe, scaleAttributes(oldRecipe, ratio));
+}
+
+// Damage is the common base, not the identity of a starter (e.g. heavy has 12 damage but 6 bounce).
+export function getOnboardingCuratedEssence(bullet1) {
+    let primary = null;
+    for (const key of STACKABLE_ATTR_KEYS) {
+        if (key === 'damage' || !layers(bullet1?.[key])) continue;
+        if (!primary || bullet1[key] > bullet1[primary]) primary = key;
+    }
+    return { [primary || 'damage']: 1 };
+}
+
+// The HUD classifies all recipes synchronously before its settled event. Prepare the
+// first result before that draw so it spends neither a reforge ticket nor a random roll.
+export function prepareOnboardingGrind(game) {
+    const state = game.workshopState;
+    const magazine = game.workshopRun?.baseMagazine;
+    if (!ONBOARDING_STAGE_RULES.first_post_r1_workshop.when(game)
+        || !state?.active || state.status === 'settled' || state.growthOutcomes
+        || state.regrind || state.ammoFusionSealed || game._isTutorialRun
+        || magazine?.length !== 3 || !game.ammoQueue?.[0]) return false;
+
+    const gains = getOnboardingCuratedEssence(magazine[0]);
+    const first = game.ammoQueue[0];
+    const rng = typeof game.runRng === 'function' ? game.runRng : Math.random;
+    state.growthOutcomes = game.ammoQueue.map((recipe, index) => {
+        if (index === 0) return 'material_essence';
+        const seed = recipe._marbleIndex ?? index;
+        return classifyGrindOutcome(recipe, {
+            source: state.source, seedRarity: state.marbleRarities?.[seed] ?? game.marbleQueue?.[seed]?.rarity, rng,
+        });
+    });
+    // The settled checkpoint requires ammoQueue and workshopState.recipes to match.
+    game.ammoQueue[0] = {
+        _marbleIndex: first._marbleIndex ?? 0, _marbleType: Object.keys(gains)[0],
+        ...(first._workshopOrigin ? { _workshopOrigin: first._workshopOrigin } : {}), ...gains,
+    };
+    game.onboardingRun.r1WorkshopEssenceUsed = true;
+    return true;
 }
 
 export function grindEssenceGains(recipe) {
@@ -436,9 +490,10 @@ export function grindEssenceGains(recipe) {
 }
 
 export function smeltBaseMarbleToEssence(baseRecipe) {
-    const gains = grindEssenceGains(baseRecipe);
+    const gains = {};
     for (const key of STACKABLE_ATTR_KEYS) {
-        if (gains[key]) gains[key] = Math.min(MAX_BULLET_ATTR_LAYERS, Math.ceil(gains[key] * 1.5));
+        const value = layers(baseRecipe?.[key]);
+        if (value > 0) gains[key] = Math.max(1, Math.floor(value * 0.6));
     }
     return gains;
 }

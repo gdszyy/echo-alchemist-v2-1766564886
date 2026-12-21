@@ -1,0 +1,1244 @@
+/* Common finishes. The painted rooms and the game sprites use different sampling. */
+:root {
+    --alch-obsidian-well: #0b0e15;
+    --alch-iron-plate: linear-gradient(180deg, #1d2432 0%, #141923 55%, #0f131b 100%);
+    --alch-brass-edge: #9a7433;
+    --alch-brass-highlight: #c8a04a;
+    --alch-brass-shadow: #3a2611;
+    --alch-parch-bg: #e8d9b5;
+    --alch-parch-ink: #2a1c10;
+    --alch-display: Georgia, 'Noto Serif SC', 'Songti SC', serif;
+    --alch-ui: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+    --alch-gold-face: linear-gradient(180deg, #e5be67 0%, #c6963a 55%, #9a6e22 100%);
+    --alch-iron-face: linear-gradient(180deg, #252d3d 0%, #171d28 100%);
+    --alch-danger-face: linear-gradient(180deg, #5c1d24 0%, #3a1116 100%);
+    --alch-cut: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
+        calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+    --alch-stud: #ffe5a0 0.6px, #b78530 1.1px, #432d14 1.9px, transparent 2.3px;
+    --alch-rivets: radial-gradient(circle at 6px 6px, var(--alch-stud)),
+        radial-gradient(circle at right 6px top 6px, var(--alch-stud)),
+        radial-gradient(circle at left 6px bottom 6px, var(--alch-stud)),
+        radial-gradient(circle at right 6px bottom 6px, var(--alch-stud));
+    --alch-bevel: inset 0 1px #ffffff26, inset 0 0 0 3px #05070980, inset 0 -4px #07090d;
+}
+#crt-overlay:not(.active) { display: none !important; opacity: 0 !important; }
+#crt-overlay.active {
+    background: radial-gradient(ellipse, transparent 54%, rgb(3 5 10 / 28%)) !important;
+    pointer-events: none;
+}
+
+body, .ui-overlay, button, input, .alch-btn {
+    font-family: var(--alch-ui);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+:is(#phase-meta, #phase-pause, #phase-shop, #phase-gameover), .alch-lcd, .alch-btn,
+[class*="price"], [class*="counter"], [class*="score"] {
+    font-variant-numeric: tabular-nums;
+}
+.alch-display, #phase-meta .meta-brand, #phase-shop .shop-topbar h2, #phase-pause #pause-title {
+    font-family: var(--alch-display) !important;
+    color: #f5e2b0 !important;
+    text-shadow: 0 2px 3px rgba(0,0,0,0.85) !important;
+}
+
+.alch-master-plate, .alch-riveted-panel, #phase-shop #shop-items-container .shop-upgrade-card,
+#phase-pause .pause-dialog-shell.alch-riveted-panel, #phase-gameover #gameover-content .alch-riveted-panel {
+    clip-path: var(--alch-cut);
+    border: 1px solid var(--alch-brass-edge);
+    border-radius: 0 !important;
+    border-image: none !important;
+    background: var(--alch-rivets), var(--alch-iron-plate) !important;
+    box-shadow: var(--alch-bevel) !important;
+    color: #eef2f7;
+}
+
+/* Control hierarchy. Keep disabled controls, switches and LCDs independent. */
+.alch-btn, #phase-pause button, #phase-shop button {
+    border-radius: 0 !important;
+    border-image: none !important;
+    font-family: var(--alch-ui);
+}
+.alch-btn.is-primary:enabled, #phase-meta #meta-start-button, #phase-pause #pause-resume-button,
+#phase-gameover #gameover-content .gameover-buttons [data-primary-action]:enabled {
+    background: var(--alch-gold-face) !important;
+    border: 2px solid #bd903e !important;
+    border-top-color: #f7df9d !important;
+    border-bottom-color: #70470f !important;
+    box-shadow: inset 0 1px #ffedb8, inset 0 -3px #815717, inset 0 0 0 2px #f3cc7a !important;
+    color: #140d05 !important;
+    font-weight: 800 !important;
+    text-shadow: none !important;
+    clip-path: var(--alch-cut);
+}
+.alch-btn.is-secondary:enabled, #phase-meta .alch-btn.is-secondary,
+#phase-shop .shop-layout-shell .shop-back-button, #phase-shop #shop-items-container .alch-btn.is-secondary:enabled,
+#phase-pause #pause-scroll-region .pause-navigation button, #phase-pause .pause-dialog-header .pause-close-button,
+#phase-gameover #gameover-content .gameover-buttons .is-secondary {
+    background: var(--alch-iron-face) !important;
+    border: 1px solid #6e562d !important;
+    color: #eef2f7 !important;
+    box-shadow: var(--alch-bevel) !important;
+    clip-path: var(--alch-cut);
+}
+.alch-btn.is-tab, #phase-meta #meta-mode-toggle .meta-mode-btn,
+#phase-shop #shop-category-tabs button.is-tab, #phase-gameover #gameover-content button[data-go-tab] {
+    background: var(--alch-obsidian-well) !important;
+    color: #cdd1da !important;
+    border: 1px solid #443926 !important;
+    border-bottom-width: 2px !important;
+    box-shadow: inset 0 2px 4px #030509 !important;
+    text-shadow: none !important;
+}
+.alch-btn.is-tab[aria-selected="true"], #phase-meta #meta-mode-toggle button[aria-pressed="true"],
+#phase-shop #shop-category-tabs button.is-tab[aria-pressed="true"],
+#phase-gameover #gameover-content button[data-go-tab][aria-selected="true"] {
+    background: linear-gradient(#463720, #241c12) !important;
+    border-bottom: 2px solid #d4a644 !important;
+    color: #f5e2b0 !important;
+    box-shadow: inset 0 1px #94713a !important;
+}
+.alch-btn.is-danger:enabled, #phase-pause #pause-abandon-button {
+    background: var(--alch-danger-face) !important;
+    border: 1px solid #c95454 !important;
+    color: #ffe2e2 !important;
+}
+:is(#phase-meta, #phase-pause, #phase-shop, #phase-gameover) button:focus-visible {
+    outline: 2px solid #ffdd80 !important;
+    outline-offset: -4px !important;
+}
+@media (hover: hover) {
+    .alch-btn:enabled:hover { filter: brightness(1.12); }
+}
+
+/* The PWA wrapper already reserves the inset for its in-flow game viewport. */
+:is(#phase-meta, #phase-pause, #phase-shop, #phase-gameover) {
+    --alch-safe-top: var(--pwa-safe-top, env(safe-area-inset-top, 0px));
+    color: #eef2f7;
+    image-rendering: auto;
+}
+#app-wrapper :is(#phase-meta, #phase-pause, #phase-shop) { --alch-safe-top: 0px; }
+/* Override the legacy 8px overlay gutter. The fixed report owns its own safe inset. */
+html #app-wrapper #game-container .ui-overlay.alch-viewport-shell:is(#phase-meta, #phase-gameover, #phase-shop, #phase-pause) {
+    padding-top: 0 !important;
+}
+/* Full-bleed menus on tall phones without changing the combat canvas aspect ratio. */
+@media (max-width: 480px) and (max-aspect-ratio: 9/16) {
+    #game-container :is(#phase-meta, #phase-shop),
+    #game-container:has(#phase-meta.active-phase) #phase-pause {
+        position: fixed;
+        inset: 0;
+        height: 100dvh;
+        --alch-safe-top: var(--pwa-safe-top, env(safe-area-inset-top, 0px));
+    }
+}
+#phase-meta.ui-overlay {
+    container-type: size;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0;
+    background: linear-gradient(180deg, #06081040, #08080b18 52%, #08080b85 100%),
+        var(--alch-home-art) center center / cover no-repeat, var(--alch-obsidian-well) !important;
+}
+#phase-meta .meta-topbar {
+    width: 100%;
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    padding: calc(var(--alch-safe-top) + 2.4cqh) 4.5cqw 0;
+}
+#phase-meta .stat-pill {
+    display: flex;
+    min-height: 44px;
+    gap: 6px;
+    padding: 4px 13px;
+    align-items: center;
+    color: #f5e2b0;
+    font-size: 13px;
+}
+#meta-currency-display { font: 700 19px/1.1 var(--alch-ui); font-variant-numeric: tabular-nums; }
+#phase-meta #meta-settings-btn { width: 44px; height: 44px; padding: 0; }
+#phase-meta .meta-content {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    width: min(76%, 348px);
+    gap: clamp(7px, 1.4cqh, 13px);
+}
+#phase-meta .meta-brand {
+    text-align: center;
+    margin: 7.4cqh auto auto;
+    filter: drop-shadow(0 2px 5px #160e08);
+}
+#phase-meta .meta-brand h1 {
+    font: 600 min(13cqw, 7.9cqh)/0.96 var(--alch-display);
+    letter-spacing: -0.025em;
+    margin: 0;
+}
+#phase-meta .meta-brand p {
+    margin: 1.7cqh auto 0;
+    width: max-content;
+    padding: 5px 22px;
+    font: 700 clamp(16px, 4.9cqw, 23px)/1.3 var(--alch-display);
+    letter-spacing: 0.18em;
+    text-indent: 0.18em;
+    background: radial-gradient(circle at 9px 50%, var(--alch-stud)),
+        radial-gradient(circle at right 9px top 50%, var(--alch-stud)), linear-gradient(#28231e, #100e0d);
+    border: 1px solid var(--alch-brass-highlight);
+    box-shadow: inset 0 0 0 3px #16120d, inset 0 0 0 4px #75552d;
+    clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%);
+}
+#phase-meta #meta-mode-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    width: 100%;
+    flex: none;
+    gap: 0;
+    padding: 1px;
+    margin: 0;
+    border: 1px solid var(--alch-brass-edge);
+    background: var(--alch-obsidian-well);
+    border-radius: 0;
+    clip-path: var(--alch-cut);
+}
+#phase-meta #meta-mode-toggle button.meta-mode-btn, #phase-meta #meta-continue-btn {
+    min-height: 44px;
+    font-size: clamp(13px, 3.5cqw, 16px) !important;
+    padding: 0 3px;
+    font-weight: 700;
+    border-radius: 0;
+}
+#phase-meta #meta-start-button {
+    flex: none;
+    flex-direction: column;
+    width: 100%;
+    height: clamp(62px, 10.4cqh, 90px);
+    gap: 3px;
+    padding: 0;
+    background: var(--alch-rivets), var(--alch-gold-face) !important;
+}
+#phase-meta #meta-start-button #meta-start-label {
+    font: 900 clamp(22px, 6.8cqw, 30px)/1.15 var(--alch-display) !important;
+    color: #140d05 !important;
+    letter-spacing: 0.09em;
+}
+#phase-meta #meta-start-button #meta-start-hint {
+    font-size: clamp(13px, 3.6cqw, 16px);
+    line-height: 1.2;
+    color: #140d05 !important;
+}
+#phase-meta .meta-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(26%, 1fr));
+    gap: 2cqw;
+}
+#phase-meta .meta-shortcuts button.alch-btn {
+    flex-direction: column;
+    background: var(--alch-rivets), var(--alch-iron-face) !important;
+    padding: 4px 0;
+    gap: 4px;
+    height: clamp(66px, 11cqh, 92px);
+    font-size: clamp(13px, 3.65cqw, 16px);
+    font-weight: 700;
+}
+#phase-meta .meta-shortcuts svg, .alch-gear, #phase-pause .ps-icon { color: #edce85; }
+#meta-version-footer {
+    padding: 0.8cqh 0 max(1cqh, env(safe-area-inset-bottom, 0px));
+    color: #eee0c4;
+    font-size: 12px;
+    line-height: 1.4;
+    text-shadow: 0 1px 3px black;
+}
+#phase-meta .meta-content:has(> #tutorial-card.is-home-hint) { padding-top: 0; }
+@container (height < 580px) {
+    #phase-meta .meta-brand { margin-top: 2cqh; }
+    #phase-meta .meta-brand p { margin-top: 4px; }
+    #phase-meta .meta-content { gap: 4px; }
+}
+
+/* Home shares the pause console, but has no live run to abandon or save. */
+body:has(#phase-meta.active-phase) #phase-pause :is(.pause-run-only, #pause-merchant-status),
+body:not(:has(#phase-meta.active-phase)) #phase-pause .pause-home-only { display: none !important; }
+#phase-pause .pause-dialog-header { padding-top: max(8px, var(--alch-safe-top)); }
+#phase-pause #pause-scroll-region .pause-navigation button {
+    padding-inline: 4px;
+    min-height: 44px;
+    font-size: 13px;
+    text-align: center;
+}
+#phase-pause #pause-scroll-region .ps-icon { display: grid; place-items: center; }
+#phase-pause #pause-resume-button { min-height: 48px; font-size: 18px; }
+#phase-pause #pause-scroll-region .ps-label { color: #eef2f7; }
+#phase-pause #pause-audio-mode-badge {
+    border: 1px solid #9a7433;
+    background: #2d2112;
+    color: #f5e2b0;
+    border-radius: 0;
+}
+
+#phase-shop .shop-layout-shell {
+    padding-top: calc(10px + var(--alch-safe-top));
+    background: var(--alch-obsidian-well);
+}
+#phase-shop .shop-emblem {
+    display: grid;
+    place-items: center;
+    min-width: 36px;
+    height: 36px;
+    color: #e8bd61;
+    background: var(--alch-obsidian-well);
+    border: 1px solid #74582b;
+}
+#phase-shop .shop-effect, #phase-shop .shop-upgrade-desc {
+    color: #d6dce5;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+#phase-shop .shop-purchase, #phase-shop #shop-upgrade-preview:not(:empty), #phase-shop .shop-preview-item {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+}
+#phase-shop .shop-price { color: #f5d48a; font-weight: 800; font-size: 14px; }
+#phase-shop .shop-purchase button { min-width: 88px; font-size: 14px !important; }
+#phase-shop #shop-upgrade-preview:not(:empty) {
+    min-height: 0;
+    border-radius: 0;
+    padding: 7px 10px;
+    font-size: 13px;
+    color: #eef2f7;
+    background: var(--alch-iron-plate);
+    border: 1px solid #6e562d;
+}
+#phase-gameover #gameover-content:not(.cross-era-active) {
+    background: var(--alch-obsidian-well);
+}
+#phase-gameover .alch-display { font-size: clamp(20px, 5.5vw, 25px); font-weight: 800; }
+#phase-gameover .report-boss-mark { display: inline-block; width: 1.1em; height: 1.1em; color: #f5d48a; }
+#phase-gameover #gameover-content :is(.gameover-buttons .alch-btn, [data-go-tab]) {
+    min-height: 44px;
+    font-size: 14px !important;
+    padding-inline: 4px;
+}
+#phase-gameover #gameover-content .gameover-buttons [data-primary-action] {
+    min-height: 48px;
+    font-size: clamp(15px, 4.5vw, 18px) !important;
+    border-radius: 0 !important;
+}
+
+/* In-run foundry. Only the selected tab scrolls, never the board itself. */
+html body #phase-rune-launcher.ui-overlay, html body #weapon-workbench {
+    background: radial-gradient(ellipse, #0b0e1580, #05070de8),
+        #0b0e15 url("../../assets/pixel-production/rooms/foundry.png") center / cover no-repeat !important;
+    image-rendering: auto;
+    font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+    html body #app-wrapper #game-container #phase-rune-launcher.ui-overlay {
+        position: fixed !important;
+        inset: 0;
+        height: 100dvh;
+        padding: var(--pwa-safe-top, 0px) 0 env(safe-area-inset-bottom, 0px) !important;
+    }
+}
+#phase-rune-launcher .rune-launcher-card {
+    --socket: clamp(50px, 7.6dvh, 68px);
+    width: min(100%, 490px);
+    max-width: 100% !important;
+    margin-inline: auto;
+    padding: 10px clamp(8px, 3vw, 14px) !important;
+    gap: 10px !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+#phase-rune-launcher .rune-launcher-card :is(#rune-launcher-content, #rune-codex-panel, #rune-potion-panel, .rune-workbench-head, .rune-workbench-tabs)
+    :is(button, section, details, [class*="rounded-"], .rune-icon-frame, .rune-stack b, #rune-inventory-container, #rune-inline-preview),
+#phase-rune-launcher #launcher-shard-display {
+    border-radius: 2px !important;
+}
+#phase-rune-launcher .rune-launcher-card .rune-workbench-head {
+    flex-wrap: nowrap;
+    min-width: 0;
+    gap: 6px;
+    margin: 0;
+}
+#phase-rune-launcher .rune-launcher-card .rune-workbench-head h2,
+html.art-pixel body #weapon-workbench .weapon-panel .weapon-heading h2 {
+    font: 700 clamp(20px, 5.8vw, 26px)/1.3 var(--alch-display) !important;
+    color: #f5e2b0 !important;
+    white-space: nowrap;
+    text-align: left;
+    text-shadow: 0 2px 3px #000d;
+    margin: 0;
+}
+#phase-rune-launcher .rune-workbench-head #launcher-shard-display, .weapon-shards {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 7px !important;
+    min-width: 0;
+    margin-left: auto;
+    border: 1px solid var(--alch-brass-edge) !important;
+    color: #f5e2b0 !important;
+    background: var(--alch-obsidian-well) !important;
+    clip-path: var(--alch-cut);
+    line-height: 1.3;
+}
+#launcher-shard-count { font-size: 15px; }
+#launcher-shard-scope-label { white-space: nowrap; }
+#phase-rune-launcher #rune-codex-panel > :first-child { flex-wrap: wrap; gap: 5px; }
+#phase-rune-launcher #rune-codex-panel #alchemy-transcendent-codex-btn + div { display: none; }
+#phase-rune-launcher #rune-vault-anvil,
+#phase-rune-launcher .rune-workbench-head:has(#launcher-shard-display) .rune-launcher-close-btn,
+#phase-rune-launcher #rune-launcher-content .rune-grid-actions button,
+#run-shop-overlay .rs-shell .rs-btn-secondary,
+#rune-anvil-forge-overlay .raf-topbar .raf-configure,
+#phase-relic .relic-shell #relic-reroll-btn:enabled {
+    background: var(--alch-iron-face) !important;
+    border: 1px solid #856832 !important;
+    box-shadow: var(--alch-bevel) !important;
+    color: #f4e4c0 !important;
+    clip-path: var(--alch-cut);
+    min-height: 44px;
+    padding-inline: 8px !important;
+    white-space: nowrap;
+}
+#phase-rune-launcher .rune-launcher-card .rune-workbench-head button.rune-launcher-close-btn:focus-visible {
+    border-color: #af8848 !important;
+    outline: 1px solid #c8a04a !important;
+    outline-offset: -5px !important;
+}
+#phase-rune-launcher .rune-workbench-tabs {
+    padding: 2px;
+    background: var(--alch-iron-plate);
+    border: 1px solid #71552e;
+    gap: 1px;
+    box-shadow: var(--alch-bevel);
+}
+#phase-rune-launcher .rune-launcher-card .rune-workbench-tabs :is(#rune-tab-launcher, #rune-tab-codex, #rune-tab-potion) {
+    flex: 1;
+    min-height: 40px;
+    font-size: 14px !important;
+    background: var(--alch-iron-face) !important;
+    border: 0 !important;
+    color: #d3d6db !important;
+    box-shadow: inset 0 1px #ffffff20 !important;
+}
+#phase-rune-launcher .rune-launcher-card .rune-workbench-tabs :is(#rune-tab-launcher, #rune-tab-codex, #rune-tab-potion)[aria-selected="true"] {
+    background: linear-gradient(#161922, #3e301c) !important;
+    border-bottom: 2px solid #d4a644 !important;
+    color: #f5e2b0 !important;
+}
+#phase-rune-launcher #rune-launcher-content:not(.hidden) {
+    padding: 0;
+    gap: 10px;
+    scrollbar-width: none;
+}
+#phase-rune-launcher #rune-launcher-content > :is(section, details):not(#rune-anvil-entry-bar) {
+    flex: none;
+    min-width: 0;
+    padding: 9px 10px;
+    background: var(--alch-rivets), var(--alch-iron-plate) !important;
+    border: 1px solid #806437 !important;
+    box-shadow: var(--alch-bevel) !important;
+}
+#phase-rune-launcher #rune-launcher-content .rune-matrix {
+    display: block;
+}
+#phase-rune-launcher .rune-matrix .rune-column-board {
+    width: 100%;
+    margin: 0;
+}
+#phase-rune-launcher .rune-matrix .rune-column-heads {
+    align-items: stretch;
+}
+#phase-rune-launcher .rune-matrix .rune-column {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 5px 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none !important;
+}
+#phase-rune-launcher .rune-column-board .rune-column[data-resonant="true"] {
+    background: linear-gradient(transparent, #8d682533);
+    box-shadow: inset 0 -2px #e5be67 !important;
+}
+.rune-ammo-orb {
+    position: relative;
+    flex: none;
+    width: 34px;
+    aspect-ratio: 1;
+    background: radial-gradient(#734825, #0b0e15 66%, #c8a04a 71%);
+    border-radius: 50%;
+    box-shadow: 0 0 6px #f4ad403b;
+}
+.rune-ammo-orb b {
+    position: absolute;
+    right: -2px;
+    top: -4px;
+    width: 16px;
+    background: #19150f;
+    border: 1px solid #b58b45;
+    border-radius: 50%;
+    font-size: 10px;
+}
+.rune-ammo-caption { min-width: 0; text-align: left; }
+.rune-ammo-caption strong { display: block; overflow-wrap: anywhere; }
+.rune-ammo-caption > span { color: #ff9d7f; white-space: nowrap; }
+#phase-rune-launcher .rune-column-board #rune-grid-container {
+    position: relative;
+    display: grid;
+    grid-template-rows: repeat(3, var(--socket)) !important;
+    place-items: center;
+    height: auto !important;
+    aspect-ratio: auto;
+    row-gap: 12px !important;
+    margin-block: 9px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+#rune-grid-container #rune-conduits {
+    inset: -6px -3px;
+    width: calc(100% + 6px);
+    height: calc(100% + 12px);
+}
+#rune-grid-container #rune-conduits line { stroke: #645336; }
+#rune-grid-container #rune-conduits line:is([data-axis="active"], [data-axis="column"]) {
+    stroke: #ffda82;
+    filter: drop-shadow(0 0 1px #ec9d30);
+}
+#phase-rune-launcher .rune-matrix .rune-column-board #rune-grid-container .rune-grid-cell {
+    position: relative;
+    width: var(--socket) !important;
+    height: var(--socket) !important;
+    min-width: 0;
+    padding: 3px !important;
+    border-radius: 2px !important;
+    background: radial-gradient(circle, #202534, #070a11 67%) !important;
+}
+#phase-rune-launcher #rune-grid-container .rune-grid-cell:not(.rune-cell-owned, .rune-cell-will-trigger, [data-active="1"]) {
+    box-shadow: inset 0 0 0 2px #0b0f14, inset 0 0 0 3px #69593d, 0 2px 4px #010206 !important;
+}
+#phase-rune-launcher #rune-grid-container [data-state="idle"]::before {
+    content: "";
+    position: absolute;
+    inset: 15%;
+    border: 1px solid #514736;
+    background: radial-gradient(circle, transparent 60%, #79705273 61% 64%, transparent 65%);
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+#phase-rune-launcher #rune-grid-container .rune-core-mark { position: relative; background: #1d1711; }
+#phase-rune-launcher .rune-board-foot, #rune-launcher-content .rune-board-foot .rune-grid-actions {
+    display: flex;
+    align-items: center;
+    flex-direction: row;
+    gap: 5px;
+}
+.rune-board-foot { border-top: 1px solid #634c2a; padding-top: 6px; }
+.rune-board-foot .rune-cross-combos {
+    flex: 1;
+    background: transparent;
+    text-align: left;
+    margin: 0;
+    border: 0;
+    line-height: 1.4;
+    max-height: 4.2em;
+    overflow-y: auto;
+}
+.rune-board-foot h3 { display: none; }
+#phase-rune-launcher #rune-inline-preview {
+    background: transparent;
+    border: 0;
+    padding: 3px 0;
+    min-height: 0;
+    color: #d6d2c6;
+    font-size: 12px;
+}
+#phase-rune-launcher #rune-launcher-content .rune-vault {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+}
+#phase-rune-launcher .rune-vault-head { gap: 0; flex-direction: column; }
+#phase-rune-launcher .rune-vault-head h3 { font-size: 14px; white-space: nowrap; }
+#phase-rune-launcher #rune-placement-hint { font-size: 11px; }
+#phase-rune-launcher #rune-inventory-filter-bar {
+    display: grid;
+    grid-template-columns: 1.35fr repeat(5, minmax(0, 1fr)) 1.35fr;
+    gap: 3px;
+    margin: 0;
+    padding: 1px;
+    overflow: visible;
+}
+#phase-rune-launcher #rune-inventory-filter-bar:not(.is-expanded) .rune-extra-filter { display: none; }
+#phase-rune-launcher #rune-inventory-filter-bar button {
+    min-width: 0;
+    min-height: 36px;
+    padding: 3px 0 !important;
+    flex: none;
+    white-space: nowrap;
+}
+#phase-rune-launcher #rune-inventory-filter-bar button[aria-pressed="true"] {
+    background: #493518 !important;
+    border: 1px solid #d4a644 !important;
+    color: #ffe6ac !important;
+}
+#phase-rune-launcher #rune-inventory-filter-bar button[data-filter="merge"] { grid-column: span 2; }
+.rune-vault > :is(#rune-quick-merge-bar, #rune-action-result, #rune-inventory-container) { grid-column: 1 / -1; }
+#phase-rune-launcher .rune-vault #rune-inventory-container {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px !important;
+    padding: 2px !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+#phase-rune-launcher #rune-inventory-container .rune-stack[data-inventory-idx] {
+    width: 100%;
+    height: auto;
+    min-width: 44px;
+    min-height: 48px;
+    aspect-ratio: 1;
+    background: var(--alch-iron-face) !important;
+    box-shadow: var(--alch-bevel) !important;
+}
+#phase-rune-launcher .rune-vault #rune-inventory-container .rune-stack.rune-glow-active {
+    box-shadow: inset 0 0 0 2px #ebc166, 0 0 6px #e7b55566 !important;
+}
+#phase-rune-launcher #rune-launcher-content .rune-icon-frame {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+}
+/* Level pips replace the protruding double frame on high-level tiles. */
+#rune-launcher-content .rune-icon-frame::before,
+#rune-launcher-content .rune-icon-frame::after { content: none; }
+#phase-rune-launcher #rune-inventory-container .rune-stack .rune-stack-merge { right: 0; top: 0; }
+#phase-rune-launcher #rune-inventory-container .rune-stack .rune-stack-picked { left: 0; top: 0; }
+#rune-inventory-empty { grid-column: 1 / -1; text-align: center; }
+#phase-rune-launcher .rune-vault .rune-stack-level {
+    position: absolute;
+    bottom: 0;
+    right: 1px;
+    font-size: 10px;
+    color: #f5e2b0;
+    background: #0b0e15;
+    line-height: 1.15;
+}
+#phase-rune-launcher .rune-stack .rune-stack-count { left: 0; right: auto; top: 0; bottom: auto; }
+@media (max-height: 710px), (min-width: 901px) {
+    #phase-rune-launcher .rune-launcher-card { --socket: 48px; gap: 5px !important; padding: 5px !important; }
+    #phase-rune-launcher #rune-launcher-content:not(.hidden) { gap: 5px; }
+}
+@media (max-width: 350px) {
+    #phase-rune-launcher .rune-vault #rune-inventory-container { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    #phase-rune-launcher .rune-workbench-head #launcher-shard-display svg { display: none; }
+}
+@media (max-width: 370px), (min-width: 901px) {
+    #phase-rune-launcher #rune-launcher-content .rune-vault { grid-template-columns: minmax(0, 1fr); }
+    #phase-rune-launcher .rune-vault-head { flex-direction: row; }
+}
+
+/* Bullet growth and starter magazine. Keep the cards themselves as the only frames. */
+#weapon-workbench .weapon-panel {
+    width: min(100%, 640px);
+    padding: 6px 3px;
+    border: 0;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+.weapon-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+#weapon-workbench .weapon-heading p { text-align: left; color: #e2d6bf; }
+.weapon-shards { flex: none; font-size: 17px; }
+#weapon-workbench .weapon-panel .weapon-result {
+    padding: 7px 10px;
+    margin: 12px 0 0;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--alch-brass-edge);
+    background: var(--alch-rivets), var(--alch-iron-plate);
+    box-shadow: var(--alch-bevel);
+    color: #f5e2b0;
+    font-size: 14px;
+}
+.weapon-result .weapon-orb { width: 46px; }
+.weapon-result > :not(.weapon-values) { flex: none; }
+.weapon-result .weapon-values {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+.weapon-result .weapon-values .is-up { color: #f4cb80; }
+.weapon-result small { margin-left: auto; font-size: 12px; }
+#weapon-workbench .weapon-result.is-forged .vbc-rating { width: auto; flex-wrap: nowrap; }
+.weapon-result.is-forged .vbc-pentagon { width: 54px; }
+.weapon-result.is-forged .vbc-rank { width: 48px; gap: 0; }
+#weapon-workbench :is(.weapon-slots, .weapon-packs) { gap: clamp(5px, 1.6vw, 11px); margin-block: clamp(10px, 2.7dvh, 24px); }
+#weapon-workbench .weapon-packs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#weapon-workbench .weapon-panel .weapon-pack {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    align-items: start;
+    gap: 10px;
+}
+#weapon-workbench .weapon-pack .vbc-rating { grid-area: auto; }
+#weapon-workbench .weapon-pack .weapon-column {
+    flex-wrap: wrap;
+    gap: 3px 5px;
+    justify-content: center;
+}
+#weapon-workbench .weapon-column > b { flex-basis: 100%; color: #d3b579; }
+#weapon-workbench .weapon-panel :is(.weapon-pack, .weapon-slots .vbc-card) {
+    position: relative;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 10px 5px !important;
+    border: 2px solid #655f54 !important;
+    background: var(--alch-rivets), var(--alch-iron-plate) !important;
+    box-shadow: var(--alch-bevel), 0 4px 8px #020409ac !important;
+    clip-path: var(--alch-cut);
+    color: #f6e4c1 !important;
+}
+#weapon-workbench .weapon-panel :is(.weapon-pack[aria-pressed="true"], .weapon-slots .vbc-card.is-selected) {
+    border-color: #e5be67 !important;
+    background: var(--alch-rivets), linear-gradient(#40301e, #211d1c 58%, #302413) !important;
+    box-shadow: inset 0 0 0 2px #624827, inset 0 0 0 3px #bd964e, inset 0 0 20px #aa782732 !important;
+}
+#weapon-workbench .weapon-panel :is(.weapon-pack, .vbc-card):focus-visible {
+    outline: 1px solid #fff3c5 !important;
+    outline-offset: -5px !important;
+}
+#weapon-workbench .weapon-panel .weapon-slots .vbc-card {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    height: auto;
+    min-height: clamp(310px, 44dvh, 420px);
+    padding-bottom: 42px !important;
+}
+#weapon-workbench .vbc-slot-check {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 21px;
+    pointer-events: none;
+}
+#weapon-workbench .weapon-slots .vbc-corner-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    padding: 10px 2px 0;
+    gap: 0;
+}
+#weapon-workbench .weapon-slots .vbc-corner-left { flex: none; }
+#weapon-workbench .weapon-slots .vbc-corner-right { gap: 1px; }
+#weapon-workbench .vbc-corner-left .vbc-role-tag {
+    padding: 2px 5px;
+    font-size: 13px !important;
+    background: #30281c;
+    color: #f5d798;
+    border: 1px solid #997341;
+}
+#weapon-workbench .vbc-corner-right .vbc-stat-dmg {
+    font-size: clamp(16px, 4.4vw, 22px) !important;
+    color: #ffd4a6 !important;
+    display: inline-flex;
+    align-items: center;
+}
+#weapon-workbench .vbc-corner-right .vbc-stat-multi { font-size: 12px !important; color: #efcd95 !important; }
+#weapon-workbench .weapon-slots .vbc-top-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-wrap: nowrap;
+    justify-content: space-evenly;
+    width: 100%;
+    gap: 7px;
+    flex: 1;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+#weapon-workbench .weapon-slots .vbc-token-frame, #weapon-workbench .weapon-pack .weapon-orb {
+    display: grid;
+    place-items: center;
+    width: clamp(64px, 19vw, 100px) !important;
+    height: clamp(64px, 19vw, 100px) !important;
+    margin-inline: auto;
+    border-radius: 50% !important;
+    border: 2px solid #b08a4c !important;
+    background: radial-gradient(circle, var(--vbc-accent-bg, #443527), #090b11 68%) !important;
+    box-shadow: inset 0 0 0 3px #07090d, 0 0 0 2px #493826, 0 4px 10px #030507 !important;
+    flex: none;
+}
+#weapon-workbench .weapon-slots .vbc-token-img { width: 96% !important; height: 96% !important; }
+#weapon-workbench .weapon-slots :is(.vbc-head-right, .vbc-rating) { width: 100%; align-items: center; }
+#weapon-workbench .weapon-slots .vbc-rating { flex-direction: column; }
+#weapon-workbench .weapon-slots .vbc-head-right { flex: none; }
+#weapon-workbench .weapon-slots .vbc-pentagon { width: min(100%, 124px); }
+#weapon-workbench .weapon-slots .vbc-rank { flex-wrap: nowrap; width: 100%; font-size: 11px; }
+#weapon-workbench .vbc-rank .vbc-rarity-badge { padding: 0; border: 0; background: none; flex: none; }
+#weapon-workbench .vbc-rank svg { width: 53px; }
+#weapon-workbench .weapon-slots .vbc-core-traits { width: 100%; justify-content: flex-start; }
+#weapon-workbench .vbc-core-traits [data-trait] {
+    border-color: color-mix(in srgb, var(--trait-color) 50%, #252019);
+    background: color-mix(in srgb, var(--trait-color) 14%, #090b10);
+}
+#weapon-workbench .vbc-specials-row .vbc-special-tag { font-size: 11px !important; }
+#weapon-workbench .weapon-slots .vbc-card button.vbc-info-btn {
+    color: #e6c78d !important;
+    padding: 0 9px 9px 0 !important;
+}
+#weapon-workbench .weapon-panel .weapon-compare {
+    font-size: 13px;
+    color: #f4e2c3;
+    background: #090c13d9;
+    border: 0;
+    padding: 6px 10px;
+}
+#weapon-workbench .weapon-tools:empty { display: none; }
+#weapon-workbench .weapon-panel footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    background: var(--alch-iron-plate);
+    border-top: 2px solid #876631;
+    padding: 10px 6px;
+    margin-top: 8px;
+}
+#weapon-workbench .weapon-panel :is(footer, .weapon-tools) button {
+    padding: 6px !important;
+    background: var(--alch-iron-face) !important;
+    border: 1px solid #876a39 !important;
+    color: #eef2f7 !important;
+    clip-path: var(--alch-cut);
+    min-height: 48px;
+}
+html body #weapon-workbench .weapon-panel footer button.weapon-primary {
+    color: #140d05 !important;
+    background: var(--alch-rivets), var(--alch-gold-face) !important;
+    border: 2px solid #f7df9d !important;
+    box-shadow: inset 0 1px #ffe8b0, inset 0 -3px #77501d !important;
+    font-size: 16px;
+    text-shadow: none !important;
+}
+html body #weapon-workbench .weapon-panel footer button.weapon-primary:disabled {
+    background: var(--alch-iron-face) !important;
+    border-color: #665b4a !important;
+    color: #cbc7be !important;
+    box-shadow: var(--alch-bevel) !important;
+}
+#weapon-workbench .weapon-panel .weapon-pack strong { font-size: clamp(14px, 4vw, 18px); }
+#weapon-workbench .weapon-panel:has(.is-forged) .weapon-slots { margin-block: 10px; }
+#weapon-workbench .weapon-panel:has(.is-forged) .vbc-card { min-height: 0; }
+#weapon-workbench .weapon-panel:has(.is-forged) .vbc-pentagon { max-width: 90px; }
+#weapon-workbench .weapon-panel:has(.is-forged) .vbc-token-frame { width: 64px !important; height: 64px !important; }
+#weapon-workbench .weapon-panel:has(.is-forged) .weapon-tools { margin: 4px 0; }
+#weapon-workbench .weapon-pack .weapon-column { border: 0; background: transparent; padding: 2px; }
+@media (max-height: 730px) {
+    #weapon-workbench .weapon-panel .weapon-slots .vbc-card { min-height: 268px; }
+    #weapon-workbench .weapon-slots .vbc-pentagon { width: 78px; }
+    #weapon-workbench .weapon-panel .weapon-slots { margin-block: 8px; }
+}
+
+/* Shared action surfaces. The rhythm-ring canvas and relic hit areas remain independent. */
+#phase-selection #confirm-selection-btn:enabled,
+#phase-relic #relic-action-bar #relic-confirm-btn:enabled,
+#run-shop-overlay .rs-shell #run-shop-depart-btn:enabled,
+#run-shop-overlay .run-shop-item:enabled .rs-price-tag,
+#rune-anvil-overlay .raf-btn-strike:enabled:not(.is-danger) {
+    color: #140d05 !important;
+    background-color: #d4a644 !important;
+    background-image: var(--alch-gold-face) !important;
+    text-shadow: none !important;
+    border: 1px solid #f7df9d !important;
+    border-radius: 0 !important;
+    box-shadow: inset 0 1px #fff0c7, inset 0 -2px #7a5217 !important;
+    clip-path: var(--alch-cut);
+    font-weight: 800 !important;
+}
+#phase-selection .ea-plate, #phase-relic .relic-shell #relic-container .relic-card,
+#phase-relic .relic-shell #relic-preview-panel,
+#run-shop-overlay .rs-shell .run-shop-item:enabled {
+    background: var(--alch-iron-plate) !important;
+    box-shadow: var(--alch-bevel) !important;
+    border-radius: 0 !important;
+    clip-path: var(--alch-cut);
+}
+#phase-relic .relic-shell #relic-container .relic-card.is-selected,
+#phase-selection .ea-plate.is-selected {
+    border-color: #e5be67 !important;
+    box-shadow: inset 0 0 0 1px #c99b49, inset 0 0 14px #f3b95229 !important;
+}
+#phase-relic .relic-shell #relic-container .relic-card:focus-visible {
+    outline: 1px solid #efcf90 !important;
+    outline-offset: -4px !important;
+}
+#run-shop-overlay .rs-shell, #phase-relic .relic-shell,
+:is(#rune-anvil-overlay, #rune-anvil-forge-overlay) .raf-shell {
+    background: var(--alch-iron-plate) !important;
+    border: 1px solid #8d6b34 !important;
+    box-shadow: inset 0 1px #ffffff20 !important;
+    border-radius: 0 !important;
+}
+#run-shop-overlay .rs-shell .rs-price-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    padding: 5px 7px;
+}
+#phase-relic .relic-shell #relic-preview-panel { border: 0 !important; border-top: 1px solid #715329 !important; }
+#phase-relic .relic-shell #relic-action-bar { background: transparent !important; box-shadow: none !important; }
+#phase-relic .relic-shell #relic-preview-panel .relic-info-btn,
+#phase-relic .relic-shell #relic-action-bar #relic-reroll-btn {
+    flex: 0 0 auto;
+    min-width: max-content;
+    white-space: nowrap;
+    padding: 6px 10px !important;
+}
+/* The preview's short label is 图鉴详. Keep the separate card-corner 详 unchanged. */
+#phase-relic #relic-preview-panel .relic-info-btn::after { content: "情"; }
+body:has(#phase-relic.active-phase) #toast {
+    top: calc(var(--pwa-safe-top, 0px) + 10px);
+    transform: translateX(-50%);
+}
+#rune-anvil-forge-overlay .raf-shell :is(.raf-topbar, .raf-footer, .raf-formula-bar) {
+    border-inline: 0;
+    box-shadow: none;
+}
+
+/* Guided run. This fixed layer mounts on body, outside the padded game shell. */
+.alch-onboard-layer {
+    position: fixed;
+    inset: var(--pwa-safe-top, env(safe-area-inset-top, 0px)) 0 env(safe-area-inset-bottom, 0px);
+    z-index: 7490;
+    overflow: clip;
+    pointer-events: none;
+    font: 700 14px/1.45 var(--alch-ui);
+}
+body:has(.alch-onboard-layer) #v12-disclosure-tip-host { visibility: hidden; }
+.alch-onboard-layer * {
+    box-sizing: border-box;
+    pointer-events: none;
+    font-family: var(--alch-ui) !important;
+}
+.alch-onboard-beacon {
+    position: absolute;
+    pointer-events: none;
+    outline: 2px solid var(--alch-brass-highlight);
+    outline-offset: 2px;
+    box-shadow: inset 0 0 0 1px var(--alch-brass-shadow), 0 0 10px #daab537a;
+    animation: alch-onboard-breathe 2s ease-in-out infinite alternate;
+}
+.alch-onboard-note {
+    position: absolute;
+    width: max-content;
+    max-width: min(220px, calc(100% - 12px));
+    padding: 6px 2px;
+    text-align: center;
+    letter-spacing: 0;
+    background: var(--alch-parch-bg, #e8d9b5);
+    color: var(--alch-parch-ink, #2a1c10);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    clip-path: var(--alch-cut);
+    box-shadow: inset 0 0 9px #89512088;
+    text-shadow: none !important;
+}
+.alch-onboard-ribbon, .alch-onboard-plaque {
+    position: absolute;
+    inset: 10px 0 auto;
+    margin-inline: auto;
+    width: fit-content;
+    max-width: min(420px, calc(100% - 24px));
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    color: #f5e2b0;
+    background: var(--alch-iron-plate);
+    border: 1px solid var(--alch-brass-edge);
+    box-shadow: var(--alch-bevel), 0 3px 8px #0008;
+    pointer-events: none;
+}
+.alch-onboard-ribbon.is-bottom { top: auto; bottom: max(110px, 20%); }
+.alch-onboard-plaque {
+    background: var(--alch-rivets), var(--alch-iron-plate);
+    border-top: 2px solid var(--alch-brass-highlight);
+    animation: alch-onboard-reveal 220ms ease-out;
+}
+.alch-onboard-plaque svg { width: 28px; height: 28px; flex: none; }
+.alch-onboard-copy { min-width: 0; overflow-wrap: anywhere; }
+.alch-onboard-plaque .alch-onboard-title {
+    display: block;
+    font-family: var(--alch-display) !important;
+    font-size: 16px;
+}
+.alch-onboard-body { color: #eef2f7; font-size: 13px; }
+body .alch-onboard-layer button.alch-onboard-action {
+    pointer-events: auto !important;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 4px 10px;
+    cursor: pointer;
+    border: 1px solid var(--alch-brass-edge) !important;
+    border-image: none !important;
+    background: var(--alch-gold-face) !important;
+    color: #140d05 !important;
+    font-weight: 800;
+    text-shadow: none !important;
+    overflow-wrap: anywhere;
+}
+.alch-station-lock-badge {
+    display: block;
+    position: absolute;
+    inset: 50% 0 auto;
+    transform: translateY(-50%);
+    margin: auto;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    padding: 3px 4px;
+    font: 700 12px/1.35 var(--alch-ui);
+    color: #f5e2b0;
+    background: var(--alch-obsidian-well);
+    border: 1px solid var(--alch-brass-edge);
+    box-shadow: var(--alch-bevel);
+    clip-path: var(--alch-cut);
+    pointer-events: none;
+}
+#phase-meta #meta-veteran-skip-btn {
+    align-self: center;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 4px 14px;
+    border: 1px solid #806539 !important;
+    border-image: none !important;
+    background: var(--alch-iron-face) !important;
+    color: #dfcca6 !important;
+    font: 700 13px/1.25 var(--alch-ui);
+    cursor: pointer;
+}
+@keyframes alch-onboard-breathe { from { opacity: .64; } to { opacity: 1; } }
+@keyframes alch-onboard-reveal { from { transform: translateY(-12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .alch-onboard-beacon, .alch-onboard-plaque { animation: none; }
+}
+
+/* Pinboard capture and main-bullet XP ledger */
+#workshop-flight-bar .workshop-flight-readout {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+    font-size: 11px;
+    line-height: 14px;
+    text-align: left;
+}
+.workshop-flight-readout [data-workshop-contact] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#workshop-flight-bar .workshop-live-xp {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 5px;
+    color: #efce88;
+    font-variant-numeric: tabular-nums;
+}
+.workshop-live-xp b { color: #fff2d6; }
+.workshop-live-xp b::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin: 0 2px 2px 0;
+    background: var(--xp-color);
+    border-radius: 50%;
+}
+#weapon-workbench[data-mode="growth"] .weapon-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+}
+#weapon-workbench[data-mode="growth"] .weapon-heading :is(h2,p) { margin: 0; }
+#weapon-workbench .weapon-heading [data-onboard-id="workshop_absorb"] {
+    position: static;
+    transform: none;
+    margin: 4px 0 0;
+    padding: 4px 7px;
+    width: auto;
+    font-size: 12px;
+}
+.weapon-queue-strip, .weapon-source-title, .weapon-xp-chips, .weapon-unlock-chips, .weapon-xp-panel header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+}
+.weapon-queue-strip span, .weapon-source-title span, .weapon-xp-chip, .weapon-unlock-chips span,
+#weapon-workbench .vbc-affinity-pill {
+    padding: 2px 5px;
+    border: 1px solid #544326;
+    background: #0b0e15;
+    color: #f3d493;
+    font-size: 12px;
+}
+.weapon-queue-strip span { flex: 1 0 max-content; text-align: center; }
+.weapon-queue-strip .is-active { color: #140d05; background: #d4a644; border-color: #f7df9d; }
+.weapon-queue-strip .is-pending { color: #bcc4d2; border-color: #38404c; }
+.weapon-queue-strip .is-done { color: #ade5d3; }
+#weapon-workbench[data-mode="growth"] .weapon-result {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    margin: 0;
+    gap: 4px 7px;
+    overflow: visible;
+    white-space: normal;
+}
+#weapon-workbench .weapon-result :is(.weapon-orb, .vbc-pentagon), .weapon-result > svg {
+    grid-area: 1 / 1 / 3 / 2;
+    justify-self: center;
+}
+#weapon-workbench .weapon-result .vbc-pentagon { width: 52px; }
+#weapon-workbench .weapon-result.is-forged .vbc-rating { display: contents; }
+#weapon-workbench .weapon-result.is-forged .vbc-rank { grid-area: 1 / 3; width: auto; gap: 3px; }
+#weapon-workbench .weapon-result .vbc-rank svg { display: none; }
+.weapon-source-title { grid-area: 1 / 2; min-width: 0; }
+.weapon-xp-chips { grid-area: 2 / 2 / 3 / -1; flex-wrap: wrap; font-size: 12px; }
+.weapon-xp-chip, .weapon-unlock-chips span, .weapon-xp-row > span {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+    color: #f6f2e7;
+}
+.weapon-xp-chip b { color: #ffda86; }
+#weapon-workbench[data-mode="growth"] .weapon-slots { margin: 0; }
+#weapon-workbench[data-mode="growth"] .weapon-slots .vbc-card {
+    min-height: 0;
+    padding: 3px 4px 40px !important;
+    gap: 3px;
+}
+#weapon-workbench .weapon-slots .vbc-top-row { gap: 4px; justify-content: flex-start; }
+#weapon-workbench .weapon-slots .vbc-corner-right { flex-wrap: wrap; justify-content: flex-end; }
+#weapon-workbench .weapon-slots .vbc-core-traits { flex-wrap: wrap; gap: 3px; }
+#weapon-workbench .weapon-slots .vbc-core-traits span { padding: 1px 3px; }
+#weapon-workbench .weapon-slots .vbc-affinity-pill {
+    position: absolute;
+    left: 4px;
+    bottom: 9px;
+    padding: 2px 3px;
+    font-size: 11px;
+    pointer-events: none;
+}
+#weapon-workbench .vbc-pentagon-preview { stroke: #ffda80; stroke-linejoin: round; }
+#weapon-workbench :is(.vbc-inline-delta, .vbc-trait-delta) { font: 800 11px/1.2 var(--alch-ui); margin-left: 2px; }
+#weapon-workbench :is(.vbc-inline-delta.is-up, .vbc-trait-delta.is-up, .weapon-xp-panel .is-up) { color: #96e7c3; }
+#weapon-workbench :is(.vbc-inline-delta.is-down, .vbc-trait-delta.is-down, .weapon-xp-panel .is-down) { color: #ff9c91; }
+#weapon-workbench .vbc-core-traits .vbc-trait-new, #weapon-workbench .vbc-affinity-pill.is-tierup,
+.weapon-xp-row .is-tierup { background: #463316; color: #ffe2a0; border-color: #c89949; }
+#weapon-workbench .vbc-affinity-pill.is-match { color: #ace6dd; border-color: #44877a; }
+#weapon-workbench .vbc-affinity-pill.is-warn { color: #ffc499; border-color: #b06f44; }
+.weapon-xp-panel {
+    padding: 7px 9px;
+    color: #f3e6cb;
+    background: var(--alch-obsidian-well);
+    border: 1px solid #826334;
+    font-size: 13px;
+}
+.weapon-xp-panel header { justify-content: space-between; color: #ffe2a0; }
+.weapon-mode-toggle { display: flex; flex: 1 0 194px; gap: 3px; }
+#weapon-workbench[data-mode="growth"] .weapon-xp-panel .weapon-tools { gap: 4px; margin: 0; }
+#weapon-workbench .weapon-xp-panel .weapon-tools button { min-height: 44px; font-size: 12px; }
+#weapon-workbench .weapon-panel .weapon-mode-toggle button {
+    flex: 1;
+    min-height: 44px;
+    padding: 3px !important;
+    font-size: 13px;
+    background: var(--alch-iron-face) !important;
+    border: 1px solid #63502e !important;
+}
+#weapon-workbench .weapon-panel .weapon-mode-toggle [aria-pressed="true"] {
+    color: #ffde90 !important;
+    background: #382910 !important;
+    border-color: #deb258 !important;
+    box-shadow: inset 0 -2px #d4a644 !important;
+}
+.weapon-xp-row {
+    display: grid;
+    grid-template-columns: 4.3em minmax(0,1fr) 4.4em 2em 6.5em;
+    gap: 4px;
+    align-items: center;
+    min-height: 26px;
+    text-align: right;
+    font-size: 12px;
+}
+.weapon-xp-row em { font-style: normal; }
+.weapon-xp-row small { font-size: 11px; color: #cad2de; }
+.weapon-xp-row small.is-tierup { text-align: center; }
+.weapon-xp-track { display: flex; position: relative; height: 10px; background: #262d38; }
+.weapon-xp-track::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), #080b12 0 20%);
+}
+.weapon-xp-base { background: var(--xp-color); }
+.weapon-xp-gain { background: #ffdb75; animation: weapon-gain 1.5s ease-in-out infinite alternate; }
+.weapon-xp-loss { background: #ef605a; }
+.weapon-thermal-note, .weapon-unlock-chips { margin-top: 4px; color: #ffcd78; font-size: 12px; }
+.weapon-unlock-chips span { color: #ffe39e; }
+#weapon-workbench[data-mode="growth"] :is(.weapon-tools,footer) { margin: 0; position: static; }
+#weapon-workbench[data-mode="growth"] footer { padding: 6px 4px; gap: 5px; }
+#weapon-workbench[data-mode="growth"] footer button { flex: 1 1 0; font-size: clamp(12px, 3.4vw, 15px); }
+#weapon-workbench[data-mode="growth"] footer [data-step="trial"] { flex: 0 0 26%; }
+#weapon-workbench[data-mode="growth"] .weapon-panel footer:has([data-step="smelt"]) button { flex: 1 1 0; }
+#weapon-workbench[data-mode="growth"] .weapon-panel footer button.weapon-primary { font-size: clamp(13px, 3.6vw, 16px); }
+#weapon-workbench .vbc-card[data-just-infused="true"] { animation: weapon-infused .72s ease-out; }
+@keyframes weapon-gain { from { opacity: .76; } to { opacity: 1; } }
+@keyframes weapon-infused { from { filter: brightness(1.65); } to { filter: brightness(1); } }
+@media (max-width: 640px), (max-height: 850px) {
+    #weapon-workbench[data-mode="growth"] .weapon-slots .vbc-token-frame { width: 56px !important; height: 56px !important; }
+    #weapon-workbench[data-mode="growth"] .weapon-slots .vbc-pentagon { width: 76px; }
+    #weapon-workbench[data-mode="growth"] .weapon-panel { gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .weapon-xp-gain, #weapon-workbench .vbc-card[data-just-infused="true"] { animation: none; }
+}

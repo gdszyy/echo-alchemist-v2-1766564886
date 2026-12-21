@@ -47,7 +47,7 @@ export const TRANSCENDENT_GACHA_POOL = TRANSCENDENT_FORM_KEYS;
 export const TRANSCENDENT_GACHA_META = TRANSCENDENT_MARBLE_FORMS;
 export const TRANSCENDENT_GACHA_ORIGIN = 'distillation';
 
-export const MIRACLE_UNLOCK_CHANCE = 0.025; // 未解锁稀有弹珠 2.5% 物理出货率（40 颗球舱含 1 颗奇迹珠）
+export const MIRACLE_UNLOCK_CHANCE = 0; // 随机抽取不生成超凡珠
 const CHAMBER_BALL_COUNT = 40;
 
 export const ARCADE_WATERWHEEL_SLOTS = 12;
@@ -213,20 +213,20 @@ export function isHighRarityGachaBall(ball) {
 
 const DEFAULT_GACHA_CHAMBER = Object.freeze({
     totalBalls: CHAMBER_BALL_COUNT,
-    miracleBallCount: 1,
+    miracleBallCount: 0,
     miracleChance: MIRACLE_UNLOCK_CHANCE,
-    starterQuotas: { bounce: 5, damage: 3 },
+    starterQuotas: { bounce: 7, damage: 6 },
     bounceQuotaByRound: { early: 5, mid: 4, late: 4 },
     damageQuotaByRound: { early: 3, mid: 3, late: 2 },
     unlockedCategoryQuotas: {
         rareCore: {
             types: RARE_ELEMENTAL_POOL,
-            baseCount: 1,
+            baseCount: 2,
             lateRoundThreshold: 8,
-            lateCount: 2,
-            maxPerType: 2,
-            totalCapEarly: 4,
-            totalCapLate: 8,
+            lateCount: 3,
+            maxPerType: 3,
+            totalCapEarly: 8,
+            totalCapLate: 10,
         },
         highSpecial: {
             types: ULTRA_RARE_POOL,
@@ -357,7 +357,8 @@ export function computeChamberDistribution(game, pack = null) {
             ? Math.min(1, Math.max(0, Math.floor(Number(cfg.miracleBallCount ?? 1))))
             : 0;
         const poolSlots = Math.max(1, totalBalls - miracleCount);
-        const packTypes = pack.marbleTypes.map(t => (t === 'normal' ? 'white' : (t || 'white')));
+        const packTypes = pack.marbleTypes.map(t =>
+            !t || t === 'normal' || isTranscendentMarbleType(t) ? 'white' : t);
         const rawFreq = {};
         for (const t of packTypes) rawFreq[t] = (rawFreq[t] || 0) + 1;
 
@@ -479,24 +480,13 @@ export function computeChamberDistribution(game, pack = null) {
         const targetPer = isLateRare
             ? Math.min(Math.floor(Number(rareCoreCfg.maxPerType ?? 2)), Math.floor(Number(rareCoreCfg.lateCount ?? 2)))
             : basePer;
-        for (const type of unlockedRare) {
-            if (rareBudget <= 0) break;
-            const alloc = Math.min(basePer, rareBudget);
-            addCount(type, alloc);
-            rareTotal += alloc;
-            rareBudget -= alloc;
-            remainingNonWhiteBudget -= alloc;
-        }
-        if (rareBudget > 0 && targetPer > basePer) {
+        // Give each unlocked type a slot before allocating second and third copies.
+        for (let layer = 0; layer < targetPer && rareBudget > 0; layer++) {
             for (const type of unlockedRare) {
                 if (rareBudget <= 0) break;
-                const current = counts[type] || 0;
-                if (current >= targetPer) continue;
-                const extra = Math.min(targetPer - current, rareBudget, 1);
-                addCount(type, extra);
-                rareTotal += extra;
-                rareBudget -= extra;
-                remainingNonWhiteBudget -= extra;
+                addCount(type, 1);
+                rareTotal++;
+                rareBudget--;
             }
         }
     }
@@ -578,7 +568,7 @@ export function renderChamberCompositionChipsHtml(plan) {
 function enrichGachaMarbleMeta(entry) {
     const type = entry?.type || 'white';
     // [Ver 17.1] 超凡珠（transcendent:<formKey>）统一走「奇迹金珠」金光演出与 transcendent 品阶
-    const transcendentMeta = resolveTranscendentForm(entry?.transcendentForm || type);
+    const transcendentMeta = resolveTranscendentForm(entry?.transcendentForm || (isTranscendentMarbleType(type) ? type : null));
     const isTranscendent = !!transcendentMeta;
     const miracle = !!entry?.miracle || isTranscendent;
     const rarity = (miracle || isTranscendent)
@@ -652,7 +642,8 @@ function buildFunnelBag(plan, rng = Math.random, round = 1) {
     const bag = [];
     const nonWhiteIndices = [];
     const packRar = plan?.packMeta?.rarity || null;
-    for (const [type, qty] of Object.entries(plan.counts || {})) {
+    for (const [rawType, qty] of Object.entries(plan.counts || {})) {
+        const type = isTranscendentMarbleType(rawType) ? 'white' : rawType;
         for (let i = 0; i < qty; i++) {
             let rarity = resolveMarbleTier({ type });
             if (type !== 'white' && type !== 'normal') {
@@ -706,15 +697,8 @@ function buildFunnelBag(plan, rng = Math.random, round = 1) {
 
     for (let i = 0; i < (plan.miracleCount || 0); i++) {
         const pick = plan.lockedList?.[Math.floor(rng() * plan.lockedList.length)] || 'pyro';
-        // [Ver 17.1] 摇球釜内 1 颗「奇迹金珠」预先锁定 8 大超凡形态之一，命中出货口即转正
-        const formMeta = resolveTranscendentForm(pickTranscendentForm(rng)) || TRANSCENDENT_GACHA_META.wind;
-        bag.push(enrichGachaMarbleMeta({
-            type: pick,
-            miracle: true,
-            name: formMeta.name,
-            transcendentForm: formMeta.key,
-            transcendentOrigin: TRANSCENDENT_GACHA_ORIGIN,
-        }));
+        // Old saved chamber plans may still reserve a sealed slot. Keep its size, not the form.
+        bag.push(enrichGachaMarbleMeta({ type: pick, rarity: 'legendary' }));
     }
     return bag;
 }

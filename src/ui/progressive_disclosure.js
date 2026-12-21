@@ -33,10 +33,55 @@ export const DISCLOSURE_KEYS = Object.freeze({
     SIGNAL_LOW_20_WARNING: 'signal_low_20_warning',
 });
 
+// [first visible round, first usable round]. A hidden feature has no lock badge.
+const GUIDED_ROUNDS = new Map([
+    ['fractionator_feed', [1, 2]],
+    ['merchant_shop', [1, 2]],
+    ['rune_anvil', [1, 3]],
+    ['rune_launcher', [2, 3]],
+    ['furnace_reforge', [2, 5]],
+    [DISCLOSURE_KEYS.PLINKO_FUSION, [2, 5]],
+    [DISCLOSURE_KEYS.PINBOARD_EDIT, [5, 5]],
+    [DISCLOSURE_KEYS.RUNE_INFUSION, [5, 5]],
+    ['potions', [5, 5]],
+    [DISCLOSURE_KEYS.REFINEMENT_QUENCH, [5, 5]],
+    ['boss_weakness', [4, 4]],
+]);
+
+export function isOnboardingActive(game) {
+    return game?.onboardingRun?.active === true && game.saveData?.onboarding?.mode === 'guided'
+        && !isCampaign100fMode(game) && !game._isTrainingMode && !game.trainingGround?.active;
+}
+
+export function getOnboardingGateState(game, featureKey) {
+    const round = Math.max(1, Number(game?.round) || 1);
+    const rule = GUIDED_ROUNDS.get(featureKey);
+    if (!rule || round >= 5 || !isOnboardingActive(game)) return 'unlocked';
+    const [visible, usable] = rule;
+    if (round < visible) return 'hidden';
+    return round < usable ? 'locked' : 'unlocked';
+}
+
+export function getOnboardingLockLabel(game, featureKey) {
+    return getOnboardingGateState(game, featureKey) === 'locked'
+        ? `R${GUIDED_ROUNDS.get(featureKey)[1]} 解锁` : '';
+}
+
+// Callers supply the actual feature prerequisites and any applicable campaign permission.
+export function isFeatureAvailable(game, featureKey, nativeFeatureCondition, campaignGateAllowed = true) {
+    return Boolean(nativeFeatureCondition && campaignGateAllowed
+        && getOnboardingGateState(game, featureKey) === 'unlocked');
+}
+
+// Only static path data is used here. Callers cannot supply SVG markup.
+function brassEmblem(path) {
+    return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#e6be73" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+}
+
 export const FEATURE_TIPS = Object.freeze({
     [DISCLOSURE_KEYS.AMMO_VAULT]: Object.freeze({
         key: DISCLOSURE_KEYS.AMMO_VAULT,
-        icon: '📦',
+        iconSvg: brassEmblem('M3 7h18v13H3z M3 12h18 M10 10h4v5h-4z M6 7V4h12v3'),
         badge: '新入口',
         title: '弹药库已开启',
         body: '换下子弹自动入库，可无损换装或作副弹。',
@@ -44,7 +89,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.PLINKO_FUSION]: Object.freeze({
         key: DISCLOSURE_KEYS.PLINKO_FUSION,
-        icon: '🎰',
+        iconSvg: brassEmblem('M4 4h16l-6 10v6h-4v-6z M7 9h10'),
         badge: '合成解锁',
         title: '炼金倍率熔炉已就绪',
         body: '副弹拆珠落入倍率台强化主弹，不占现役槽。',
@@ -52,7 +97,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.PINBOARD_EDIT]: Object.freeze({
         key: DISCLOSURE_KEYS.PINBOARD_EDIT,
-        icon: '🧩',
+        iconSvg: brassEmblem('M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18'),
         badge: '构筑解锁',
         title: '编辑钉板已开启',
         body: '点「编辑钉板」装配组件或赋能白钉。',
@@ -60,7 +105,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.RUNE_INFUSION]: Object.freeze({
         key: DISCLOSURE_KEYS.RUNE_INFUSION,
-        icon: '🔮',
+        iconSvg: brassEmblem('M12 2l8 10-8 10-8-10z M8 12h8 M12 6v12'),
         badge: '符文灌注',
         title: '符文赋能已就绪',
         body: '消耗符文可将白钉永久同化为属性钉。',
@@ -68,7 +113,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.PEG_ASSIMILATION]: Object.freeze({
         key: DISCLOSURE_KEYS.PEG_ASSIMILATION,
-        icon: '✨',
+        iconSvg: brassEmblem('M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z'),
         badge: '钉盘同化',
         title: '属性珠同化了白钉！',
         body: '属性珠撞击白钉有概率永久同化，越打越强。',
@@ -76,7 +121,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.REFINEMENT_QUENCH]: Object.freeze({
         key: DISCLOSURE_KEYS.REFINEMENT_QUENCH,
-        icon: '⚗️',
+        iconSvg: brassEmblem('M8 3h8 M10 3v7L4 20h16l-6-10V3 M8 14h8'),
         badge: '超凡共鸣',
         title: '检测到未知超凡共鸣',
         body: '属性达超凡阈值，可在熔炉或弹药库淬火。',
@@ -85,7 +130,7 @@ export const FEATURE_TIPS = Object.freeze({
     // ── [Ver 15.4] 五条里程碑一次性提示（05 §B.5 / 02 §4）────────────────────
     [DISCLOSURE_KEYS.SKILL_SYNERGY_T1]: Object.freeze({
         key: DISCLOSURE_KEYS.SKILL_SYNERGY_T1,
-        icon: '✦',
+        iconSvg: brassEmblem('M4 15l8-7 8 7'),
         badge: '联动 T1',
         title: '技能联动已开启',
         body: '槽2 解锁：超频开始累积，词条变异写入技能。',
@@ -93,7 +138,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.SKILL_SYNERGY_T2]: Object.freeze({
         key: DISCLOSURE_KEYS.SKILL_SYNERGY_T2,
-        icon: '✦',
+        iconSvg: brassEmblem('M4 12l8-7 8 7 M4 19l8-7 8 7'),
         badge: '联动 T2',
         title: '共鸣爆发已就绪',
         body: '连环引爆后开窗：出膛短窗吃催化加成，格挡可反打晶石弹。',
@@ -101,7 +146,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.SKILL_SYNERGY_T3]: Object.freeze({
         key: DISCLOSURE_KEYS.SKILL_SYNERGY_T3,
-        icon: '✦',
+        iconSvg: brassEmblem('M4 9l8-6 8 6 M4 15l8-6 8 6 M4 21l8-6 8 6'),
         badge: '联动 T3',
         title: '双词条变异已解锁',
         body: '同一技能可叠 2 条词条变异，超频上限升至 3 枚。',
@@ -109,7 +154,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.PINBALL_MECH_UNLOCK]: Object.freeze({
         key: DISCLOSURE_KEYS.PINBALL_MECH_UNLOCK,
-        icon: '⚙️',
+        iconSvg: brassEmblem('M12 2l9 5v10l-9 5-9-5V7z M12 8l4 4-4 4-4-4z'),
         badge: '机构上盘',
         title: '钉盘机构已就位',
         body: '撞机构攒连击与充能，磨满即换超频。',
@@ -117,7 +162,7 @@ export const FEATURE_TIPS = Object.freeze({
     }),
     [DISCLOSURE_KEYS.CRYSTAL_ENEMY_FIRST]: Object.freeze({
         key: DISCLOSURE_KEYS.CRYSTAL_ENEMY_FIRST,
-        icon: '◆',
+        iconSvg: brassEmblem('M12 2l8 7-8 13L4 9z M4 9h16 M12 2v20'),
         badge: '晶石来袭',
         title: '敌方开始发射晶石弹',
         body: '晶石弹会越过防线：格挡或击落可换共鸣，漏掉会积晶淤。',
@@ -296,11 +341,11 @@ export function getFeatureDisclosureState(game, { canFuse = true } = {}) {
     return {
         ...getMetaProgressionDisclosure(game),
         ammoVault: shouldShowAmmoVault(game),
-        plinkoFusion: shouldShowPlinkoFusion(game, { canFuse }),
-        pinboardEdit: shouldShowPinboardEdit(game),
-        runeInfusion: shouldShowRuneInfusion(game),
+        plinkoFusion: isFeatureAvailable(game, DISCLOSURE_KEYS.PLINKO_FUSION, shouldShowPlinkoFusion(game, { canFuse })),
+        pinboardEdit: isFeatureAvailable(game, DISCLOSURE_KEYS.PINBOARD_EDIT, shouldShowPinboardEdit(game)),
+        runeInfusion: isFeatureAvailable(game, DISCLOSURE_KEYS.RUNE_INFUSION, shouldShowRuneInfusion(game)),
         pegAssimilation: assimilationCount >= 1,
-        refinementQuench: shouldShowRefinement(game),
+        refinementQuench: isFeatureAvailable(game, DISCLOSURE_KEYS.REFINEMENT_QUENCH, shouldShowRefinement(game)),
         counts: {
             vault: vaultCount,
             attributedAmmo: attributedAmmoCount,
@@ -461,8 +506,14 @@ function ensureDisclosureStyles() {
     document.head?.appendChild(style);
 }
 
-function escapeHtml(text) {
+export function plainTipText(text) {
     return String(text ?? '')
+        .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\u200D\u20E3\u2726\u25C6]/gu, '')
+        .replace(/\s+/g, ' ').trim();
+}
+
+function escapeHtml(text) {
+    return plainTipText(text)
         .replaceAll('&', '&amp;')
         .replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;')
@@ -517,7 +568,7 @@ function pumpTipQueue() {
     card.innerHTML = `
         <div class="v12-tip-head">
             <div class="v12-tip-title-wrap">
-                <span class="v12-tip-icon" aria-hidden="true">${escapeHtml(next.icon)}</span>
+                <span class="v12-tip-icon" aria-hidden="true">${next.iconSvg}</span>
                 <span class="v12-tip-title">${escapeHtml(next.title)}</span>
             </div>
             <span class="v12-tip-badge">${escapeHtml(next.badge)}</span>
@@ -553,13 +604,14 @@ function pumpTipQueue() {
 export function triggerFeatureTip(game, key, options = {}) {
     const base = FEATURE_TIPS[key];
     if (!base) return false;
+    if (isOnboardingActive(game) && (Number(game.round) || 1) < 5) return false;
     if (game?._isTutorialRun && !options.allowInTutorial) return false;
     if (!options.force && hasSeenFeatureTip(game, key)) return false;
 
     markFeatureTipSeen(game, key, { persist: options.persist !== false });
     const payload = {
         key,
-        icon: options.icon || base.icon,
+        iconSvg: base.iconSvg,
         badge: options.badge || base.badge,
         title: options.title || base.title,
         body: options.body || base.body,

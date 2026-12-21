@@ -1651,6 +1651,255 @@ function drawCompactAmmo(ctx, recipe, p, r, elements, t, angle) {
     });
 }
 
+// 飞行方向为局部 +X，单位为弹核半径。外层先画，玻璃弹核随后覆盖根部。
+// @perf-impact: 使用定长几何、复用颜色，不生成粒子或新发光层。低档只减少尾部点缀。
+const FLIGHT_ELEMENTS = ['pierce', 'pyro', 'cryo', 'lightning', 'venom', 'bounce', 'scatter'];
+const PRISM_BANDS = ['#ff6788', '#ffad53', '#ffed84', '#5ef6a7', '#55dcff', '#cc99ff'];
+
+function flightStar(ctx, x, y, size, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - size, y);
+    ctx.lineTo(x - size * 0.3, y - size * 0.3);
+    ctx.lineTo(x, y - size);
+    ctx.lineTo(x + size * 0.3, y - size * 0.3);
+    ctx.lineTo(x + size, y);
+    ctx.lineTo(x + size * 0.3, y + size * 0.3);
+    ctx.lineTo(x, y + size);
+    ctx.lineTo(x - size * 0.3, y + size * 0.3);
+    ctx.closePath();
+    ctx.fill();
+}
+
+// 有色晶面与亮脊分开，尖端在 6px 弹核上仍有可读的亮边。
+function flightBlade(ctx, x, y, tipX, tipY, width, color, edge) {
+    const dx = tipX - x, dy = tipY - y;
+    const scale = width / Math.hypot(dx, dy);
+    ctx.beginPath();
+    ctx.moveTo(x - dy * scale, y + dx * scale);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(x + dy * scale, y - dx * scale);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(tipX, tipY);
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+}
+
+// @perf-impact: 超凡外冠与弹核独立定标，半径下限只用于主弹饰件，不改变命中盒。
+function drawFlightCrown(ctx, form, rank, t) {
+    const turn = Math.PI * 2;
+    const pulse = 0.06 * Math.sin(t * 6);
+    const rim = 1.52 + 0.06 * rank;
+    ctx.save();
+    ctx.lineWidth = 0.15;
+    ctx.strokeStyle = '#ffbb45';
+    ctx.beginPath();
+    ctx.arc(0, 0, rim, 0, turn);
+    ctx.stroke();
+    ctx.lineWidth = 0.09;
+    ctx.strokeStyle = '#fffbc2';
+    ctx.beginPath();
+    ctx.arc(0, 0, rim - 0.14, 0, turn);
+    ctx.stroke();
+
+    if (form === 'solar') {
+        ctx.fillStyle = 'rgba(255,146,28,0.48)';
+        ctx.beginPath();
+        ctx.arc(0, 0, rim, 0, turn);
+        ctx.fill();
+        ctx.rotate(t * 0.68);
+        for (let i = 0; i < 12; i++) {
+            const length = i % 2 ? 1.94 : 2.42 + pulse;
+            flightBlade(ctx, rim - 0.08, 0, length, 0, 0.26, '#ff9218', '#fff595');
+            ctx.rotate(turn / 12);
+        }
+    } else if (form === 'permafrost' || form === 'sword') {
+        const ice = form === 'permafrost';
+        for (const side of [-1, 1]) {
+            for (let i = 0; i < 3; i++) {
+                const x = ice ? -0.8 - i * 0.72 : 2.56 - i * 0.57;
+                const y = side * (ice ? 2.51 - i * 0.46 : 1.03 + i * 0.51);
+                flightBlade(ctx, ice ? -0.45 : -0.18, side * (0.84 + i * 0.2),
+                    x, y, 0.32, ice ? '#42ceff' : '#ac8aff', '#f1ffff');
+            }
+        }
+    } else if (form === 'tesla' || form === 'wind') {
+        ctx.rotate(t * 2);
+        for (let arm = 0; arm < 3; arm++) {
+            ctx.beginPath();
+            ctx.moveTo(1.42, 0);
+            for (let i = 1; i <= 9; i++) {
+                const a = i * 0.23;
+                const span = form === 'wind' ? 1.42 + i * 0.12 : 2.04 + (i % 2 ? 0.29 : -0.26);
+                ctx.lineTo(Math.cos(a) * span, Math.sin(a) * span);
+            }
+            ctx.strokeStyle = form === 'wind' ? '#47edcc' : '#ffe136';
+            ctx.lineWidth = 0.25;
+            ctx.stroke();
+            ctx.strokeStyle = '#fffef2';
+            ctx.lineWidth = 0.09;
+            ctx.stroke();
+            ctx.rotate(turn / 3);
+        }
+    } else {
+        ctx.rotate(t);
+        for (let i = 0; i < 6; i++) {
+            if (form === 'prism') {
+                ctx.strokeStyle = PRISM_BANDS[i];
+                ctx.lineWidth = 0.34;
+                ctx.beginPath();
+                ctx.arc(0, 0, 1.98, 0, turn / 6 - 0.05);
+                ctx.stroke();
+            } else if (form === 'plague') {
+                ctx.fillStyle = '#0fd998';
+                ctx.beginPath();
+                ctx.arc(1.96, 0, 0.37 + pulse, 0, turn);
+                ctx.fill();
+                ctx.strokeStyle = '#c5ff79';
+                ctx.stroke();
+            } else {
+                flightStar(ctx, 2, 0, 0.54 + pulse, '#ffad24');
+                flightStar(ctx, 2, 0, 0.30, '#fffed7');
+            }
+            ctx.rotate(turn / 6);
+        }
+    }
+    ctx.restore();
+}
+
+function drawFlightSilhouette(ctx, profile, form, radius, angle, t, high, quality) {
+    let element = form === 'wind' || form === 'prism' ? form : FORM_STACK_KEYS[form];
+    if (!element) {
+        for (const key of FLIGHT_ELEMENTS) {
+            if (profile.vfxTiers[key].tier < 2) continue;
+            if (!element || profile[key] > profile[element]) element = key;
+        }
+    }
+    const unit = form ? Math.max(radius, Math.min(11.25, radius * 1.92)) : radius;
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.scale(unit, unit);
+    ctx.shadowBlur = 0;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 0.12;
+    drawFlightWake(ctx, element, high, t, quality === 'low');
+    if (form) drawFlightCrown(ctx, form, profile.maxRefineRank, t);
+    ctx.restore();
+}
+
+function drawFlightWake(ctx, element, high, t, low) {
+    const reach = high ? 3.45 : 2.65;
+    const flutter = Math.sin(t * 15) * 0.17;
+    switch (element) {
+        case 'pierce':
+            flightBlade(ctx, 0.65, 0, high ? 2.95 : 2.42, 0, 0.48, '#9b55ff', '#faf2ff');
+            flightBlade(ctx, -0.65, 0, -reach, 0, 0.18, '#853bfa', '#e7baff');
+            break;
+        case 'pyro':
+            ctx.fillStyle = '#ff5121';
+            ctx.beginPath();
+            ctx.moveTo(-0.35, -0.87);
+            ctx.quadraticCurveTo(-1.2, -1.02, -reach, flutter);
+            ctx.quadraticCurveTo(-1.48, 0.2, -1.95, 0.86);
+            ctx.lineTo(-0.35, 0.78);
+            ctx.closePath();
+            ctx.fill();
+            flightBlade(ctx, -0.72, 0.05, -reach * 0.86, flutter, 0.60, '#ffac25', '#fff6ae');
+            flightStar(ctx, -reach - 0.26, flutter - 0.25, 0.19, '#ffe58b');
+            if (!low) flightStar(ctx, -reach + 0.52, 0.73 - flutter, 0.16, '#ff923a');
+            break;
+        case 'cryo':
+            ctx.fillStyle = 'rgba(91,224,255,0.35)';
+            ctx.beginPath();
+            ctx.moveTo(-0.32, -0.94);
+            ctx.lineTo(-reach, -0.36);
+            ctx.lineTo(-reach + 0.45, 0.5);
+            ctx.lineTo(-0.32, 0.94);
+            ctx.fill();
+            for (let i = 0; i < 6; i++) {
+                flightBlade(ctx, 0.91, 0, high ? 2.12 : 1.82, 0, 0.35, '#38c8ff', '#ddffff');
+                ctx.rotate(Math.PI / 3);
+            }
+            flightStar(ctx, -reach + 0.14, flutter, 0.22, '#c8fdff');
+            break;
+        case 'lightning':
+            for (const side of [-1, 1]) {
+                ctx.beginPath();
+                ctx.moveTo(1.28, 0);
+                ctx.lineTo(0.1, side * 1.4);
+                ctx.lineTo(-0.45, side * 0.88);
+                ctx.lineTo(-1.56, side * (1.28 + flutter));
+                ctx.lineTo(-1.28, side * 0.55);
+                ctx.lineTo(-reach, side * 0.28);
+                ctx.lineWidth = 0.34;
+                ctx.strokeStyle = '#ec8b0c';
+                ctx.stroke();
+                ctx.lineWidth = 0.16;
+                ctx.strokeStyle = '#fff969';
+                ctx.stroke();
+            }
+            break;
+        case 'venom':
+            ctx.strokeStyle = '#18f69d';
+            ctx.lineWidth = 0.19;
+            ctx.beginPath();
+            ctx.arc(0, 0, 1.36, 0, Math.PI * 2);
+            ctx.stroke();
+            for (let i = 0; i < (low ? 2 : 3); i++) {
+                const x = -reach + 0.54 * i;
+                const y = (i % 2 ? -0.59 : 0.38) + flutter;
+                ctx.fillStyle = '#087750';
+                ctx.beginPath();
+                ctx.arc(x, y, 0.17 + i * 0.07, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = 0.13;
+                ctx.stroke();
+                ctx.fillStyle = '#daffbc';
+                ctx.fillRect(x - 0.03, y - 0.14, 0.13, 0.13);
+            }
+            break;
+        case 'bounce':
+            for (const side of [-1, 1]) {
+                ctx.beginPath();
+                ctx.moveTo(0.72, side * 0.83);
+                ctx.quadraticCurveTo(0.12, side * 2.05, -reach * 0.7, side * 1.52);
+                ctx.lineWidth = 0.38;
+                ctx.strokeStyle = '#fa529a';
+                ctx.stroke();
+                ctx.lineWidth = 0.14;
+                ctx.strokeStyle = '#ffe282';
+                ctx.stroke();
+            }
+            break;
+        case 'scatter':
+            for (const side of [-1, 1]) {
+                const y = side * (1.52 + flutter);
+                flightStar(ctx, -0.87, y, 0.54, '#ff990a');
+                flightStar(ctx, -0.87, y, 0.29, '#fff6ad');
+            }
+            break;
+        case 'wind':
+            flightBlade(ctx, -0.7, 0, -reach, flutter, 0.36, '#199f9c', '#92fff1');
+            break;
+        case 'prism':
+            for (let i = 0; i < PRISM_BANDS.length; i++) {
+                const y = (i - 2.5) * 0.26;
+                flightBlade(ctx, -0.7, y, -reach + Math.abs(y), y + flutter, 0.13,
+                    PRISM_BANDS[i], PRISM_BANDS[i]);
+            }
+            break;
+        default:
+            // 纯强击和连发同样保留方向感，不借用其他元素的颜色。
+            flightBlade(ctx, -0.65, 0, -reach, 0, 0.44, '#b48249', '#fff3ce');
+            if (high) flightStar(ctx, -reach, 0, 0.22, '#fff2b0');
+    }
+}
+
 /**
  * 在给定 2D Context 上绘制单枚统一单引擎复合弹珠/子弹（支持实时动态战斗帧 & 静态离屏图标）
  * 球体本体 100% 委托 `drawUnifiedOrb`（亮金锻造环 + 高饱和多元素琉璃核心 + 世界锁光），
@@ -1680,8 +1929,10 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     const t = animated ? time : 0.42;
     const orbTier = opts.tier || resolveMarbleTier(recipe || {});
     const orbElements = _buildCompositeElements(p, recipe);
-    if (!orbElements.length && p.maxRefineRank > 0) {
-        const form = Object.keys(p.refinedForms).find(key => p.refinedForms[key] === p.maxRefineRank);
+    const form = p.maxRefineRank > 0
+        ? Object.keys(p.refinedForms).find(key => p.refinedForms[key] === p.maxRefineRank)
+        : null;
+    if (!orbElements.length && form) {
         orbElements.push({ key: TRANSCENDENT_MARBLE_FORM_TYPE[form], weight: 1 });
     }
     if (!orbElements.length && p.multicast) orbElements.push({ key: 'overcharge', weight: 1 });
@@ -1700,6 +1951,9 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     // @perf-impact: 低档关闭所有模糊，中高档限制发光宽度，保留元素主轮廓。
     const blurCap = quality === 'low' ? 0 : Math.min(quality === 'medium' ? 1.5 : 4, r * 0.32);
     const clipScale = compact ? 1.35 : highDetail ? 1.85 : 1.60;
+    if (opts.combat && !compact) {
+        drawFlightSilhouette(ctx, p, form, r, angle, t, highDetail, quality);
+    }
     ctx.beginPath();
     ctx.arc(0, 0, r * clipScale, 0, Math.PI * 2);
     ctx.clip();

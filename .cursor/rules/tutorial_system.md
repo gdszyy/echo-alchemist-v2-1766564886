@@ -53,23 +53,23 @@
 ## 5. 对外接口 (API)
 - `tutorial_checkAndStart()`：在游戏初始化（`sys_loadSaveData` 后）调用，检查是否需要启动教程。
 - `tutorial_start()`：启动教程（从第一步开始）。**仅供可取消的初始化调度调用**，不应直接由 UI 按钮调用；非 `meta` 或已完成状态必须拒绝启动。
-- `tutorial_restartFromHome()`：**主页「重新开始教程」按钮的专属入口**。先清理当前会话、重置 `tutorialCompleted`、切换到 `meta`，再在下一次绘制启动；重复点击只保留最后一次调度。
-- `tutorial_end()`：只结束会话并清理 pending 启动、步骤监听与 DOM，不写完成状态。
-- `tutorial_complete()`：正常完成和跳过共用的唯一幂等持久化入口。
+- `tutorial_restartFromHome()`：仅在首页设置中启动五步演示。先记录 `_onboardingDemoSnapshot`，再开启 `_isOnboardingReplay`。演示保留在首页，使用独立弹匣和遗物选择，不进入正式开局、发奖或结算流程。
+- `tutorial_end()`：清理待启动任务、监听与界面。演示退出时还原原账户、局外货币和战役引用，释放快照；正式续局只读，不用旧快照覆盖更新的存档。
+- `tutorial_complete()`：原教程的幂等持久化入口。演示完成、跳过、关闭或返回首页只清理会话，不改写完成标志。
 - `tutorial_nextStep()`：前进到下一步。
-- `tutorial_skipAll()`：通过 `tutorial_complete()` 跳过教程并标记为已完成。
+- `tutorial_skipAll()`：通过 `tutorial_complete()` 跳过当前教程，演示不记完成。
 
 ## 6. 注意事项与修改规范
-- **重开教程入口唯一性**：重开教程的入口**仅在主页（`#phase-meta`）**提供，即主页底部的「重新开始教程」按钮。不在暂停菜单、设置面板或其他局内界面提供此入口，避免在局内状态下重开教程导致流程断裂。
-- **主页按钮调用规范**：主页按钮应调用 `tutorial_restartFromHome()`，而非直接调用 `tutorial_start()`。
-- **首页教学位置**：两条首页提示共用插在真实开始按钮前、宽度最多 310px 的文流卡片。离开首页时，卡片及其控件随首页容器隐藏，返回同一步时复用同一张卡片。首页两步的遮罩、高亮始终隐藏。进入遗物步骤时原卡移回 `body`。
+- **重开教程入口边界**：重开教程入口仅限**从首页打开的设置面板**（`pause-home-only`）；战斗、工坊及其他局内暂停菜单不提供该入口。重玩采用隔离无经济结算的演示会话，严禁覆盖正式续局、局外货币、永久升级、解锁标志或战役世界。
+- **设置按钮调用规范**：首页设置按钮调用 `tutorial_restartFromHome()`，不得调用正式开局或清档方法。演示沿用五个步骤 ID，操作只推进演示，不绑定真实开始按钮。
+- **原教程首页提示**：前两步使用真实开始按钮前的文流卡片；该布局不适用于隔离演示。
 - **启动竞态**：禁止使用未持有句柄的固定 800ms/400ms `setTimeout`。初始化与重开均由 `_tutorial_scheduleStart()` 安排到下一次绘制，并由 `_tutorial_cancelPendingStart()` 统一取消。
 - **设备文案**：遗物卡在桌面是单击确认；`(pointer: coarse)` 设备是首次轻触预览、再次轻触确认。步骤内容允许使用函数按设备生成 HTML，不得用同一条“两次点击”文案覆盖桌面。
 - 研磨教学使用台面的真实落点标记和「投下 3 枚」按钮。点击盘面选位后玩家仍可打开编辑器，只有明确投下才能启动弹珠。首发教学需为弹膛、供弹轨、符文槽和实际瞄准留出空间。
 - **修改步骤文本**：修改 `tutorial_system.js` 顶部的 `TUTORIAL_STEPS` 数组；动态内容由 `_tutorial_resolveContent()` 解析。
 - **新增高亮目标**：确保目标元素在对应阶段是可见的（`display !== 'none'` 且 `opacity > 0`），否则高亮框可能定位失败。
 - **清理监听器**：步骤切换或教程结束时，必须调用 `_tutorial_cleanupListeners()`，防止内存泄漏或多次触发。
-- **旧存档兼容**：已有存档缺少 `tutorialCompleted` 时，`sys_loadSaveData()` 会补为 `true`；全新无存档实例保持未完成并启动教程。教程模块不得自行把旧存档回退成未完成。
+- **旧存档兼容**：账号分流由 `sys_loadSaveData()` 在合并前判定，标准首局使用独立的 `onboardingRun`。重玩不重置 `tutorialCompleted`，不改变 `onboarding` 或正式局资格。
 
 ## 7. 验证
 

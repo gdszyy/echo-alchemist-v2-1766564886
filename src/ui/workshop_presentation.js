@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { workshopMarbleDisplay } from '../workshop_flow.js';
+import { getAttrMeta } from './bullet_card.js';
 
 const CAPTURE_STEPS = 42;
 const NUMBERS = ['①', '②', '③'];
@@ -131,14 +132,30 @@ export const workshop_presentation_system = {
         this.workshopState.presentation = { ...this.workshopState.presentation, gains };
     },
 
+    workshop_liveEssenceSummary() {
+        const totals = new Map();
+        for (const session of this.gatheringSessions || []) {
+            for (const [key, amount] of Object.entries(attributeCounts(session.collected))) {
+                if (key === 'white' || key === 'normal' || amount <= 0) continue;
+                totals.set(key, (totals.get(key) || 0) + amount);
+            }
+        }
+        return [...totals].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([key, amount]) => {
+            const { short, color } = getAttrMeta(key);
+            return { key, short, color, amount };
+        });
+    },
+
     workshop_updatePresentation() {
         const state = this.workshopState;
         if (!this._workshopUsesGuides || state?.status !== 'launched') return;
         this._workshopLiveGains ??= new WeakMap();
+        let changed = false;
         for (const session of this.gatheringSessions || []) {
             const counts = attributeCounts(session.collected);
             const last = this._workshopLiveGains.get(session) || { counts: {}, multicast: 0 };
             const gains = Object.keys(counts).filter(key => counts[key] > (last.counts[key] || 0));
+            changed ||= gains.length > 0 || Object.keys(last.counts).some(key => counts[key] !== last.counts[key]);
             if (gains.length || session.multicast > last.multicast) {
                 const gained = gains.map(key => `${workshopMarbleDisplay(key).attributeName}+${counts[key] - (last.counts[key] || 0)}`);
                 if (session.multicast > last.multicast) gained.push(`连射+${session.multicast - last.multicast}`);
@@ -148,6 +165,16 @@ export const workshop_presentation_system = {
             this._workshopLiveGains.set(session, { counts, multicast: session.multicast });
         }
         const indicator = document.querySelector('[data-workshop-contact]');
+        const xp = document.querySelector('[data-workshop-live-xp]');
+        if (xp && (changed || !xp.hasChildNodes())) {
+            const chips = this.workshop_liveEssenceSummary().map(({ short, color, amount }) => {
+                const chip = document.createElement('b');
+                chip.style.setProperty('--xp-color', color);
+                chip.textContent = `${short}+${amount}`;
+                return chip;
+            });
+            xp.replaceChildren(chips.length ? '经验' : '经验 0', ...chips);
+        }
         if (indicator && this._workshopGainFeedback) {
             indicator.textContent = this.workshop_contactFeedback();
         }

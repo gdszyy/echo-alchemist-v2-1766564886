@@ -66,9 +66,11 @@ function contactText(contact) {
 }
 
 function getReadyContent(game, state) {
+    const growth = !state.regrind && !state.ammoFusionSealed && !game._isTutorialRun
+        && game.workshopRun?.baseMagazine?.length === 3;
     const guidance = `
         <div class="workshop-guide" role="group" aria-label="选择投放位置">
-            <strong>点钉盘选投放位置 · 下落时可微调倾台</strong>
+            <strong>${growth ? '提炼属性经验 · 拖动选落点，碰钉后注入主力弹' : '点钉盘选投放位置 · 下落时可微调倾台'}</strong>
         </div>`;
     const materials = state.marbleTypes.map((type, index) => {
         const display = workshopMarbleDisplay(type);
@@ -300,7 +302,10 @@ export const workshop_regrind_hud = {
             hud.replaceChildren();
             if (!bar) return;
             bar.dataset.status = status;
-            bar.innerHTML = `<span data-workshop-contact role="status">${safe(this.workshop_contactFeedback())}</span>
+            bar.innerHTML = `<span class="workshop-flight-readout">
+                    <span data-workshop-contact role="status">${safe(this.workshop_contactFeedback())}</span>
+                    <span class="workshop-live-xp" data-workshop-live-xp></span>
+                </span>
                 ${button('speed', this._workshopPlayback === 'fast' ? '0.7×' : '快进 3×', { value: 'fast', pressed: this._workshopPlayback === 'fast' })}
                 ${button('pause', this._workshopPlaybackPaused ? '继续' : '暂停', { pressed: !!this._workshopPlaybackPaused })}
                 ${button('skip', '跳过')}`;

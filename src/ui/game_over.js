@@ -25,23 +25,30 @@ import { playRunFinaleCeremony } from './ceremony_director.js';
 import { formatObservationLog, ENDING_DEFINITIONS, hasAllFiveAnchorClues } from '../data/narrative_fragments.js';
 import { ensureNarrativeProgress } from '../campaign/eca_companion.js';
 import { buildCampaignCrossEraSettlement, isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
-import { getMetaProgressionDisclosure, shouldShowMetaProgression } from './progressive_disclosure.js';
+import {
+    getMetaProgressionDisclosure, shouldShowMetaProgression, isOnboardingActive, hasSeenFeatureTip, markFeatureTipSeen,
+} from './progressive_disclosure.js';
+import { ONBOARDING_COPY } from '../data/progression_manifest.js';
+import { onboardingDirector } from '../systems/onboarding_director.js';
 import { renderCrossEraCutscene } from './cross_era_cutscene_ui.js';
 
 // ==================== Boss 元数据（用于节点图标注） ====================
+const BOSS_MARK = `<svg class="report-boss-mark" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2">
+    <path d="m2 4 5 5 5-6 5 6 5-5-2 12-8 6-8-6zM7 13l3 2m7-2-3 2"/>
+</svg>`;
 const BOSS_META = {
     // Mini-Boss
-    ignis:    { name: '炎核', icon: '🔥', color: '#f97316', isBig: false },
-    glacies:  { name: '冰晶', icon: '❄️', color: '#06b6d4', isBig: false },
-    mikro:    { name: '微核', icon: '⚡', color: '#c084fc', isBig: false },
-    devourer: { name: '噬界', icon: '🌑', color: '#6b7280', isBig: false },
+    ignis:    { name: '炎核', color: '#f97316', isBig: false },
+    glacies:  { name: '冰晶', color: '#06b6d4', isBig: false },
+    mikro:    { name: '微核', color: '#c084fc', isBig: false },
+    devourer: { name: '噬界', color: '#6b7280', isBig: false },
     // Big-Boss
-    viridis:  { name: '翠毒', icon: '☠️', color: '#22c55e', isBig: true },
-    tesla:    { name: '雷皇', icon: '⚡', color: '#a855f7', isBig: true },
-    chimera:  { name: '奇美拉', icon: '🐉', color: '#ef4444', isBig: true },
-    custos:   { name: '库斯托斯', icon: '🛡️', color: '#f59e0b', isBig: true },
-    ouroboros:{ name: '衔尾蛇', icon: '🐍', color: '#f59e0b', isBig: true },
-    arche:    { name: '阿刻', icon: '💠', color: '#e879f9', isBig: true },
+    viridis:  { name: '翠毒', color: '#22c55e', isBig: true },
+    tesla:    { name: '雷皇', color: '#a855f7', isBig: true },
+    chimera:  { name: '奇美拉', color: '#ef4444', isBig: true },
+    custos:   { name: '库斯托斯', color: '#f59e0b', isBig: true },
+    ouroboros:{ name: '衔尾蛇', color: '#f59e0b', isBig: true },
+    arche:    { name: '阿刻', color: '#e879f9', isBig: true },
 };
 
 // Keyboard ownership belongs to the mounted report, not the campaign save.
@@ -176,6 +183,25 @@ export const game_over_mixin = {
             || this._gameover_collectSnapshot();
         // 渲染页面
         this._gameover_render(snapshot);
+        // A failed settlement stays pending until retry. The receipt normally counted this run already.
+        if (this.phase !== 'gameover' || snapshot.elementRuneSettlement === null || !isOnboardingActive(this)) return;
+        this.onboarding_markRunCompleted?.(this._runId);
+        const body = ONBOARDING_COPY.first_gameover;
+        if (this.round < 5) {
+            onboardingDirector.mount(this)?.showUnlockPlaque({ id: 'first_gameover', title: '首次结算', body });
+        } else if (typeof document !== 'undefined' && !hasSeenFeatureTip(this, 'onboarding:first_gameover')) {
+            // The director stops round guidance at R5. Keep the same farewell inside the report.
+            const report = document.querySelector('#gameover-content .alch-scroll-list');
+            if (!report) return;
+            markFeatureTipSeen(this, 'onboarding:first_gameover', { persist: false });
+            const plaque = document.createElement('aside');
+            plaque.className = 'alch-onboard-plaque';
+            plaque.setAttribute('role', 'status');
+            plaque.style.position = 'static';
+            plaque.textContent = body;
+            report.prepend(plaque);
+            setTimeout(() => plaque.remove(), 2500);
+        }
     },
 
     _gameover_renderCampaignEndings(snapshot) {
@@ -341,15 +367,15 @@ export const game_over_mixin = {
                 </div>
                 <div class="alch-shell-tabs gap-1.5" role="tablist" aria-label="结算详情分页">
                     <button type="button" role="tab" data-go-tab="overview" aria-selected="${activeTab === 'overview'}"
-                            class="px-3 py-1.5 text-xs font-bold border transition-colors">
+                            class="alch-btn is-tab">
                         总览与历程
                     </button>
                     <button type="button" role="tab" data-go-tab="loadout" aria-selected="${activeTab === 'loadout'}"
-                            class="px-3 py-1.5 text-xs font-bold border transition-colors">
+                            class="alch-btn is-tab">
                         遗物与符文 (${relics.length + runesGained.length})
                     </button>
                     <button type="button" role="tab" data-go-tab="ammo" aria-selected="${activeTab === 'ammo'}"
-                            class="px-3 py-1.5 text-xs font-bold border transition-colors">
+                            class="alch-btn is-tab">
                         末轮弹药 (${terminalAmmo.length})
                     </button>
                 </div>
@@ -451,7 +477,7 @@ export const game_over_mixin = {
         if (snapshot.isCampaignArcheVictory) {
             return `
             <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#544326]" style="background:#0c0e17;">
-                <h1 class="text-lg font-bold tracking-wider" style="color:#f4c856;">🏆 战役胜利</h1>
+                <h1 class="alch-display">战役胜利</h1>
                 <p class="mt-1 px-2 py-1 text-xs border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">你在零号实验室击败了阿刻。</p>
             </div>
             `;
@@ -459,7 +485,7 @@ export const game_over_mixin = {
         if (snapshot.standardVictory) {
             return `
             <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#544326]" style="background:#0c0e17;">
-                <h1 class="text-lg font-bold tracking-wider" style="color:#f4c856;">🏆 炼金大成 · 标准局通关</h1>
+                <h1 class="alch-display">炼金大成 · 标准局通关</h1>
                 <p class="mt-1 px-2 py-1 text-xs border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">你已征服全部 4 个章节（20 回合）并斩杀终局首领！</p>
             </div>
             `;
@@ -467,7 +493,7 @@ export const game_over_mixin = {
         if (snapshot.tutorialVictory) {
             return `
             <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#544326]" style="background:#0c0e17;">
-                <h1 class="text-lg font-bold tracking-wider" style="color:#f4c856;">⚡ 试炼通关 · 第一章达成</h1>
+                <h1 class="alch-display">试炼通关 · 第一章达成</h1>
                 <p class="mt-1 px-2 py-1 text-xs border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">你已击败首领，完成第一章炼金试炼。</p>
             </div>
             `;
@@ -477,7 +503,7 @@ export const game_over_mixin = {
         const cause = breach ? `第 ${totalRounds} 回合，${lane}${breach.name}越过了防线。` : `止步第 ${totalRounds} 回合`;
         return `
         <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#9e4b4b]" style="background:#0c0e17;">
-            <h1 class="text-lg font-bold tracking-wider" style="color:#fba494;">💀 防线失守</h1>
+            <h1 class="alch-display">防线失守</h1>
             <p class="mt-1 px-2 py-1 text-xs border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">${cause}</p>
             ${snapshot.pityRuneName ? `<p class="mt-1 text-xs" style="color:#cbd3dc;">首领越线补偿 · ${snapshot.pityRuneName}已收入本局背包。</p>` : ''}
         </div>
@@ -521,17 +547,17 @@ export const game_over_mixin = {
                 const isFirst = rowIdx === 0 && nodeIdx === 0;
 
                 if (node.boss) {
-                    const meta = BOSS_META[node.boss.bossId] || { name: node.boss.bossName || '首领', icon: '👹', color: '#ef4444', isBig: false };
+                    const meta = BOSS_META[node.boss.bossId] || { name: node.boss.bossName || '首领', color: '#ef4444', isBig: false };
                     const sizeClass = meta.isBig ? 'w-11 h-11 text-lg' : 'w-9 h-9 text-base';
                     return `
                     <div class="gameover-node flex flex-col items-center gap-1 relative">
                         <div class="gameover-node-boss ${sizeClass} flex items-center justify-center cursor-default"
                              style="background: ${meta.color}22; border: 2px solid ${meta.color}; box-shadow: 0 0 10px ${meta.color}44;"
                              title="第 ${node.round} 回合：${meta.name}">
-                            <span>${meta.icon}</span>
+                            ${BOSS_MARK}
                             ${isLast ? `<span class="gameover-node-dot absolute -top-1 -right-1 ${endColor}" aria-label="第 ${node.round} 回合 · ${endLabel}" title="${endLabel}"></span>` : ''}
                         </div>
-                        <span class="text-[11px] font-bold" style="color: ${meta.color};">${meta.name}</span>
+                        <span class="text-[11px] font-bold" style="color: #f5e2b0;">${meta.name}</span>
                         <span class="text-[11px]" style="color: #cbd3dc;">第${node.round}回合</span>
                     </div>
                     `;
@@ -576,11 +602,11 @@ export const game_over_mixin = {
                         <span class="text-[11px]" style="color:#cbd3dc;">普通回合</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <div class="w-3.5 h-3.5 border border-orange-500 flex items-center justify-center text-[11px]" style="background:rgba(249,115,22,0.2);">👹</div>
+                        <div class="w-3.5 h-3.5 border border-orange-500 flex items-center justify-center text-[11px]" style="background:rgba(249,115,22,0.2);">${BOSS_MARK}</div>
                         <span class="text-[11px]" style="color:#cbd3dc;">小首领</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <div class="w-4 h-4 border-2 border-red-500 flex items-center justify-center text-[11px]" style="background:rgba(239,68,68,0.2);">👹</div>
+                        <div class="w-4 h-4 border-2 border-red-500 flex items-center justify-center text-[11px]" style="background:rgba(239,68,68,0.2);">${BOSS_MARK}</div>
                         <span class="text-[11px]" style="color:#cbd3dc;">大首领</span>
                     </div>
                     <div class="flex items-center gap-1.5">
@@ -709,7 +735,7 @@ export const game_over_mixin = {
         return `
         <section class="gameover-section mb-4">
             <div class="gameover-section-title flex items-center gap-2 mb-2">
-                <div class="w-1 h-4" style="background:#4ec796;"></div>
+                <div class="w-1 h-4" style="background:var(--alch-brass-highlight);"></div>
                 <span class="text-xs font-bold tracking-widest" style="color:#f3dfaa;">本局收获</span>
             </div>
             <div class="gameover-converter alch-riveted-panel" role="group" aria-label="碎片结算：局内碎片转为局外符文碎片">
@@ -781,27 +807,25 @@ export const game_over_mixin = {
             <section class="gameover-buttons alch-shell-footer px-3 py-3 border-t border-[#544326] flex flex-col gap-2" style="background:#0c0e17;">
                 <p role="status" class="text-xs" style="color:#f0f3f5;">奖励保存失败。请恢复浏览器存储空间，然后重试结算。</p>
                 <button onclick="game.gameover_retrySettlement()"
-                        class="w-full py-3 font-bold text-sm border"
-                        data-primary-action style="background:var(--ea-cta-primary-bg);border-color:var(--ea-cta-primary-border);color:var(--ea-cta-primary-text);">
+                    class="alch-btn is-primary w-full" data-primary-action>
                     重试结算
                 </button>
             </section>`;
         }
         const endlessBtn = standardVictory ? `
             <button onclick="game.gameover_continueEndless()"
-                    class="w-full py-2.5 font-bold text-xs tracking-wider border"
-                    style="background:#102a22;border-color:#4ec796;color:#f0f3f5;">
-                ♾️ 继续无尽炼金（第 21 回合起）
+                class="alch-btn is-secondary w-full">
+                继续无尽炼金（第 21 回合起）
             </button>` : '';
         return `
         <section class="gameover-buttons alch-shell-footer">
             ${endlessBtn}
             <div class="gameover-actions">
-                <button type="button" onclick="game.gameover_playAgain()" data-primary-action>再次炼成</button>
+                <button type="button" onclick="game.gameover_playAgain()" class="alch-btn is-primary" data-primary-action>再次炼成</button>
                 ${allowMetaStore && shouldShowMetaProgression(this)
-                    ? '<button type="button" onclick="game.gameover_goToShop()">工坊商店</button>'
+                    ? '<button type="button" class="alch-btn is-secondary" onclick="game.gameover_goToShop()">工坊商店</button>'
                     : ''}
-                <button type="button" onclick="game.gameover_goHome()">返回圣所</button>
+                <button type="button" class="alch-btn is-secondary" onclick="game.gameover_goHome()">返回圣所</button>
             </div>
         </section>
         `;

@@ -1,219 +1,135 @@
-/* =============================================================================
- * src/styles/workshop_hall_diegetic.css
- * 炼金圆桌（工坊大厅）· Diegetic 圆桌材质与浮雕层 — Ver 17.0 B3 1 号标杆页重做
- * -----------------------------------------------------------------------------
- * 本版核心变更（对着用户实机反馈逐条落地）：
- *   1. 舞台不再有实色暗石壁底 / 不再 390x844 等比缩放 —— 只有一层「由下至上渐透」暗纱，
- *      让上方真实战斗画布（敌人 / 网格 / 地牢纹理）透过暗纱自然隐现。
- *   2. 中景改用 scripts/make_workshop_table_cutout.py 从 9:16 写实底图无损抠出的
- *      workshop_table_cutout.png（顶部暗穹顶 / 底部纯黑死区柔和透明，器物 100% 饱和）。
- *   3. 三块冗余铭牌条 + 两段确认条 + 旅商空席 + 假双抽屉 全部删除；
- *      改为直接点器物本体 + 3–4 字 3D 透视悬浮短名 + 点选高光 + 240ms 推进转场。
- *   4. 旅商到访落在右侧远景拱窗（半身剪影 + 暖烛光边缘融合）；未到访时窗边自然空着。
- *
- * 职责分工（严格不重叠）：
- *   · src/ui/workshop_hall_ui.js 注入 <style>  -> 只负责几何布局（position/size/display/flex）
- *   · 本文件                                  -> 只负责外观材质（background/box-shadow/filter/字体/动效/伪元素）
- *   · 所有选择器一律 `#normal-workshop-dispatch-overlay` 前缀，绝不外泄
- *
- * 硬红线（零容忍）：
- *   R1 零 Unicode Emoji      -> 全部由内联 SVG（.awh-ico）承担
- *   R2 零塑料半透明黑框      -> 结构块一律实体材质（木/铁/铜/羊皮纸）
- *   R3 零 1px 霓虹青/蓝胶囊   -> 圆形一律 SVG <circle> 或 clip-path（overlay 有 border-radius:0 !important）
- *   R4 零底层战斗穿帮        -> 上方透出是**设计意图**；下方渐透蒙层压到 0.96 保证读数对比度
- * ========================================================================== */
-
+/* 炼金圆桌 · 整幅绘景和热区共享中心裁切，其余界面只依赖安全区。 */
 #normal-workshop-dispatch-overlay {
-    /* ---- 色板（与 diegetic_tokens.css 的 --alch-* 同源，此处给出短别名） ---- */
-    --awh-walnut-deep: var(--alch-walnut-0, #0b0705);
-    --awh-walnut: var(--alch-walnut-2, #241711);
-    --awh-walnut-lit: var(--alch-walnut-4, #4e3122);
-    --awh-walnut-edge: var(--alch-walnut-6, #87593a);
-    --awh-brass-deep: var(--alch-brass-etch, #1c1206);
-    --awh-brass: var(--alch-brass-mid, #9a7433);
-    --awh-brass-lit: var(--alch-brass-lit, #c8a04a);
+    --awh-serif: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
+    --awh-rivet: radial-gradient(circle at 42% 32%, #f7df9d, #996837 35%, #3c2616 58%, #100c09 68%, transparent 74%);
+    --awh-cut: polygon(0 7px, 7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px),
+                       calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px));
     --awh-brass-gleam: var(--alch-brass-gleam, #eed58c);
-    --awh-iron: var(--alch-iron-2, #1b2029);
-    --awh-iron-lit: var(--alch-iron-5, #55617a);
     --awh-ember: var(--alch-ember, #ff8c24);
-    --awh-ember-core: var(--alch-ember-core, #fff0a8);
-    --awh-elixir: var(--alch-elixir, #28c948);
     --awh-elixir-hi: var(--alch-elixir-hi, #7ef58a);
     --awh-arcane: var(--alch-arcane, #b06ad8);
-    --awh-wax: var(--alch-wax-red, #7a1f1c);
-    --awh-wax-lit: var(--alch-wax-red-hi, #b33a2e);
-    --awh-parch: var(--alch-parch-1, #e8d9b5);
-    --awh-ink: var(--alch-ink-brown, #2a1c10);
-    --awh-text: var(--alch-text-on-stone, #e6edf7);
-    --awh-text-dim: var(--alch-text-on-stone-dim, #c3cedd);
-    --awh-gold-text: var(--alch-text-on-brass-etch, #fbe7b8);
 
     /* 底图路径（相对本样式表） */
     --awh-img-hero: url('../../assets/pixel-production/workshop_roundtable_hero_9x16.png');
     --awh-img-cutout: url('../../assets/pixel-production/workshop_table_cutout.png');
-    --awh-img-title: url('../../assets/ui/banners/round_title_panel_9s.png');
-    --awh-img-threat: url('../../assets/ui/banners/round_threat_plate_9s.png');
     --awh-img-parch: url('../../assets/ui/panels/truth_book_bg_9s.png');
-
-    color: var(--awh-text);
+    background-color: #0b0e15;
+    isolation: isolate;
+}
+#normal-workshop-dispatch-overlay,
+#normal-workshop-dispatch-overlay * {
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    image-rendering: auto !important;
 }
 
-/* ---------------------------------------------------------------------------
- * 0. 舞台外环境（PC / 超宽视口）：写实底图重度虚化压暗，仍不是实色黑
- * ------------------------------------------------------------------------ */
-#normal-workshop-dispatch-overlay .awh-ambient {
-    /* [用户实机反馈] 这个全屏模糊底图把底层 #gameCanvas 战斗画布与敌人完全遮死，
-     * 现彻底隐藏（display:none），让真实战斗场景直接透出渐变暗纱。
-     * 下面几行保留为 PC/超宽视口的降级素材声明（若未来需要回退可直接去掉 display）。 */
-    display: none !important;
-    background-color: rgba(5, 5, 10, 0.55);
+#normal-workshop-dispatch-overlay .awh-stage {
+    background-color: #0b0e15;
     background-image: var(--awh-img-hero);
     background-size: cover;
-    background-position: center 62%;
+    background-position: center;
     background-repeat: no-repeat;
-    filter: blur(34px) brightness(0.22) saturate(0.55);
-    transform: scale(1.06);
-    opacity: 0.9;
+    box-shadow: 0 0 32px #060609;
+}
+@media (min-width: 541px) {
+    #normal-workshop-dispatch-overlay .awh-ambient {
+        background: #0b0e15 var(--awh-img-hero) center 60% / cover no-repeat;
+        filter: blur(32px) brightness(.36) saturate(.7);
+    }
+}
+#normal-workshop-dispatch-overlay .awh-stage[data-awh-mode='mode-sprite'] .awh-table-cutout {
+    position: absolute;
+    inset: 45.32% 0 auto;
+    aspect-ratio: 780 / 692;
+    background: var(--awh-img-cutout) center / contain no-repeat;
+}
+#normal-workshop-dispatch-overlay .awh-header {
+    filter: drop-shadow(0 3px 3px #080604b8);
 }
 
-/* ---------------------------------------------------------------------------
- * Z0 · 降级档（抠图解码失败才出现）程序化石室
- * ------------------------------------------------------------------------ */
-#normal-workshop-dispatch-overlay .awh-stage[data-awh-mode='mode-painted'] .awh-table-cutout {
-    opacity: 0;
-}
-
-#normal-workshop-dispatch-overlay .awh-stage[data-awh-mode='mode-painted'] .awh-backdrop-canvas {
-    opacity: 0.92;
-}
-
-/* ---------------------------------------------------------------------------
- * Z2 · 章节铭牌（round_title_panel_9s）：对称留白 + 光学居中
- * ------------------------------------------------------------------------ */
+/* 双层切角牌，背景铆钉与标题保持固定净空。 */
 #normal-workshop-dispatch-overlay .awh-title {
-    background-image: var(--awh-img-title);
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    background-position: center;
-    /* 装饰框版面中心与文字盒中心重合：不再用 padding-bottom 顶字 */
-    color: #f7e6bd;
-    font-family: var(--alch-font-display, var(--font-pixel, "Microsoft YaHei", serif));
-    font-size: 14.5px;
-    font-weight: 900;
-    letter-spacing: 0.03em;
-    line-height: 1.05;
-    text-shadow: 0 1px 0 #1c1206, 0 -1px 0 rgba(255, 233, 168, 0.32);
+    color: #f5e2b0;
+    background: linear-gradient(165deg, #f2d196, #5e3f20 48%, #b9955a 74%, #402610);
+    clip-path: var(--awh-cut);
 }
-
-/* --- 悬链 + 火漆铜印（圆形一律 SVG，规避 border-radius:0 !important） --- */
-#normal-workshop-dispatch-overlay .awh-seal-chain {
-    color: #46505f;
-    filter: drop-shadow(0 1px 0 #05070a);
-    opacity: 0.92;
-}
-
-#normal-workshop-dispatch-overlay .awh-seal-btn {
-    color: var(--awh-gold-text);
-}
-
-#normal-workshop-dispatch-overlay .awh-seal-btn .awh-seal-disc {
-    filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.75));
-    transition: filter 160ms ease;
-}
-
-#normal-workshop-dispatch-overlay .awh-seal-btn:hover .awh-seal-disc,
-#normal-workshop-dispatch-overlay .awh-seal-btn:focus-visible .awh-seal-disc {
-    filter: brightness(1.18) saturate(1.06) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.75));
-}
-
-#normal-workshop-dispatch-overlay .awh-seal-btn .awh-seal-label {
-    color: var(--awh-gold-text);
-    font-size: 12px;
-    font-weight: 900;
-    letter-spacing: 0.02em;
-    text-shadow: 0 1px 0 #1c1206, 0 -1px 0 rgba(255, 233, 168, 0.30);
-}
-
-/* --- Boss 威胁铭条：round_threat_plate_9s 背景板 --- */
-#normal-workshop-dispatch-overlay .awh-boss-strip {
-    background-image: var(--awh-img-threat);
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    background-position: center;
-    color: #ffd9cf;
-    font-size: 10.5px;
-    font-weight: 800;
-    letter-spacing: 0;
-    text-shadow: 0 1px 0 #000, 0 0 8px rgba(0, 0, 0, 0.85) !important;
-}
-
-#normal-workshop-dispatch-overlay .awh-boss-strip .awh-boss-text {
-    white-space: nowrap;
-    text-overflow: clip;
-    overflow: hidden;
-}
-
-#normal-workshop-dispatch-overlay .awh-boss-strip.is-imminent {
-    color: #ffe3da;
-    filter: brightness(1.06) saturate(1.22);
-}
-
-#normal-workshop-dispatch-overlay .awh-boss-strip .awh-ruby {
-    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8));
-}
-
-#normal-workshop-dispatch-overlay .awh-boss-strip.is-imminent .awh-ruby {
-    animation: awhRubyPulse 1.15s ease-in-out infinite;
-}
-
-/* --- 局内碎片：顶栏不可点的暗金宝石读数徽章（不再是左下角假抽屉按钮） --- */
-#normal-workshop-dispatch-overlay .awh-frag-pill {
+#normal-workshop-dispatch-overlay .awh-title::before {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    z-index: -1;
+    clip-path: var(--awh-cut);
     background:
-        radial-gradient(circle at 50% 22%, rgba(255, 214, 138, 0.16) 0%, rgba(255, 214, 138, 0) 62%),
-        linear-gradient(180deg, #2c1f0c 0%, #1a1207 58%, #120c06 100%);
-    border: 1px solid #6b4f22;
-    box-shadow:
-        inset 0 1px 0 #c8a04a,
-        inset 0 -2px 0 #0a0605,
-        inset 0 0 14px rgba(0, 0, 0, 0.7),
-        0 2px 8px rgba(0, 0, 0, 0.62);
-    color: var(--awh-brass-gleam);
+        var(--awh-rivet) left 6px center / 8px 8px no-repeat,
+        var(--awh-rivet) right 6px center / 8px 8px no-repeat,
+        linear-gradient(165deg, #383636, #211e1b 57%, #312925);
+    box-shadow: inset 0 0 0 1px #1c1008, inset 0 0 0 2px #725938, inset 0 0 9px #000;
 }
-
-#normal-workshop-dispatch-overlay .awh-frag-pill .awh-frag-crystal {
-    color: var(--awh-brass-lit);
-    filter: drop-shadow(0 1px 0 #3a2408);
+#normal-workshop-dispatch-overlay .awh-title span,
+#normal-workshop-dispatch-overlay .awh-seal-label,
+#normal-workshop-dispatch-overlay .awh-prop-name-3d {
+    font-family: var(--awh-serif) !important;
+    color: #f5e2b0 !important;
+    text-shadow: 0 2px 3px #000d !important;
+    font-weight: 900 !important;
 }
-
+#normal-workshop-dispatch-overlay .awh-title span {
+    flex: none;
+    font-size: clamp(16px, 5.1cqw, 22px);
+}
+#normal-workshop-dispatch-overlay .awh-seal-disc {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+#normal-workshop-dispatch-overlay .awh-seal-label {
+    z-index: 1;
+    font-size: 13px;
+}
+#normal-workshop-dispatch-overlay .awh-seal-chain .awh-ico {
+    color: #a08154;
+    filter: drop-shadow(1px 1px 1px #000);
+}
+#normal-workshop-dispatch-overlay .awh-boss-strip {
+    background: linear-gradient(#393634, #181715);
+    clip-path: var(--awh-cut);
+    box-shadow: inset 0 0 0 1px #9c815b, inset 0 0 0 3px #15120e;
+}
+#normal-workshop-dispatch-overlay .awh-boss-strip.is-imminent {
+    background: linear-gradient(#612e23, #311714);
+}
+#normal-workshop-dispatch-overlay .awh-boss-text {
+    color: #f6e6c7;
+    font-size: clamp(12px, 3.45cqw, 14px);
+    font-weight: 700;
+    text-shadow: 0 1px 1px #000 !important;
+}
+#normal-workshop-dispatch-overlay .awh-frag-pill {
+    border-radius: 20px !important;
+    border: 2px solid #a58656;
+    background: linear-gradient(#101116, #292420);
+    box-shadow: inset 0 0 0 2px #090806, 0 1px 0 #000;
+}
+#normal-workshop-dispatch-overlay .awh-frag-crystal {
+    filter: drop-shadow(1px 1px 1px #000);
+}
 #normal-workshop-dispatch-overlay .awh-frag-read {
-    color: #ffe9ae;
-    font-weight: 900;
-    letter-spacing: 0.02em;
-    /* 只留 1px 硬边，无 0 0 Npx 扩散光晕 */
-    text-shadow: 0 1px 0 #1c1206 !important;
+    font-weight: 800;
+    color: #ffe4a9;
 }
-
-/* --- NPC 便签：毛边做旧羊皮纸（truth_book_bg_9s 的纯纸面区取样） --- */
 #normal-workshop-dispatch-overlay .awh-whisper-strip {
-    /* 首帧兑底：纹理解码前先给不透明暖纸色，深褐墨 #2b1a06 对 #c7aa76 = 8.3:1 */
-    background-color: #c7aa76;
-    background-image: var(--awh-img-parch);
+    background-color: #e8d9b5;
+    background-image: linear-gradient(#e8d9b5ad, #e8d9b583), var(--awh-img-parch);
     background-position: 32% 42%;
     background-size: 300% 300%;
-    background-repeat: no-repeat;
-    /* [F-04] 墨色锁死 #2a1c10（= --alch-ink-brown / --alch-text-on-parch，on #dcc79c = 9.98:1） */
     color: #2a1c10;
-    /* 旧的 10px 太小：放大到 13.5px，行高 1.45，宽度自适应（几何层 max-width: 78%） */
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 700;
-    line-height: 1.45;
-    letter-spacing: 0.01em;
-    /* 活版字压痕（0 模糊硬边），不再使用 0 0 Npx 软光晕 */
-    text-shadow: var(--alch-ink-impact-shadow, 0 1px 0 rgba(255, 244, 214, 0.42));
-    /* 纸面落影全部 0 模糊，彻底取消半透明黑塑卡外晕（blur-radius = 0） */
-    box-shadow:
-        0 3px 0 rgba(4, 5, 10, 0.55),
-        inset 0 0 0 1px rgba(122, 84, 44, 0.30);
+    line-height: 1.42;
+    text-shadow: none !important;
+    box-shadow: inset 0 0 12px #74340d80;
     /* 毛边：不规则多边形裁切，消除“矩形 Web 卡片” */
     clip-path: polygon(1.4% 3%, 26% 0.6%, 52% 2.2%, 78% 0.2%, 98.6% 2.8%,
         99.4% 22%, 98.2% 48%, 99.6% 74%, 98.4% 97.4%,
@@ -222,9 +138,10 @@
 }
 
 #normal-workshop-dispatch-overlay .awh-whisper-nail {
-    color: #6d6350;
-    filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.7));
+    background: var(--awh-rivet) center / cover;
+    filter: drop-shadow(0 1px 1px #24160d);
 }
+
 
 /* --- 次级入口（弹药库 / 符文配置）：四角黄铜铆钉 + 暗铁斜切厚边 --- */
 #normal-workshop-dispatch-overlay .awh-vault-btn {
@@ -243,7 +160,7 @@
         inset 0 0 14px rgba(0, 0, 0, 0.72),
         0 3px 9px rgba(0, 0, 0, 0.68);
     color: #e8c273;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 800;
     letter-spacing: 0.02em;
     text-shadow: 0 1px 0 #1c1206;
@@ -260,24 +177,27 @@
     height: 13px;
 }
 
-/* ---------------------------------------------------------------------------
- * Z3 · 中景圆桌抠图 + 三件器物 / 旅商拱窗
- * ------------------------------------------------------------------------ */
-#normal-workshop-dispatch-overlay .awh-table-cutout {
-    /* 抠图只在下方做一点桌面落影，绝不加边框/黑膜（否则又成贴图卡片） */
-    filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.55));
-}
-
-/* 器物高光罩：悬停 / 键盘聚焦 / 点选发光三态共用 */
+/* 一圈黄铜反光沿器物上缘展开，聚焦时提亮。 */
 #normal-workshop-dispatch-overlay .awh-prop-glow {
-    background:
-        radial-gradient(60% 64% at 50% 54%,
-            rgba(255, 216, 140, 0.34) 0%,
-            rgba(255, 170, 70, 0.16) 46%,
-            rgba(255, 150, 60, 0) 74%),
-        radial-gradient(46% 44% at 50% 74%, var(--awh-accent, #c8a04a) 0%, rgba(0, 0, 0, 0) 72%);
-    mix-blend-mode: screen;
-    opacity: 0;
+    background: radial-gradient(ellipse closest-side, #ebac4238, transparent);
+}
+#normal-workshop-dispatch-overlay .awh-prop-btn:not(.is-seat-window) .awh-prop-name::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    width: 20cqw;
+    height: 16px;
+    background: radial-gradient(ellipse closest-side,
+        transparent 66%, #ffd87e66 76%, #fff2bc 81%, #ffcd6b80 89%, transparent);
+    opacity: .65;
+    filter: drop-shadow(0 0 3px #db871c);
+}
+#normal-workshop-dispatch-overlay .awh-prop-btn:is(:hover, :focus-visible, .is-awh-focus) .awh-prop-name::after {
+    opacity: 1;
+    transform: scale(1.09);
+}
+#normal-workshop-dispatch-overlay .awh-prop-btn.is-locked .awh-prop-name::after {
+    display: none;
 }
 
 #normal-workshop-dispatch-overlay .awh-prop-btn:hover .awh-prop-glow,
@@ -311,77 +231,77 @@
 
 #normal-workshop-dispatch-overlay .awh-prop-name-3d {
     position: relative;
-    font-family: var(--alch-font-display, var(--font-pixel, "Microsoft YaHei", serif));
-    font-size: 17px;
-    font-weight: 900;
-    letter-spacing: 0.14em;
-    text-indent: 0.14em;
-    /* 亮铜字面 + 干脆的 1–2px 硬边阴刻挤出（零模糊、零外光晕）。
-     * [hotfix] pixel_theme.css 的 `html.art-pixel body * { text-shadow: none !important }`
-     * 会把无 !important 的投影抹成 none，因此这里必须 !important。 */
-    color: #ffe9b0;
-    text-shadow:
-        0 1px 0 #8a5f1f,
-        0 2px 0 #5b3b0e !important;
+    font-size: clamp(15px, 4.35cqw, 20px) !important;
+    letter-spacing: .04em;
+    text-shadow: 0 1px 0 #714220, 0 2px 3px #000, 0 0 6px #110d08 !important;
     transform: rotateX(18deg) rotateY(var(--awh-tilt, 0deg));
     transform-origin: 50% 100%;
     animation: awhFloat3d 5.4s ease-in-out infinite;
     will-change: transform;
 }
 
-/* 文字下方的虚浮椭圆投影已按实机反馈拆除（不再垫模糊黑影，纯金属挤出） */
-
-/* 其余两席在聚光时把 3D 短名压暗（器物本体由 Canvas 氛围层的“掉光侧”负责） */
-#normal-workshop-dispatch-overlay .awh-stage[data-awh-focus]:not([data-awh-focus='']) .awh-prop-btn:not(.is-awh-focus) .awh-prop-name-3d {
-    filter: none;
+/* 行商悬章：像框裁圆，铭带和链条在裁切区之外。 */
+#normal-workshop-dispatch-overlay .is-seat-window {
+    filter: drop-shadow(0 3px 2px #080604b8);
 }
-
-/* --- 旅商到访：右侧远景石拱窗里的半身剪影 + 暖烛光边缘融合 --- */
+#normal-workshop-dispatch-overlay .is-seat-window .awh-seal-chain svg {
+    height: 15px;
+}
+#normal-workshop-dispatch-overlay .awh-stations:not(.is-grid-4) .is-seat-right {
+    top: 54.3%;
+}
+#normal-workshop-dispatch-overlay .awh-merchant-portrait {
+    clip-path: circle(50%);
+    background: linear-gradient(140deg, #ffe4a1, #866139 32%, #352311 62%, #d5ab68);
+    border-radius: 50% !important;
+    box-shadow: inset 0 0 0 2px #231709, inset 0 0 0 3px #e0c492;
+}
 #normal-workshop-dispatch-overlay .awh-merchant-portrait img {
-    /* 旅商立绘只用柔边椭圆蒙版，容器层再收一道（叠加后绝无矩形硬边） */
-    /* 已验收概念立绘本身就在拱窗暖烛侧逆光里：只轻微校色，不再压暗（否则读成一团黑） */
-    filter: sepia(0.12) saturate(1.02) brightness(0.96) contrast(1.06);
-    -webkit-mask-image: radial-gradient(ellipse 92% 96% at 50% 48%, #000 68%, rgba(0, 0, 0, 0.5) 88%, rgba(0, 0, 0, 0) 100%);
-    mask-image: radial-gradient(ellipse 92% 96% at 50% 48%, #000 68%, rgba(0, 0, 0, 0.5) 88%, rgba(0, 0, 0, 0) 100%);
+    clip-path: circle(42%);
 }
-
-/* 拱窗内侧暗角：让立绘长进石拱里，而不是一张贴上去的方图 */
 #normal-workshop-dispatch-overlay .awh-merchant-portrait::after {
-    content: '';
+    content: "";
     position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-        linear-gradient(180deg, rgba(4, 3, 7, 0.30) 0%, rgba(0, 0, 0, 0) 22%,
-            rgba(0, 0, 0, 0) 60%, rgba(4, 3, 7, 0.58) 100%);
+    inset: 6%;
+    border: 1px solid #29180f;
+    border-radius: 50% !important;
+    box-shadow: inset 0 0 0 1px #d1a361, inset 0 0 9px 3px #100b07;
 }
-
-#normal-workshop-dispatch-overlay .awh-merchant-candle {
-    background: radial-gradient(48% 64% at 50% 100%,
-        rgba(255, 198, 112, 0.55) 0%, rgba(255, 150, 60, 0.16) 48%, rgba(255, 150, 60, 0) 76%);
-    mix-blend-mode: screen;
-    animation: awhCandleFlicker 3.6s ease-in-out infinite;
+#normal-workshop-dispatch-overlay .is-seat-window .awh-prop-name {
+    padding: 3px 8px;
+    background: linear-gradient(#423732, #171617 70%, #261b14);
+    border-block: 1px solid #c5a164;
+    clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%);
 }
-
+#normal-workshop-dispatch-overlay .is-seat-window .awh-prop-name-3d,
+#normal-workshop-dispatch-overlay .is-seat-window .awh-lock-hint {
+    font-size: clamp(12px, 3.3cqw, 15px) !important;
+    letter-spacing: 0;
+    line-height: 1.25;
+    font-weight: 800;
+    transform: none;
+    animation: none;
+    color: #f5e2b0;
+}
+#normal-workshop-dispatch-overlay .is-seat-window:not(.is-locked) .awh-lock-hint::before {
+    content: "· ";
+}
 /* ---------------------------------------------------------------------------
  * [Ver 17.0 B3] 四席渐进锁定态
  * 默认全解锁（锁定表为空即不命中），仅 options.lockedStations /
  * game.workshopLockedStations 显式命中时出现。
- * 锁牌使用圆角暗铁，器物热区保持透明。
+ * 锁定条件保留在器物下方。
  * ------------------------------------------------------------------------ */
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-locked {
     cursor: not-allowed !important;
 }
 
-/* 器物本体在背景抠图里：用 backdrop-filter 就地灰阶压暗，绝不给按钮加黑框 */
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-locked::before {
-    content: '';
+    content: "";
     position: absolute;
-    inset: 2% 1%;
+    inset: 0;
+    background: radial-gradient(ellipse closest-side, #06060ac9, transparent);
     pointer-events: none;
-    background: rgba(6, 6, 10, 0.40);
-    -webkit-backdrop-filter: grayscale(0.9) brightness(0.52);
-    backdrop-filter: grayscale(0.9) brightness(0.52);
 }
 
 /* 3D 短名同步去饱和压暗（石刻锁定态的“掉光”侧） */
@@ -402,7 +322,7 @@
     padding: 1px 5px;
     background: var(--ea-iron-face);
     border: 1px solid var(--ea-iron-edge);
-    border-radius: 5px !important;
+    border-radius: 0;
     box-shadow: var(--ea-iron-shadow);
 }
 
@@ -427,7 +347,7 @@
     color: var(--ea-text-primary);
     background: var(--ea-stone-face);
     box-shadow: var(--ea-inset-shadow);
-    border-radius: 4px !important;
+    border-radius: 0;
     padding: 2px 5px;
     font-size: 12px;
     font-weight: 800;
@@ -436,63 +356,96 @@
     white-space: nowrap;
 }
 
-/* ---------------------------------------------------------------------------
- * Z4 · 底部唯一主操作：直接开战（统一暗黑炼金锻铜质感 + 火漆徽章）
- * ------------------------------------------------------------------------ */
-#normal-workshop-dispatch-overlay button.awh-skip-combat-btn::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background: var(--ea-jade-glaze) var(--ea-cta-primary-bg);
-    border: 2px solid var(--ea-cta-primary-border);
-    border-radius: 6px !important;
-    box-shadow: var(--ea-jade-shadow);
+/* 指令台：摘要与两枚铸造按钮共用一块锻铁底板。 */
+#normal-workshop-dispatch-overlay .awh-footer {
+    background:
+        var(--awh-rivet) left 5px top 5px / 7px 7px no-repeat,
+        var(--awh-rivet) right 5px top 5px / 7px 7px no-repeat,
+        var(--awh-rivet) left 5px bottom 5px / 6px 6px no-repeat,
+        var(--awh-rivet) right 5px bottom 5px / 6px 6px no-repeat,
+        linear-gradient(180deg, #1d2432 0%, #111620 100%);
+    border: 1px solid #715737;
+    border-top: 2px solid #9a7433;
+    box-shadow: inset 0 1px 0 #d9ae65, inset 0 0 0 3px #090b10, inset 0 0 0 4px #544535,
+                0 3px 0 #080608, 0 0 14px #000c;
 }
-#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:disabled::before {
-    background: var(--ea-iron-face);
-    border-color: var(--ea-iron-edge);
-    box-shadow: var(--ea-iron-shadow);
+#normal-workshop-dispatch-overlay .awh-footer .awh-supply {
+    background: none;
+    border: 0;
+    color: #f5e2b0;
+    font-size: clamp(12px, 3.6cqw, 16px);
+    line-height: 1.55;
+    font-weight: 700;
+    text-shadow: 0 2px 2px #000 !important;
 }
-#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:disabled :is(.awh-combat-text, .awh-combat-sub, .awh-ico) {
-    color: var(--ea-text-muted) !important;
+#normal-workshop-dispatch-overlay .awh-supply span {
+    flex: none;
 }
-#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:hover::before {
-    border-color: var(--ea-text-primary);
+#normal-workshop-dispatch-overlay .awh-footer button:is(.awh-skip-combat-btn, .forge-spend) {
+    border: 2px solid #6e562d !important;
+    border-image: none !important;
+    border-radius: 0 !important;
+    background: linear-gradient(180deg, #252d3d 0%, #171d28 100%) !important;
+    box-shadow: inset 0 1px 0 #858482, inset 0 -3px 0 #0b0c10, 0 2px 3px #000 !important;
+    color: #eef2f7 !important;
+    font-size: clamp(12px, 3.65cqw, 16px) !important;
+    font-weight: 800 !important;
+    text-shadow: 0 1px 1px #000 !important;
+    opacity: 1 !important;
 }
-#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:focus-visible {
-    outline: 2px dashed var(--alch-focus);
-    outline-offset: 2px;
+#normal-workshop-dispatch-overlay .awh-footer button.awh-skip-combat-btn[data-dispatch-skip-combat] {
+    background: linear-gradient(180deg, #e5be67 0%, #c6963a 55%, #9a6e22 100%) !important;
+    border-color: #946628 !important;
+    box-shadow: inset 0 2px 0 #f7df9d, inset 0 -3px 0 #6c4515, inset 0 0 0 4px #fdce7454,
+                0 2px 3px #000 !important;
+    color: #140d05 !important;
 }
-
-/* --- 火漆战书：暗红蜡封 + 黄铜交剑 --- */
+#normal-workshop-dispatch-overlay .awh-skip-copy {
+    color: #140d05 !important;
+    font-weight: 900 !important;
+    font-size: clamp(12px, 3.85cqw, 17px) !important;
+    text-shadow: 0 1px 0 #ffd88d8c !important;
+}
 #normal-workshop-dispatch-overlay .awh-wax-disc {
-    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.78));
-    transition: filter 160ms ease, transform 160ms ease;
+    filter: drop-shadow(1px 2px 1px #250808a6);
 }
-
-#normal-workshop-dispatch-overlay .awh-skip-combat-btn:hover .awh-wax-disc,
-#normal-workshop-dispatch-overlay .awh-skip-combat-btn:focus-visible .awh-wax-disc {
-    filter: brightness(1.16) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.78));
+#normal-workshop-dispatch-overlay .awh-footer button:disabled {
+    cursor: not-allowed;
+    filter: saturate(.32) brightness(.83);
 }
-
-#normal-workshop-dispatch-overlay .awh-skip-combat-btn:active .awh-wax-disc {
-    transform: scale(0.965);
+#normal-workshop-dispatch-overlay button:enabled:is(:hover, :focus-visible) {
+    filter: brightness(1.18) drop-shadow(0 0 4px #d29f4c80);
+    outline: none !important;
 }
-
-#normal-workshop-dispatch-overlay .awh-combat-text,
-#normal-workshop-dispatch-overlay .awh-combat-sub,
-#normal-workshop-dispatch-overlay .awh-skip-swords .awh-ico {
-    color: var(--ea-cta-primary-text);
-    font-weight: 800;
-    font-size: 16px;
-    line-height: 1.1;
-    text-shadow: none !important;
-    filter: none;
+#normal-workshop-dispatch-overlay .awh-footer button:enabled:active {
+    transform: translateY(2px);
 }
-#normal-workshop-dispatch-overlay .awh-combat-sub { font-size: 12px; }
-
+/* 解锁提示沿器物向下展开，避免把右侧锻造标签顶进行商的铭带。 */
+#normal-workshop-dispatch-overlay .awh-prop-btn.is-locked:not(.is-seat-window) .awh-prop-lock {
+    position: absolute;
+    top: calc(100% + 14px);
+    max-width: 100%;
+}
+#normal-workshop-dispatch-overlay .is-seat-window.is-locked .awh-prop-name {
+    flex-direction: column;
+    inset: auto calc(100% + 4px) 60% auto;
+    transform: none;
+    max-width: 36cqw;
+}
+#normal-workshop-dispatch-overlay .awh-prop-btn.is-locked .awh-lock-hint {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+@media (max-aspect-ratio: 9/20) {
+    #normal-workshop-dispatch-overlay .awh-stations .is-seat-window .awh-prop-name {
+        margin-left: -4cqw;
+    }
+}
+@media (max-height: 740px) {
+    #normal-workshop-dispatch-overlay .awh-header .awh-lower-row { margin-top: 0; }
+    #normal-workshop-dispatch-overlay .awh-stage .awh-footer { padding-block: 2px 6px; row-gap: 3px; }
+    #normal-workshop-dispatch-overlay .awh-whisper-strip { line-height: 1.25; }
+}
 /* ---------------------------------------------------------------------------
  * 内联 SVG 图标基线（zero-emoji 的唯一载体）
  * ------------------------------------------------------------------------ */
@@ -557,11 +510,6 @@
     100% { opacity: 0.92; }
 }
 
-@keyframes awhCandleFlicker {
-    0%, 100% { opacity: 0.78; }
-    38%      { opacity: 0.96; }
-    62%      { opacity: 0.7; }
-}
 
 /* ---------------------------------------------------------------------------
  * 无障碍 / 低动态
@@ -569,7 +517,7 @@
 @media (prefers-reduced-motion: reduce) {
     #normal-workshop-dispatch-overlay .awh-boss-strip.is-imminent .awh-ruby,
     #normal-workshop-dispatch-overlay .awh-prop-name-3d,
-    #normal-workshop-dispatch-overlay .awh-merchant-candle,
+    #normal-workshop-dispatch-overlay .awh-seal-chain,
     #normal-workshop-dispatch-overlay .awh-prop-btn.is-selected-glow .awh-prop-glow {
         animation: none !important;
     }

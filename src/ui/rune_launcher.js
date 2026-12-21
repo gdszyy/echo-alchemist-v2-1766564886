@@ -23,7 +23,10 @@ import {
     rune_merge_smart, selectReforgeCandidates, evaluateRuneGridByColumns, calcRuneColumnBonusesForBullet,
 } from '../rune_system.js';
 import { arrangeRunes, arrangeForRuneword } from './rune_arrangement.js';
-import { renderAttrSvgIcon } from './bullet_card.js';
+import { getOnboardingGateState, isOnboardingActive } from './progressive_disclosure.js';
+import { ONBOARDING_COPY } from '../data/progression_manifest.js';
+import { onboardingDirector } from '../systems/onboarding_director.js';
+import { buildBulletCardModel, renderAttrSvgIcon } from './bullet_card.js';
 import { audio } from '../audio.js';
 import { showToast } from '../entities.js';
 import { showCombatHint } from './formation_hint.js';
@@ -66,7 +69,8 @@ function _ui_renderPotionStatusRow(previewEl, { sigilClass, statusText, toneColo
         });
     }
 }
-import { openRuneAnvilForge, renderRuneGemPipsHtml, RUNE_RARITY_FRAME_TOKENS } from './rune_anvil_ui.js';
+import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
+import { resumeRuneAnvilForge, openRuneAnvilForge, renderRuneGemPipsHtml, RUNE_RARITY_FRAME_TOKENS } from './rune_anvil_ui.js';
 import { getRuneForgeCount, getRuneForgePrice, RUNE_ELEMENTS } from '../combat/rune_forging.js';
 
 /**
@@ -153,66 +157,33 @@ function columnEffectText(def, level) {
         + '共鸣 ' + describe(def.columnEffect.affinity);
 }
 
+// The five short tabs are visual filters, not new rune types. Wind uses the storm recipe.
+const RUNE_FILTER_NAMES = { pyro: '炎', cryo: '冰', lightning: '电', venom: '毒', wind: '风' };
+const WIND_RUNES = new Set(RUNEWORD_DB.find(word => word.effectId === 'wind_unlock')?.pattern);
+
 function mountColumnBoard(grid) {
     if (!grid?.parentElement || grid.parentElement.classList.contains('rune-column-board')) return;
     const board = document.createElement('div');
     board.className = 'rune-column-board';
     board.innerHTML = `
-        <style>
-            #phase-rune-launcher .rune-column-board #rune-grid-container { width: 100%; }
-            #phase-rune-launcher .rune-column-board {
-                width: min(100%, clamp(180px, 27dvh, 210px));
-                min-width: 0;
-                margin: 5px auto;
-            }
-            #phase-rune-launcher .rune-column-heads {
-                display: grid;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-                text-align: center;
-                font-size: 12px;
-                font-variant-numeric: tabular-nums;
-                line-height: 1.35;
-                color: #cbd3dc;
-            }
-            #phase-rune-launcher .rune-column {
-                background: linear-gradient(#222833, #10131c);
-                border: 1px solid #67502c;
-                box-shadow: inset 0 1px #4c4132;
-                margin: 0 1px;
-                padding: 4px 0;
-                overflow-wrap: anywhere;
-            }
-            #phase-rune-launcher .rune-column strong { display: block; color: #f3dfaa; }
-            #phase-rune-launcher .rune-column span { display: block; }
-            #phase-rune-launcher .rune-column[data-resonant="true"] {
-                border-color: #4ec796;
-                background: #102822;
-            }
-            #phase-rune-launcher .rune-column .rune-affinity { color: #99f6cd; }
-            #phase-rune-launcher .rune-cross-combos {
-                font-size: 12px;
-                text-align: center;
-                padding: 3px;
-                border-block: 1px solid #67502c;
-                color: #f3dfaa;
-                background: #10131c;
-                overflow-wrap: anywhere;
-            }
-            #phase-rune-launcher #rune-launcher-content .rune-column-board *,
-            #phase-rune-launcher #rune-launcher-content section.rune-matrix { border-radius: 0 !important; }
-        </style>
         <div class="rune-column-heads" aria-label="按列生效的弹药加成"></div>
-        <div class="rune-cross-combos" aria-live="polite"></div>`;
+        <div class="rune-board-foot"><div class="rune-cross-combos" aria-live="polite"></div></div>`;
+    const matrix = grid.parentElement;
     grid.before(board);
     board.lastElementChild.before(grid);
+    const actions = matrix.querySelector('.rune-grid-actions');
+    if (actions) {
+        const clear = actions.querySelector('button');
+        clear.textContent = '全卸';
+        actions.append(clear);
+        board.lastElementChild.append(actions);
+    }
+    // Keep DOM focus order consistent with the visible order, even after a tab change.
+    const vault = matrix.parentElement.querySelector('.rune-vault');
+    if (vault) matrix.after(vault);
 }
 
-function renderColumnBoard(game) {
-    const grid = document.getElementById('rune-grid-container');
-    if (!grid?.parentElement) return;
-    mountColumnBoard(grid);
-    const board = grid.parentElement;
-    const { columns, crossCombos } = evaluateRuneGridByColumns(game.runeGrid);
+function columnAmmo(game) {
     const ammo = game.ammoQueue?.length ? game.ammoQueue
         : game._chargedAmmoQueue?.length ? game._chargedAmmoQueue : game.workshopRun?.baseMagazine || [];
     // Firing shifts the queue, not the column bound when the magazine was issued.
@@ -222,25 +193,60 @@ function renderColumnBoard(game) {
         const slot = Number.isInteger(recipe.slotIndex) ? recipe.slotIndex : index;
         slots.set(slot, recipe);
     });
+    return slots;
+}
+
+function needsColumnGuide(game) {
+    return isOnboardingActive(game) && game.onboardingRun.r3GiftClaimed && !game.onboardingRun.r3RuneCol1Matched;
+}
+
+function showColumnGuide(game) {
+    if (!needsColumnGuide(game)) return;
+    const preview = document.getElementById('rune-inline-preview');
+    if (!preview) return;
+    const id = 'r3_rune_col1';
+    if (onboardingDirector.mount(game)?.showRibbon({ id, text: ONBOARDING_COPY.r3_rune_col1 })) {
+        preview.after(document.querySelector('[data-onboard-id="r3_rune_col1"]'));
+    }
+}
+
+function renderColumnBoard(game) {
+    const { columns, crossCombos } = evaluateRuneGridByColumns(game.runeGrid);
+    const grid = document.getElementById('rune-grid-container');
+    if (!grid?.parentElement) return crossCombos;
+    mountColumnBoard(grid);
+    const board = grid.parentElement;
+    const slots = columnAmmo(game);
+    const synergies = [];
     board.querySelector('.rune-column-heads').innerHTML = columns.map(({ slotIndex, runes }) => {
         const recipe = slots.get(slotIndex);
         const bonus = calcRuneColumnBonusesForBullet(game.runeGrid, slotIndex, recipe);
         const attrs = RUNE_ELEMENTS.filter(key => recipe?.[key] > 0).sort((a, b) => recipe[b] - recipe[a]);
-        const preview = attrs.length ? _ui_getStatInfo(attrs[0]).name + ' ' + recipe[attrs[0]]
+        const primary = attrs[0];
+        const preview = primary ? _ui_getStatInfo(primary).name + ' ' + recipe[primary]
             : recipe ? '伤害 ' + Math.floor(recipe.damage || 0) : '空弹槽';
+        const model = recipe && buildBulletCardModel(recipe, slotIndex, { round: game.round });
+        const token = recipe && getAmmoTokenDataUrl(recipe, 48);
+        const orb = token ? `<img src="${token}" alt="" width="36" height="36">` : '';
         const universal = new Set(runes.flatMap(rune => Object.keys(rune.columnEffect.universal)));
-        const effects = [...universal].map(key => `<span>${COLUMN_LABELS[key]}${columnValue(key, bonus[key])}</span>`);
+        const effects = [...universal].map(key => COLUMN_LABELS[key] + columnValue(key, bonus[key]));
         const matches = new Set(bonus.activeBadges.filter(badge => badge.matched).map(badge => badge.element));
-        const resonance = [...matches].map(key => `<span class="rune-affinity">${_ui_getStatInfo(key).name}共鸣</span>`);
-        const detail = runes.map(rune => columnEffectText(rune, rune.level)).join('；');
+        const resonance = [...matches].map(key => _ui_getStatInfo(key).name + '共鸣');
+        const name = model?.shapeLabel || '空弹槽';
+        const detail = [name, preview, ...runes.map(rune => columnEffectText(rune, rune.level))].join('；');
+        const summary = [...resonance, ...effects].join(' ');
+        if (summary) synergies.push(`列${slotIndex + 1} ${summary}`);
         return `<div class="rune-column" data-slot="${slotIndex}" data-resonant="${bonus.affinityMatched}"
-                    title="${_ui_escapeHtml(detail)}">
-            <strong>${slotIndex + 1} 号弹</strong><span>${_ui_escapeHtml(preview)}</span>
-            ${effects.join('') || '<span>待装入</span>'}${resonance.join('')}
+            title="${_ui_escapeHtml(detail)}" aria-label="${slotIndex + 1} 号弹，${_ui_escapeHtml(detail)}">
+            <span class="rune-ammo-orb">${orb}<b>${slotIndex + 1}</b></span>
+            <span class="rune-ammo-caption"><strong>${_ui_escapeHtml(name)}</strong>
+            <span>ATK ${model?.dmg ?? '—'}</span></span>
         </div>`;
     }).join('');
     const combos = crossCombos.map(word => word.name + (word.level > 1 ? ' ×' + word.level : ''));
-    board.querySelector('.rune-cross-combos').textContent = '跨列组合 · ' + (combos.join(' / ') || '未激活');
+    synergies.push('十字：' + (combos.join(' / ') || '未激活'));
+    board.querySelector('.rune-cross-combos').textContent = synergies.join(' · ');
+    return crossCombos;
 }
 
 function predictSwap(grid, from, to, before) {
@@ -256,15 +262,24 @@ function predictSwap(grid, from, to, before) {
     };
 }
 
-function renderConduits(container, axes) {
+function renderConduits(container, axes, grid, crossCombos) {
     if (!container) return;
     const point = cell => [10 + cell % 3 * 20, 10 + Math.floor(cell / 3) * 20];
-    const paths = axes.map(({ cells, status }) => {
+    const wire = (cells, status) => {
         const [x1, y1] = point(cells[0]);
-        const [x2, y2] = point(cells[2]);
+        const [x2, y2] = point(cells.at(-1));
         return `<line data-axis="${status}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-    });
-    container.innerHTML = `<svg viewBox="0 0 60 60" aria-hidden="true">${paths.join('')}</svg>`;
+    };
+    const paths = axes.filter(axis => axis.status === 'almost').map(axis => wire(axis.cells, axis.status));
+    // The same paths that light a word also light the wires, including rows 1 and 3.
+    for (const cells of crossCombos.flatMap(word => word.paths)) {
+        paths.push(wire(cells, 'active'));
+    }
+    for (let col = 0; col < 3; col++) {
+        const filled = [col, col + 3, col + 6].filter(i => grid[i]);
+        if (filled.length > 1) paths.push(wire(filled, 'column'));
+    }
+    container.innerHTML = `<svg viewBox="0 0 60 60" preserveAspectRatio="none" aria-hidden="true">${paths.join('')}</svg>`;
 }
 
 function readRuneDrag(e) {
@@ -290,16 +305,15 @@ if (typeof IntersectionObserver !== 'undefined' && typeof document !== 'undefine
     if (panel) {
         const chamber = document.getElementById('current-ammo-render');
         const ammoChanges = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
-            if (window.game && document.body.classList.contains('pc-mode')) renderColumnBoard(window.game);
+            if (window.game && document.body.classList.contains('pc-mode')) window.game._ui_renderRuneColumns();
         });
         new IntersectionObserver(([entry]) => {
             ammoChanges?.disconnect();
             const game = window.game;
             if (!entry.isIntersecting || !game || !document.body.classList.contains('pc-mode')) return;
             if (chamber) ammoChanges?.observe(chamber, { childList: true });
-            game._ui_applyRuneLauncherSemantics(panel, true);
-            game._ui_updateLauncherShardCount();
-            game._ui_renderRuneWorkbench(parseRuneGrid(game.runeGrid, RUNEWORD_DB));
+        if (!panel.classList.contains('is-anvil-config')) game._ui_applyRuneLauncherSemantics(panel, true);
+        game._ui_renderRuneWorkbench();
         }).observe(panel);
     }
 }
@@ -399,8 +413,18 @@ export const rune_launcher_system = {
     /**
      * 打开符文发射器面板
      */
-    ui_openRuneLauncher() {
+    ui_openRuneLauncher({ fromAnvil = false } = {}) {
+        if (getOnboardingGateState(this, 'rune_launcher') !== 'unlocked') return false;
         const panel = document.getElementById('phase-rune-launcher');
+        panel?.querySelector?.('.rune-launcher-close-btn')?.classList?.add('alch-btn');
+        if (fromAnvil && panel) {
+            // The anvil owns the pause lease and restores the original panel on return.
+            this.ui_switchRuneTab('launcher');
+            this.ui_updateRuneGrid({ announceUnlocks: false });
+            showColumnGuide(this);
+            this._ui_focusFirstDialogControl(panel);
+            return;
+        }
         const isPCMode = document.body.classList.contains('pc-mode')
             || (typeof window !== 'undefined' && window.innerWidth > 1024);
         const launcherWasOpen = typeof this._isRuneLauncherOpen === 'function'
@@ -536,6 +560,7 @@ export const rune_launcher_system = {
         if (typeof this.ui_updatePotionAlchemyPanel === 'function') this.ui_updatePotionAlchemyPanel();
         this.ui_initRuneGrid();
         this.ui_updateRuneGrid();
+        showColumnGuide(this);
         // 关闭气泡提示（玩家已进入发射器）
         this._ui_hideRunewordBubble();
         if (panel && !isPCMode) this._ui_focusFirstDialogControl(panel);
@@ -571,6 +596,23 @@ export const rune_launcher_system = {
      */
     _ui_ensureRuneAnvilEntryBtn() {
         if (typeof document === 'undefined') return;
+        const header = document.querySelector?.('#phase-rune-launcher .rune-workbench-head');
+        const codex = header?.querySelector?.('#alchemy-transcendent-codex-btn');
+        const codexBar = document.getElementById('rune-codex-panel')?.firstElementChild;
+        if (codex && codexBar) {
+            codex.textContent = '超凡图鉴';
+            codexBar.prepend(codex);
+        }
+        if (header && !document.getElementById('rune-vault-anvil')) {
+            const jump = document.createElement('button');
+            jump.type = 'button';
+            jump.id = 'rune-vault-anvil';
+            jump.className = 'alch-btn';
+            jump.textContent = '前往铁砧';
+            jump.title = '前往铁砧打造';
+            jump.onclick = () => this.ui_openRuneAnvilForge();
+            header.appendChild(jump);
+        }
         const runFrags = Math.max(0, Math.floor(Number(this.runFragments) || 0));
         const forgePrice = getRuneForgePrice(getRuneForgeCount(this));
         const metaEl = document.getElementById('rune-anvil-entry-meta');
@@ -594,8 +636,10 @@ export const rune_launcher_system = {
         this._ui_ensureRuneAnvilEntryBtn();
         const el = document.getElementById('launcher-shard-count');
         if (el) {
-            const inRunPhases = new Set(['gathering', 'combat', 'workshop', 'selection', 'training', 'relic']);
-            const isInRun = inRunPhases.has(this.phase);
+            const inWorkshop = Boolean(this._onRuneLauncherClosedRestoreWorkshop || this.workshopRun?.baseMagazine?.length);
+            const isInRun = this.phase !== 'gameover' && (inWorkshop
+                || document.getElementById('rune-anvil-forge-overlay')
+                || (this.phase && !['meta', 'menu', 'title'].includes(this.phase)));
             const metaFragments = (typeof this.meta_getResourceCount === 'function')
                 ? this.meta_getResourceCount('rune_fragments')
                 : (this.saveData && this.saveData.runeFragments ? this.saveData.runeFragments : 0);
@@ -638,6 +682,7 @@ export const rune_launcher_system = {
             ) && options.force !== true) {
             return false;
         }
+        if (document.querySelector?.('[data-onboard-id="r3_rune_col1"]')) onboardingDirector.dismissActive();
         // [BUGFIX] 关闭时先清理内部蒙层和教学层，防止残留
         const pickerOverlay = document.getElementById('rune-picker-overlay');
         if (pickerOverlay && !pickerOverlay.classList.contains('hidden')) {
@@ -656,6 +701,7 @@ export const rune_launcher_system = {
         this._targetCellForHighlight = null;
         const drawer = document.getElementById('rune-reforge-drawer');
         if (drawer) drawer.open = false;
+        if (resumeRuneAnvilForge(this)) return true;
         // [BUGFIX] 关闭符文发射器面板时，恢复教程卡片和遮罩层的显示（与 ui_openRuneLauncher 中的隐藏操作对应）
         if (this._tutorialActive) {
             const tutCard = document.getElementById('tutorial-card');
@@ -717,6 +763,7 @@ export const rune_launcher_system = {
      * @private
      */
     _ui_commitRuneLoadoutChange(commit, { requireSave = false } = {}) {
+        const previous = needsColumnGuide(this) ? this.runeGrid.slice() : null;
         const runeLoadoutBefore = this.phase === 'combat'
             ? JSON.stringify([this.runeGrid, this.runeInventory])
             : undefined;
@@ -748,11 +795,33 @@ export const rune_launcher_system = {
         } catch (error) {
             console.error('[RuneLauncher] 符文装配界面刷新失败:', error);
         }
+        // Compare only newly occupied cells. An existing resonance elsewhere is not a placement.
+        const placements = [];
+        if (previous) {
+            const ammo = columnAmmo(this);
+            this.runeGrid.forEach((rune, cell) => {
+                if (!rune || rune === previous[cell]) return;
+                const colIndex = cell % 3;
+                const bonus = calcRuneColumnBonusesForBullet(this.runeGrid, colIndex, ammo.get(colIndex));
+                const affinityMatched = bonus.activeBadges.some(b => b.cellIndex === cell && b.matched);
+                placements.push({ colIndex, affinityMatched });
+            });
+        }
+        const matched = placements.some(p => p.colIndex === 0 && p.affinityMatched);
+        if (matched) this.onboardingRun.r3RuneCol1Matched = true;
         let saved = false;
         try {
             saved = this.sys_saveRunState?.({ runeLoadoutBefore }) === true;
         } catch (error) {
             console.error('[RuneLauncher] 符文装配存档失败:', error);
+        }
+        if (matched && !saved) this.onboardingRun.r3RuneCol1Matched = false;
+        if (saved) {
+            for (const placement of placements) onboardingDirector.notifyRuneSlotted(this, placement);
+            // A deferred gift can still be equipped in R4, beyond the director's R3 callback.
+            if (matched && globalThis.document?.querySelector?.('[data-onboard-id="r3_rune_col1"]')) {
+                onboardingDirector.dismissActive();
+            }
         }
         if (requireSave && !saved) {
             Object.assign(this, rollback);
@@ -945,14 +1014,19 @@ export const rune_launcher_system = {
         }
     },
 
-    _ui_drawRuneMatrix() {
+    _ui_renderRuneColumns() {
+        const crossCombos = renderColumnBoard(this);
+        this._ui_updateActivatedRunewordsDisplay(crossCombos);
+        return crossCombos;
+    },
+
+    _ui_drawRuneMatrix(crossCombos = evaluateRuneGridByColumns(this.runeGrid).crossCombos) {
         const grid = this.runeGrid;
-        renderColumnBoard(this);
         const from = this._selectedGridCellIdx;
         const pending = from != null ? grid[from] : this.runeInventory?.[this._pendingPlacementRuneIdx];
         const before = from != null ? parseRuneGrid(grid, RUNEWORD_DB).activatedRunewords : [];
         const axes = analyzeRuneGridAxes(grid, this.runeInventory, RUNEWORD_DB);
-        renderConduits(document.getElementById('rune-conduits'), axes);
+        renderConduits(document.getElementById('rune-conduits'), axes, grid, crossCombos);
         const almost = axes.flatMap(axis => axis.almostMatches);
         const risks = new Set();
         for (let i = 0; i < 9; i++) {
@@ -1279,7 +1353,7 @@ export const rune_launcher_system = {
      */
     ui_updateRuneGrid({ announceUnlocks = true, recordDiscovery = true } = {}) {
         // 2. 解析词条，计算 activeRunewordStats
-        const { activeStats, activatedRunewords, activatedCells } = parseRuneGrid(this.runeGrid, RUNEWORD_DB);  // [Mixin 正常用法：读取 Game 实例状态]
+        const { activeStats, activatedRunewords } = parseRuneGrid(this.runeGrid, RUNEWORD_DB);  // [Mixin 正常用法：读取 Game 实例状态]
         this.activeRunewordStats = activeStats;
         // [词条 Hook] 构建 activeRunewordEffects: effectId -> { level, params } 映射
         // 供 damage_calc.js / projectile.js 在战斗层读取词条效果参数
@@ -1300,7 +1374,7 @@ export const rune_launcher_system = {
         this.activeRunewordEffects = newEffects;
 
         if (recordDiscovery) this._ui_recordRuneDiscoveries(activatedRunewords.map(word => word.id));
-        this._ui_renderRuneWorkbench({ activatedCells, activatedRunewords });
+        this._ui_renderRuneWorkbench();
 
         // 6.5 [Ver 17.2] 属性共鸣已全面取消（ELEMENT_RESONANCE_DB 已空表）。
         //     所有非加属性效果迁入「子弹属性分阶专属强化（1/10/20/35/50 层）」
@@ -1357,17 +1431,22 @@ export const rune_launcher_system = {
         this.sys_saveData?.();
     },
 
-    _ui_renderRuneWorkbench({ activatedCells, activatedRunewords }) {
+    _ui_renderRuneWorkbench() {
         if (!document.getElementById('rune-cell-4')) this.ui_initRuneGrid();
-        this._ui_drawRuneMatrix();
+        if (needsColumnGuide(this) && document.getElementById('pc-right-rune-mount')?.offsetWidth) {
+            showColumnGuide(this);
+        }
+        this._ui_updateLauncherShardCount();
+        const crossCombos = this._ui_renderRuneColumns();
+        const activatedCells = new Set(crossCombos.flatMap(word => word.paths.flat()));
+        this._ui_drawRuneMatrix(crossCombos);
         for (let i = 0; i < 9; i++) {
             const cell = document.getElementById(`rune-cell-${i}`);
             if (!cell) continue;
             if (activatedCells.has(i)) cell.dataset.active = '1';
             else delete cell.dataset.active;
         }
-        this._ui_updateRuneInventoryDisplay();
-        this._ui_updateActivatedRunewordsDisplay(activatedRunewords);
+        this._ui_updateRuneInventoryDisplay(crossCombos);
         this._ui_updatePinboardFusionDisplay();
         this._ui_updateRuneStatsDisplay(calcRuneBaseStats(this.runeGrid, RUNE_DB));
     },
@@ -1376,7 +1455,7 @@ export const rune_launcher_system = {
      * 更新符文库存显示
      * @private
      */
-    _ui_updateRuneInventoryDisplay() {
+    _ui_updateRuneInventoryDisplay(crossCombos) {
         // 初始化选中状态
         if (!this._selectedRuneIndices) this._selectedRuneIndices = new Set();
         // 校验 _selectedRuneIndices 中的索引仍在范围内
@@ -1390,17 +1469,18 @@ export const rune_launcher_system = {
         }
 
         this._ui_renderLauncherInventory();
-        this._ui_renderRuneRecommendations();
+        this._ui_renderRuneRecommendations(crossCombos);
         this._ui_updateRuneActionButtons();
         if (typeof this.ui_updatePotionAlchemyPanel === 'function') this.ui_updatePotionAlchemyPanel();
     },
 
 
-    _ui_renderRuneRecommendations() {
+    _ui_renderRuneRecommendations(crossCombos = evaluateRuneGridByColumns(this.runeGrid).crossCombos) {
         const strip = document.getElementById('rune-recommended-runewords');
         if (!strip) return;
+        const active = new Set(crossCombos.map(word => word.id));
         const options = findFormableRunewords(this.runeGrid, this.runeInventory, RUNEWORD_DB)
-            .filter(item => !item.isCurrentlyActive).slice(0, 3);
+            .filter(item => !item.isCurrentlyActive && !active.has(item.id)).slice(0, 3);
         strip.hidden = !options.length;
         strip.innerHTML = options.length ? '<h3>可配推荐</h3>' : '';
         for (const rw of options) {
@@ -1458,24 +1538,36 @@ export const rune_launcher_system = {
         });
 
         const filters = document.getElementById('rune-inventory-filter-bar');
-        const choices = ['all', 'merge', ...elements];
+        const mainFilters = Object.keys(RUNE_FILTER_NAMES);
+        const choices = ['all', ...mainFilters, 'merge', ...[...elements].filter(key => !mainFilters.includes(key))];
         if (!choices.includes(this._runeInventoryFilter)) this._runeInventoryFilter = 'all';
         const filter = this._runeInventoryFilter;
         if (filters) {
             filters.innerHTML = '';
+            const more = runeButton('更多', () => {
+                const expanded = more.getAttribute('aria-expanded') !== 'true';
+                more.setAttribute('aria-expanded', String(expanded));
+                filters.classList.toggle('is-expanded', expanded);
+            });
+            if (filter !== 'all' && !mainFilters.includes(filter)) filters.classList.add('is-expanded');
+            more.setAttribute('aria-expanded', String(filters.classList.contains('is-expanded')));
+            more.setAttribute('aria-label', '更多筛选，包括可合成符文');
             for (const key of choices) {
+                if (key === 'merge') filters.appendChild(more);
                 const label = { all: '全部', merge: '可合成' }[key];
-                const name = label || _ui_getStatInfo(key).name;
+                const name = key === 'wind' ? '风暴共鸣所需符文' : label || _ui_getStatInfo(key).name;
                 const choice = runeButton(name, () => {
                     this._runeInventoryFilter = key;
                     this._ui_renderLauncherInventory();
                     filters.querySelector(`[data-filter="${key}"]`)?.focus({ preventScroll: true });
                 });
                 choice.dataset.filter = key;
+                if (key !== 'all' && !mainFilters.includes(key)) choice.classList.add('rune-extra-filter');
                 choice.title = name;
                 choice.setAttribute('aria-label', name);
                 choice.setAttribute('aria-pressed', String(filter === key));
-                if (!label) choice.innerHTML = renderAttrSvgIcon(key, { size: 17 });
+                if (RUNE_FILTER_NAMES[key]) choice.textContent = RUNE_FILTER_NAMES[key];
+                else if (!label) choice.innerHTML = renderAttrSvgIcon(key, { size: 17 });
                 filters.appendChild(choice);
             }
         }
@@ -1491,7 +1583,9 @@ export const rune_launcher_system = {
         const cells = target != null ? [target] : Array.from({ length: 9 }, (_, i) => i);
         for (const { def, level, indices } of stacks.values()) {
             const merge = groups.some(group => group.id === def.id && group.level === level);
-            if (filter === 'merge' ? !merge : filter !== 'all' && filter !== def.element) continue;
+            if (filter === 'merge' && !merge) continue;
+            if (filter === 'wind' && !WIND_RUNES.has(def.id)) continue;
+            if (!['all', 'merge', 'wind'].includes(filter) && filter !== def.element) continue;
             const entry = inventory[indices[0]];
             const triggers = cells.some(i => gainsWord(predictPlacementDetails(this.runeGrid, i, entry, RUNEWORD_DB)));
             const picked = indices.filter(i => this._selectedRuneIndices?.has(i)).length;
@@ -1530,7 +1624,8 @@ export const rune_launcher_system = {
                 e.dataTransfer?.setData('text/plain', JSON.stringify({ source: 'inventory', index: indices[0] }));
             });
             tile.innerHTML = _ui_buildRuneIconHTML(def, level)
-                + `<b class="rune-stack-count">×${indices.length}</b>`
+                + `<span class="rune-stack-level" aria-hidden="true">Lv.${level}</span>`
+                + (indices.length > 1 ? `<b class="rune-stack-count">×${indices.length}</b>` : '')
                 + (merge ? '<b class="rune-stack-merge">可合</b>' : '')
                 + (picking && picked ? `<b class="rune-stack-picked">${picked}</b>` : '');
             container.appendChild(tile);
@@ -1640,7 +1735,7 @@ export const rune_launcher_system = {
                 .filter(Boolean).join('，'));
             card.innerHTML = `
                 <div class="rune-list-card__body">
-                    <div class="rune-list-card__title">${rw.name} <span class="text-xs text-amber-400 font-normal">${_ui_gemPips(level)}</span></div>
+                    <div class="rune-list-card__title">${rw.name} <span class="text-xs text-amber-400 font-normal">${level > 1 ? '×' + level : ''} ${_ui_gemPips(level)}</span></div>
                     <div class="rune-list-card__meta">${rw.effect_desc || ''}</div>
                     ${dynamicDesc ? `<div class="text-[10px] text-emerald-400 mt-1">${dynamicDesc}</div>` : ''}
                     ${statsText ? `<div class="text-[10px] text-amber-300 mt-1">${statsText}</div>` : ''}
@@ -1989,7 +2084,7 @@ export const rune_launcher_system = {
     // ==================== 药剂/合技炼成（Ver 13.0 默认常驻；贤者药匣为炼金强化遗物） ====================
 
     _ui_isPotionAlchemyUnlocked() {
-        return this.potionAlchemyUnlocked !== false;
+        return this.potionAlchemyUnlocked !== false && getOnboardingGateState(this, 'potions') === 'unlocked';
     },
 
     _ui_hasSageApothecaryEnhancement() {
@@ -3738,8 +3833,9 @@ export const rune_launcher_system = {
      * 应在每次获得新符文后调用（如 phase_claimPendingRunes 后）
      */
     _ui_checkRunewordBubble() {
+        const active = new Set(evaluateRuneGridByColumns(this.runeGrid).crossCombos.map(word => word.id));
         const formableRunewords = findFormableRunewords(this.runeGrid, this.runeInventory, RUNEWORD_DB)
-            .filter(item => !item.isCurrentlyActive)
+            .filter(item => !item.isCurrentlyActive && !active.has(item.id))
             .map(item => item.runeword);
 
         if (formableRunewords.length === 0) {

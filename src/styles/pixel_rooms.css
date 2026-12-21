@@ -5,6 +5,7 @@ html.art-pixel :is(#phase-rune-launcher, #phase-selection) { --room-plate: url('
 html.art-pixel #phase-gameover { --room-plate: url('../../assets/pixel-production/rooms/observatory.png'); }
 html.art-pixel #phase-truth-book { --room-plate: url('../../assets/pixel-production/rooms/archive.png'); }
 html.art-pixel.px-kit-ready :is(#phase-relic,#phase-shop,#phase-rune-launcher,#phase-selection,#phase-gameover,#phase-truth-book,#run-shop-overlay,#run-shop-offer-overlay) {
+    image-rendering: auto;
     background:
         linear-gradient(180deg, rgba(11, 13, 23, 0.48) 0%, rgba(11, 13, 23, 0.18) 45%, rgba(11, 13, 23, 0.62) 100%),
         #0b131e var(--room-plate) center top / 100% auto no-repeat !important;
@@ -27,4 +28,3 @@ html.art-pixel .potion-workbench[data-draft-state="failed"] .potion-furnace-card
     background: var(--potion-collapse-asset) center/contain no-repeat, var(--potion-rejected-asset) center/86% no-repeat;
     filter: none;
 }
-html.art-pixel #phase-meta h1.bg-clip-text { font-family: var(--px-font), monospace !important; letter-spacing: -.055em; }

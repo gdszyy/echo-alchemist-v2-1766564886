@@ -132,9 +132,9 @@ class Projectile {
         if (this._isEchoChild) this.lifeTime = 60;
         this.chainHistory = [];
         this.trail = [{ x, y }];
-        // @perf-impact: 拖尾只记录主属性层数对应的 3–8 段，形态、浓缩不延长尾迹。
+        // @perf-impact: 低层只留两段尾迹，形态特效不延长历史记录，仍受 pixelTrailSteps 限制。
         this.tierStat = params.primaryStacks;
-        this.maxTrailLength = 3 + Math.floor(this.tierStat / 10);
+        this.maxTrailLength = this.tierStat < 10 ? 2 : 3 + Math.floor(this.tierStat / 10);
         this._bulletGlowHitFlash = 0;   // [Bullet Glow V2] 命中闪光帧计数器
         this._bulletGlowSprite = null;  // [Bullet Glow V2] 弹道光照精灵
         this._trailV2Sprites = null;    // [Trail V2] GPU 拖尾精灵数组

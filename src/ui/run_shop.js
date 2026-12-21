@@ -12,6 +12,7 @@
  */
 
 import { CONFIG, RELIC_DB } from '../config.js';
+import { getOnboardingGateState, isOnboardingActive } from './progressive_disclosure.js';
 import { SHOP_ALLOWED_ATTR_TYPES, SHOP_RELIC_PRICE_BY_RARITY, COMBAT_POTION_CATALOG, commitFragmentSpend,
     REFORGE_TICKET_PRICE, runShelfCapacity, getTargetedMarblePrice, getRunShopRefreshPrice, readRunEconomy } from '../data/run_economy_config.js';
 import { formatDisclosedOddsRows } from '../data/unified_loot_pool.js';
@@ -120,7 +121,26 @@ function marketItemPrice(item, context) {
     return context && item.price > 0 ? Math.ceil(item.price * context.access.priceMultiplier) : item.price;
 }
 
-function ensureInventoryForCurrentVisit(game, count) {
+function needsFirstShelf(game) {
+    return isOnboardingActive(game) && game.round === 2
+        && !game.onboardingRun.r2ShopCuratedDone && !game.runShopRefreshes;
+}
+
+function firstMerchantShelf(game) {
+    const wall = wallState(game);
+    const protection = wall.hp >= wall.max ? 'iron_ward_tonic' : 'vital_salve';
+    const items = ['blade_elixir', protection].map(potionId => {
+        const potion = COMBAT_POTION_CATALOG[potionId];
+        return { kind: 'combat_potion', potionId, name: potion.name, desc: potion.desc,
+            rarity: 'common', price: potion.price(game.round) };
+    });
+    items.push({ kind: 'targeted_marble', marbleType: 'damage', name: '定向珠 · 伤害',
+        desc: '下一次研磨获得一枚伤害珠', rarity: 'common',
+        price: getTargetedMarblePrice(game.runShopTargetedMarblesBoughtThisRound || 0) });
+    return items;
+}
+
+function ensureInventoryForCurrentVisit(game, count, opening = false) {
     if (CONFIG.gameplay.runShopAlwaysAvailable !== false) {
         count = runShelfCapacity(game.round);
         game.sys_updateRunShopScheduleForRound?.();
@@ -162,6 +182,12 @@ function ensureInventoryForCurrentVisit(game, count) {
         game.runShopInventory = game.runShopInventory.filter(it => isShelfItemUnlocked(game, it)).slice(0, count);
     }
     const visitKey = getRunShopVisitKey(game);
+    const curated = opening && needsFirstShelf(game);
+    if (curated) {
+        game.runShopInventory = firstMerchantShelf(game);
+        game._runShopInventoryGeneratedForRound = visitKey;
+        game.onboardingRun.r2ShopCuratedDone = true;
+    }
     const alreadyGenerated = game._runShopInventoryGeneratedForRound === visitKey;
     if (!Array.isArray(game.runShopInventory) || (game.runShopInventory.length === 0 && !alreadyGenerated)) {
         game.runShopInventory = generateStageShopInventory(game, count);
@@ -173,6 +199,9 @@ function ensureInventoryForCurrentVisit(game, count) {
             item.itemId = `shop-${visitKey}-${++game._runShopItemSequence}`;
         }
     });
+    if (curated) game.sys_saveRunState?.({ economyPurchase: [
+        'onboardingRun', 'runShopInventory', '_runShopInventoryGeneratedForRound', '_runShopItemSequence',
+    ] });
 }
 
 function getDialogFocusable(container) {
@@ -221,7 +250,7 @@ function trapDialogFocus(event, container, onEscape) {
     }
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === container)) {
         event.preventDefault();
         last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -321,14 +350,10 @@ function ensureRunShopStyles() {
             flex-shrink: 0;
         }
         .rs-lore {
-            font-size: 11px;
+            font-size: 12px;
             color: #cbd3dc;
             line-height: 1.3;
-            white-space: normal;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
+            white-space: nowrap;
         }
         .rs-head-right {
             flex: 0 0 auto;
@@ -347,6 +372,22 @@ function ensureRunShopStyles() {
             font-size: 12px;
             font-weight: 900;
             border-radius: 0 !important;
+        }
+        #run-shop-overlay:focus,
+        #run-shop-overlay #run-shop-close-x:focus:not(:focus-visible) {
+            outline: none !important;
+        }
+        #run-shop-overlay #run-shop-close-x:focus-visible {
+            outline: 2px solid #efc75a !important;
+            outline-offset: 2px;
+        }
+        #run-shop-overlay #run-shop-close-btn {
+            border: 2px solid #ac8a4e !important;
+            border-image: none !important;
+            border-radius: 0 !important;
+            background: linear-gradient(#393b40, #1c2029) !important;
+            color: #ffe7b6 !important;
+            box-shadow: inset 0 1px #65625b, inset 0 -3px #0b1017 !important;
         }
         .rs-close-x {
             min-width: 36px;
@@ -532,11 +573,6 @@ function ensureRunShopStyles() {
             color: #fde9a6;
             white-space: nowrap;
         }
-        .rs-price-tag.is-free {
-            background: #102a22;
-            border-color: #4ec796;
-            color: #e6faf1;
-        }
         .rs-card-name {
             font-size: 14px;
             font-weight: 900;
@@ -624,14 +660,9 @@ function ensureRunShopStyles() {
             border: 2px solid #4a576c;
         }
         .rs-btn-primary {
-            background: #d4a644;
-            color: #07060c;
-            border: 2px solid #f4c856;
-        }
-        .rs-btn-jade {
-            background: #102a22;
-            color: #e6faf1;
-            border: 2px solid #4ec796;
+            background: var(--alch-gold-face);
+            color: #140d05;
+            border: 2px solid #f7df9d;
         }
         .rs-btn:disabled {
             background: #161b24 !important;
@@ -644,9 +675,25 @@ function ensureRunShopStyles() {
     document.head?.appendChild(style);
 }
 
+const STALL_QUOTES = {
+    act1_early: '「旧刻板尚有余温。」',
+    act1_mid: '「提灯照亮了竖井。」',
+    act1_late: '「深层回声渐密。」',
+    act2: '「灯芯还暖着。」',
+    act3: '「余烬挡住了菌丝。」',
+    act4: '「当心井底的磁暴。」',
+    act5: '「最后一盏灯了。」',
+};
+
+function shelfEffect(item) {
+    if (item.kind === 'reforge_ticket') return '下次研磨首颗必出新基底，可继承旧弹 55% 层数或熔炼为 60% 素材。';
+    return item.desc || item.summary || '';
+}
+
 function openItemInfoBubble(item, anchorEl, game = null) {
     const items = [];
-    if (item.desc || item.summary) items.push(item.desc || item.summary);
+    const effect = shelfEffect(item);
+    if (effect) items.push(effect);
     if (item.price > 0) items.push({ label: '售价', value: `${item.price} 局内碎片`, tone: 'gold' });
     else items.push({ label: '售价', value: '免费补给', tone: 'gold' });
     openInfoBubble(anchorEl, {
@@ -795,6 +842,7 @@ export const run_shop = {
      * @param {object} [options]
      */
     ui_showRunShop(onClose, options = {}) {
+        if (getOnboardingGateState(this, 'merchant_shop') !== 'unlocked') return false;
         const cfg = CONFIG.gameplay || {};
         const requestedReason = options.reason || this._runShopReason || 'manual';
         this._runShopReason = requestedReason;
@@ -804,7 +852,7 @@ export const run_shop = {
             return false;
         }
         ensureRunShopStyles();
-        ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
+        ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6, true);
         this._runShopOpenedRound = this.round || 0;
 
         let overlay = document.getElementById('run-shop-overlay');
@@ -818,7 +866,7 @@ export const run_shop = {
                 this._runShopSession.onDepart = options.onDepart;
             }
             this.ui_renderRunShop();
-            getDialogFocusable(overlay)[0]?.focus();
+            overlay.focus?.({ preventScroll: true });
             return false;
         }
         if (typeof this.input_cancelActiveInteraction === 'function') {
@@ -851,11 +899,15 @@ export const run_shop = {
         overlay.tabIndex = -1;
         overlay.style.display = 'flex';
         this.ui_renderRunShop();
-        (getDialogFocusable(overlay)[0] || overlay).focus?.();
+        overlay.focus?.({ preventScroll: true });
         return true;
     },
 
     ui_offerRunShop(onClose, reason = 'interval') {
+        if (getOnboardingGateState(this, 'merchant_shop') !== 'unlocked') {
+            onClose?.();
+            return false;
+        }
         const cfg = CONFIG.gameplay || {};
         this._runShopReason = reason;
         ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
@@ -884,7 +936,8 @@ export const run_shop = {
         const reasonText = reason === 'boss'
             ? '首领余波未散，提灯拾荒商带来了稀有蓝图与秘宝。'
             : `${profile.loreQuote}`;
-        const openDisabled = affordableCount <= 0 && !hasFreeRefresh(this, marketContext);
+        const openDisabled = affordableCount <= 0 && !hasFreeRefresh(this, marketContext)
+            && !(isOnboardingActive(this) && this.round === 2);
         const openDisabledReason = openDisabled ? '当前没有买得起的商品' : '';
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
@@ -896,7 +949,7 @@ export const run_shop = {
                 <div style="font-size:12px;color:#cbd3dc;line-height:1.5;margin-bottom:12px;">${escapeHtml(reasonText)}</div>
                 <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:14px;padding:8px;background:#0a0d12;border:1px solid #3c4657;">
                     <span>持有 <b style="color:#fde9a6;">${fragments} ${RUN_FRAGMENT_ICON}</b></span>
-                    <span>可购买 <b style="color:${affordableCount > 0 ? '#4ec796' : '#fca5a5'};">${affordableCount}</b> 件</span>
+                    <span>可购买 <b style="color:${affordableCount > 0 ? '#f5d98a' : '#fca5a5'};">${affordableCount}</b> 件</span>
                 </div>
                 <div style="display:flex;gap:8px;justify-content:flex-end;">
                     <button id="run-shop-offer-skip" type="button" style="min-height:44px;padding:0 14px;background:#181d25;color:#f0e8d4;border:2px solid #4a576c;border-radius:0;cursor:pointer;font-weight:800;">继续</button>
@@ -939,7 +992,8 @@ export const run_shop = {
     ui_countAffordableRunShopItems() {
         const market = campaignMarketContext(this);
         const wall = wallState(this);
-        const items = (this.runShopInventory || []).filter(item => isShelfItemUnlocked(this, item)
+        const stock = needsFirstShelf(this) ? firstMerchantShelf(this) : this.runShopInventory || [];
+        const items = stock.filter(item => isShelfItemUnlocked(this, item)
             && (item.potionId !== 'vital_salve' || wall.hp < wall.max)
             && (item.kind !== 'refinement_catalyst' || catalystMatches(this, item)));
         return countAffordable(items, this.runFragments || 0, market);
@@ -1021,7 +1075,7 @@ export const run_shop = {
             const rarityLabel = it.rarityLabel || rarityTok.label;
             const kindLabel = KIND_LABELS[it.kind] || '奇珍';
             // 部分商品的 summary 是目录短签，完整机制和消耗条件在 desc 中。
-            const effectText = it.desc || it.summary || '';
+            const effectText = shelfEffect(it);
             const isFree = (it.price || 0) <= 0;
             const priceLabel = isFree ? '免费' : `${it.price} 局内碎片`;
             const priceHtml = isFree ? '免费' : `${it.price} ${RUN_FRAGMENT_ICON}`;
@@ -1048,7 +1102,7 @@ export const run_shop = {
                                 <span class="rs-kind-tag">${escapeHtml(kindLabel)}</span>
                                 ${rarityBadge}
                             </span>
-                            <span class="rs-price-tag${isFree ? ' is-free' : ''}">${priceHtml}</span>
+                            <span class="rs-price-tag${isFree ? ' is-free' : ''}">${canAfford ? '购买 · ' : ''}${priceHtml}</span>
                         </span>
                         <span class="rs-card-name"${nameStyle}>${escapeHtml(it.name)}</span>
                         <span class="rs-card-summary" id="rs-effect-${i}">${escapeHtml(effectText)}</span>
@@ -1075,7 +1129,7 @@ export const run_shop = {
                             <div id="run-shop-dialog-title" class="rs-title">${escapeHtml(profile.stallName)}</div>
                             <span class="rs-round-badge">第 ${round} 回合</span>
                         </div>
-                        <div class="rs-lore">${escapeHtml(profile.loreQuote)}</div>
+                        <div class="rs-lore" title="${escapeHtml(profile.loreQuote)}">${STALL_QUOTES[profile.id] || '「提灯还亮着。」'}</div>
                     </div>
                     <div class="rs-head-right">
                         <div class="rs-shard-box">持有 <span class="alch-lcd">${fragments}</span> ${RUN_FRAGMENT_ICON}</div>
@@ -1093,7 +1147,7 @@ export const run_shop = {
                     <button id="run-shop-refresh-btn" type="button" class="rs-btn rs-btn-secondary" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}">${refreshText}</button>
                     <div class="rs-footer-right">
                         ${hasDepart ? '<button id="run-shop-depart-btn" type="button" class="rs-btn rs-btn-primary">满载出战</button>' : ''}
-                        <button id="run-shop-close-btn" type="button" class="rs-btn ${hasDepart ? 'rs-btn-secondary' : 'rs-btn-jade'}">${session.reason === 'workshop_merchant' ? '← 返回炼金桌' : '离开商摊'}</button>
+                        <button id="run-shop-close-btn" type="button" class="rs-btn rs-btn-secondary">${session.reason === 'workshop_merchant' ? '← 返回炼金桌' : '离开商摊'}</button>
                     </div>
                 </footer>
             </div>
@@ -1293,7 +1347,7 @@ export const run_shop = {
         const state = typeof this.sys_getRunShopScheduleState === 'function'
             ? this.sys_getRunShopScheduleState()
             : null;
-        if (!visiblePhase || !state || state.hidden) {
+        if (!visiblePhase || !state || state.hidden || getOnboardingGateState(this, 'merchant_shop') !== 'unlocked') {
             dock.classList.remove('is-gathering-top');
             dock.classList.remove('is-combat-top');
             dock.style.display = 'none';

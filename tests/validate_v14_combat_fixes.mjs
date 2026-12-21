@@ -84,7 +84,10 @@ test('cards and combat draw compact, attribute, crest and individual form layers
             function draw(recipe, scale) {
                 const { ctx, ops } = canvasTrace();
                 drawCompositeAmmo(ctx, recipe, { combat, radius, perfQualityLevel, time: 0.3 });
-                close(ops.find(([op]) => op === 'arc')[3], radius * scale);
+                // 飞行尾焰在弹核裁切前单独绘制，取实际裁切路径而非第一道装饰圆弧。
+                const clip = ops.findIndex(([op]) => op === 'clip');
+                assert.equal(ops[clip - 1]?.[0], 'arc');
+                close(ops[clip - 1][3], radius * scale);
                 if (perfQualityLevel === 'low') assert.ok(ops.every(([op, v]) => op !== 'shadowBlur' || v === 0));
                 assert.equal(ops.filter(([op]) => op === 'save').length, ops.filter(([op]) => op === 'restore').length);
                 assert.ok(ops.flat().every(v => typeof v !== 'number' || Number.isFinite(v)));

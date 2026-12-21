@@ -11,6 +11,7 @@
 
 import {
     RUNE_FORGE_PRICE_CAP, getRuneForgePrice, getRuneForgeCount, clearRuneForgeOffer, rollRuneReplacement,
+    onboardingGiftRune, reservesOnboardingFuel,
     RUNE_FORGE_MAX_CATALYSTS,
     RUNE_FORGE_MAX_STRIKES,
     RUNE_FORGE_LOCK_MS,
@@ -34,6 +35,7 @@ import {
     feedForgeCatalystMarble,
 } from '../combat/rune_forging.js';
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY } from '../rune_config.js';
+import { ONBOARDING_COPY } from '../data/progression_manifest.js';
 import { commitFragmentSpend } from '../data/run_economy_config.js';
 import { getUnifiedPoolOdds, formatDisclosedOddsRows } from '../data/unified_loot_pool.js';
 import { CONFIG } from '../config.js';
@@ -259,6 +261,21 @@ function ensureAnvilStyles() {
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+        #rune-anvil-forge-overlay .raf-configure {
+            min-height: 40px;
+            padding: 0 7px !important;
+            white-space: nowrap;
+            font-size: 12px !important;
+            border: 1px solid #ba9250 !important;
+            background: linear-gradient(#393126, #211c16) !important;
+            color: #ffe8ac !important;
+        }
+        @media (max-width: 480px) {
+            #rune-anvil-forge-overlay :is(.raf-topbar, .raf-top-right) { gap: 4px; }
+            #rune-anvil-forge-overlay .raf-topbar { padding: 0 4px; }
+            #rune-anvil-forge-overlay .raf-title { font-size: 13px; letter-spacing: 0; }
+            #rune-anvil-forge-overlay .raf-frag-pill { padding: 3px 4px; }
         }
         .raf-top-right {
             display: inline-flex;
@@ -593,6 +610,10 @@ function ensureAnvilStyles() {
             justify-content: center;
             gap: 3px;
         }
+        #rune-anvil-forge-overlay .raf-footer :is(.raf-btn-strike, .raf-btn-claim)::before,
+        #rune-anvil-forge-overlay .raf-footer :is(.raf-btn-strike, .raf-btn-claim)::after {
+            content: none !important;
+        }
         .raf-btn-strike { flex: 1 1 56%; }
         .raf-btn-claim { flex: 1 1 42%; }
         #rune-anvil-forge-overlay .raf-btn-sub {
@@ -603,39 +624,29 @@ function ensureAnvilStyles() {
             color: inherit;
         }
 
-        /* 挥锤用暖铜，解除限位和超锻切换赤铁。 */
+        /* Claim takes precedence when available. Risky overforging stays red. */
         #rune-anvil-forge-overlay .raf-btn-strike:enabled {
-            background-color: #673807;
-            background-image: linear-gradient(180deg, #a3631f, #78420e 44%, #633208 52%, #4d2708);
-            color: #fff6da;
-            box-shadow: inset 0 1px 0 rgba(255, 243, 200, 0.35),
-                        inset 0 -3px 0 rgba(24, 14, 2, 0.75),
-                        0 2px 3px rgba(0, 0, 0, 0.48) !important;
+            background: var(--alch-iron-face);
+            color: #eef2f7;
+            border-color: #6e562d;
         }
         #rune-anvil-forge-overlay .raf-btn-strike.is-danger:enabled {
             background-color: #661f1b;
-            background-image: linear-gradient(180deg, #973d30, #78271e 44%, #631c18 52%, #461315);
+            background-image: linear-gradient(#903128, #461315) !important;
             border-color: var(--ea-danger) !important;
             color: #fff1e6;
             box-shadow: inset 0 1px 0 rgba(255, 200, 167, 0.38),
                         inset 0 -3px 0 rgba(38, 5, 5, 0.78),
                         0 2px 3px rgba(0, 0, 0, 0.48) !important;
         }
-        /* 主操作沿用套件底色和框色，双按钮挥锤时保留铜质面板。 */
         #rune-anvil-forge-overlay .raf-btn-claim:enabled,
         #rune-anvil-forge-overlay .raf-btn-strike:enabled:not(.is-danger):not(:has(~ .raf-btn-claim:enabled:not([hidden]))) {
-            background-color: var(--ea-cta-primary-bg) !important;
-            border-color: var(--ea-cta-primary-border) !important;
-        }
-        #rune-anvil-forge-overlay .raf-btn-claim:enabled,
-        #rune-anvil-forge-overlay .raf-btn-strike:enabled:has(~ .raf-btn-claim[hidden]) {
-            --raf-text-shadow: 0 1px 0 rgba(232, 255, 245, 0.38);
+            --raf-text-shadow: none;
             color: var(--ea-cta-primary-text) !important;
-            background-image: linear-gradient(180deg, rgba(239, 255, 244, 0.3), rgba(238, 255, 250, 0.07) 45%,
-                                             rgba(0, 60, 46, 0.06) 52%, rgba(0, 53, 39, 0.22));
-            box-shadow: inset 0 1px 0 rgba(232, 255, 241, 0.65),
-                        inset 0 -3px 0 rgba(3, 57, 41, 0.7),
-                        0 2px 4px rgba(0, 0, 0, 0.55) !important;
+            background-color: var(--ea-cta-primary-bg) !important;
+            background-image: var(--alch-rivets), var(--alch-gold-face) !important;
+            border-color: var(--ea-cta-primary-border) !important;
+            box-shadow: inset 0 1px #fff1bd, inset 0 -3px #795017 !important;
         }
         #rune-anvil-forge-overlay :is(.raf-btn-strike, .raf-btn-claim):enabled:active {
             transform: translateY(1px);
@@ -960,9 +971,13 @@ function drawForgeCaption(ctx, width, y, session, uiState) {
         ctx.fillText(detail ? `${label}    →    ${detail}` : label, width / 2, y, width - 20);
     } else {
         ctx.fillStyle = '#b1fff4';
-        ctx.fillText('白圈进入青环时敲击', width / 2 - 55, y);
-        ctx.fillStyle = '#fef08a';
-        ctx.fillText('金线  完美·连跃', width / 2 + 70, y);
+        if (session.isOnboardingGift) {
+            ctx.fillText('白圈进入青环时敲击，命中即成符', width / 2, y);
+        } else {
+            ctx.fillText('白圈进入青环时敲击', width / 2 - 55, y);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillText('金线  完美·连跃', width / 2 + 70, y);
+        }
     }
     ctx.restore();
 }
@@ -1000,7 +1015,7 @@ export function drawAnvilScene(ctx, W, H, sceneCtx) {
     const isOverforge = phase === 'stage2' || phase === 'masterwork';
     const isStriking = phase === 'stage1' || phase === 'stage2';
     const isClaimed = phase === 'claimed';
-    const isFreeReady = Boolean(uiState.freeFuelAvailable && !forgeSession.usedFreeWorkshopFuel && phase === 'prepare');
+    const isFreeReady = phase === 'prepare' && (uiState.gift || (uiState.freeFuelAvailable && !forgeSession.usedFreeWorkshopFuel));
     const forgePrice = getRuneForgePrice(getRuneForgeCount(game));
     const canIgniteNow = isFreeReady || ((Number(game?.runFragments) || 0) >= forgePrice);
 
@@ -1687,7 +1702,7 @@ export function drawAnvilScene(ctx, W, H, sceneCtx) {
     if (phase === 'prepare') {
         ctx.fillStyle = 'rgba(9, 12, 20, 0.85)';
         ctx.fillRect(cx - 67, pieceCy - 26, 134, 52);
-        ctx.strokeStyle = isFreeReady ? '#6ee7b7' : (canIgniteNow ? '#efc75a' : '#606b79');
+        ctx.strokeStyle = isFreeReady ? '#d4a644' : (canIgniteNow ? '#efc75a' : '#606b79');
         ctx.lineWidth = 2;
         ctx.strokeRect(cx - 67, pieceCy - 26, 134, 52);
         ctx.fillStyle = '#fef3c7';
@@ -1796,9 +1811,62 @@ export function drawAnvilScene(ctx, W, H, sceneCtx) {
     }
 }
 
+// Borrow the live grid (including its bindings) rather than cloning a second
+// launcher or closing a paid forge. The PC sidebar normally owns this node.
+export function resumeRuneAnvilForge(game) {
+    const session = activeAnvilSessions.get(game);
+    if (!session?.restoreGrid) return false;
+    session.restoreGrid();
+    return true;
+}
+
+function configureAnvilGrid(game, session, trigger) {
+    const panel = document.getElementById('phase-rune-launcher');
+    if (!panel || session.restoreGrid || !game.ui_openRuneLauncher) return;
+    const marker = document.createComment('rune-launcher');
+    const attributes = ['role', 'aria-modal', 'aria-hidden'].map(key => [key, panel.getAttribute(key)]);
+    const onKey = event => {
+        if (event.key === 'Tab') game._ui_trapDialogFocus?.(panel, event);
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        const picker = document.getElementById('rune-picker-overlay');
+        if (picker && !picker.classList.contains('hidden')) game.ui_closeRunePicker();
+        else game.ui_closeRuneLauncher();
+    };
+    session.restoreGrid = () => {
+        session.restoreGrid = null;
+        panel.removeEventListener('keydown', onKey, true);
+        panel.classList.remove('is-anvil-config');
+        marker.replaceWith(panel);
+        for (const [key, value] of attributes) {
+            if (value === null) panel.removeAttribute(key);
+            else panel.setAttribute(key, value);
+        }
+        session.root.style.removeProperty('display');
+        session.lastTs = performance.now();
+        trigger.focus({ preventScroll: true });
+    };
+    panel.before(marker);
+    document.body.appendChild(panel);
+    session.root.style.setProperty('display', 'none', 'important');
+    panel.classList.add('is-anvil-config');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-hidden', 'false');
+    panel.addEventListener('keydown', onKey, true);
+    try {
+        game.ui_openRuneLauncher({ fromAnvil: true });
+    } catch (error) {
+        session.restoreGrid();
+        throw error;
+    }
+}
+
 export function closeRuneAnvilForge(game) {
     const ctx = activeAnvilSessions.get(game);
     if (!ctx) return false;
+    ctx.restoreGrid?.();
     activeAnvilSessions.delete(game);
     if (ctx.rafId) cancelAnimationFrame(ctx.rafId);
     if (ctx.onKeyDown && typeof window !== 'undefined') {
@@ -1833,6 +1901,7 @@ function renderForgeOdds(game) {
 }
 
 function canRerollRune(session) {
+    if (session.isOnboardingGift) return false;
     return session.canClaim && !!session.currentRune && ['forged_ready', 'finalized', 'masterwork'].includes(session.phase);
 }
 
@@ -1862,7 +1931,10 @@ export function rerollForgedRune(game, session, rng = Math.random) {
  */
 export function openRuneAnvilForge(game, options = {}) {
     if (!game || typeof document === 'undefined') return false;
-    if (activeAnvilSessions.has(game)) return true;
+    if (activeAnvilSessions.has(game)) {
+        resumeRuneAnvilForge(game);
+        return true;
+    }
 
     const isWorkshopMode = options.workshopMode === true;
     const campaign = (game.campaignMode || game.saveData?.campaignMode) === 'campaign_100f';
@@ -1876,7 +1948,7 @@ export function openRuneAnvilForge(game, options = {}) {
     }
 
     // 兼容旧补贴券入参（仅显式传入 grantSupply 时生效；工坊默认走 freeWorkshopFuel 零碎片直燃，取消不赠碎片）
-    if (options.grantSupply) {
+    if (options.grantSupply && !reservesOnboardingFuel(game)) {
         const bonusFrags = Math.max(0, Math.floor(Number(options.grantSupply.fragments) || 0));
         if (bonusFrags > 0) {
             game.runFragments = Math.max(0, Math.floor(Number(game.runFragments) || 0)) + bonusFrags;
@@ -1922,6 +1994,7 @@ export function openRuneAnvilForge(game, options = {}) {
                         <span aria-hidden="true">碎片</span>
                         <span id="rune-anvil-frag-balance">${Math.max(0, Math.floor(Number(game.runFragments) || 0))}</span>
                     </div>
+                    <button type="button" class="raf-configure" data-raf="configure">配置法阵</button>
                     <button type="button" class="raf-icon-btn" data-raf="codex" aria-label="查看符文铁砧图鉴" title="真理之书">书</button>
                 </div>
             </div>
@@ -1994,7 +2067,8 @@ export function openRuneAnvilForge(game, options = {}) {
         committedWork: false,
         armedCatalystSource: null,
         workshopMode: isWorkshopMode,
-        freeFuelAvailable: options.freeWorkshopFuel === true && getRuneForgeCount(game) === 0 && (!campaign || Boolean(location?.access.rune_forge.freeWorkshopFuel)),
+        freeFuelAvailable: !reservesOnboardingFuel(game) && options.freeWorkshopFuel === true
+            && getRuneForgeCount(game) === 0 && (!campaign || Boolean(location?.access.rune_forge.freeWorkshopFuel)),
         onKeyDown: null,
         abandonConfirmUntil: 0,
     };
@@ -2110,7 +2184,11 @@ export function openRuneAnvilForge(game, options = {}) {
         uiState.floatTexts.push({ x, y, text, color, life: 0.95, maxLife: 0.95 });
     };
 
+    const odds = root.querySelector('.raf-odds');
     const renderDom = () => {
+        const gift = onboardingGiftRune(game);
+        uiState.gift = gift;
+        if (odds) odds.style.display = gift ? 'none' : '';
         const frags = Math.max(0, Math.floor(Number(game.runFragments) || 0));
         if (els.balance) els.balance.textContent = String(frags);
         const forgePrice = getRuneForgePrice(getRuneForgeCount(game));
@@ -2130,11 +2208,13 @@ export function openRuneAnvilForge(game, options = {}) {
         const bias = forgeSession.bias || computeElementBiasWeights(forgeSession.catalysts);
         const hasEnoughFuel = frags >= forgePrice;
         const freeFuelNow = hasFreeFuelNow();
-        const canIgniteNow = freeFuelNow || hasEnoughFuel;
+        const canIgniteNow = !!gift || freeFuelNow || hasEnoughFuel;
         const maxStrikes = Math.max(1, Number(forgeSession.maxStrikes) || RUNE_FORGE_MAX_STRIKES);
         const totalStrikes = Math.max(0, Number(forgeSession.totalStrikes) || 0);
 
-        if (forgeSession.phase === 'prepare') {
+        if (gift) {
+            els.formula.textContent = `卡斯帕赠礼 · ${gift.name} · 免付碎片`;
+        } else if (forgeSession.phase === 'prepare') {
             const slotsHtml = [];
             for (let i = 0; i < forgeSession.maxCatalysts; i++) {
                 const elKey = forgeSession.catalysts[i];
@@ -2259,7 +2339,7 @@ export function openRuneAnvilForge(game, options = {}) {
             stage1: '原胚塑形',
             forged_ready: '已成形',
             stage2: '警戒 · 脱靶碎裂',
-            finalized: '锤次已尽',
+            finalized: gift ? '赠礼已成形' : '锤次已尽',
             masterwork: '神匠绝品',
             claimed: '已收锤',
             shattered: '已碎裂',
@@ -2294,7 +2374,11 @@ export function openRuneAnvilForge(game, options = {}) {
         }
 
         // 3) 催化材料和收锤结果
-        if (forgeSession.phase === 'prepare') {
+        if (gift) {
+            if (forgeSession.phase === 'shattered') els.strip.textContent = '炉火未熄，可免费再试';
+            else if (forgeSession.canClaim) els.strip.textContent = `${gift.name}已成形，收锤后入库`;
+            else els.strip.textContent = `命中即成符，普通锻造仍为 ${forgePrice} 碎片`;
+        } else if (forgeSession.phase === 'prepare') {
             const { beads, vaultItems } = readAvailableCatalystPool(game);
             const usedBeadCounts = {};
             const usedVaultSet = new Set();
@@ -2449,7 +2533,10 @@ export function openRuneAnvilForge(game, options = {}) {
             els.claim.hidden = true;
             els.claim.style.display = 'none';
             els.strike.disabled = !canIgniteNow;
-            if (freeFuelNow) {
+            if (gift) {
+                els.strike.classList.add('is-free-fuel');
+                els.strike.textContent = ONBOARDING_COPY.r3_anvil_gift;
+            } else if (freeFuelNow) {
                 const catTag = forgeSession.catalysts.length > 0 ? ` · ${forgeSession.catalysts.length} 催化` : ' · 按公示抽取';
                 els.strike.classList.add('is-free-fuel');
                 els.strike.innerHTML = `<span>免费炉火起炉（工坊供给）</span><span class="raf-btn-sub">命中成符 · 最多${maxStrikes}锤${catTag}</span>`;
@@ -2463,7 +2550,8 @@ export function openRuneAnvilForge(game, options = {}) {
             els.claim.hidden = false;
             els.claim.style.display = 'flex';
             els.strike.disabled = false;
-            els.strike.innerHTML = `<span>挥锤锻打</span><span class="raf-btn-sub">进度 ${forgeSession.qualityScore}/100 · 炉温 ${forgeSession.furnaceHeat}</span>`;
+            const goal = gift ? '命中即成符' : `进度 ${forgeSession.qualityScore}/100`;
+            els.strike.innerHTML = `<span>挥锤锻打</span><span class="raf-btn-sub">${goal} · 炉温 ${forgeSession.furnaceHeat}</span>`;
             els.claim.disabled = true;
             els.claim.innerHTML = `<span>收锤落袋</span><span class="raf-btn-sub">命中成符后解锁</span>`;
         } else if (forgeSession.phase === 'forged_ready') {
@@ -2491,7 +2579,8 @@ export function openRuneAnvilForge(game, options = {}) {
             els.claim.hidden = false;
             els.claim.style.display = 'flex';
             els.strike.disabled = true;
-            els.strike.innerHTML = `<span>${maxStrikes}/${maxStrikes} 锤次已尽</span><span class="raf-btn-sub">请点击右侧收锤落袋</span>`;
+            els.strike.innerHTML = gift ? '赠礼已成形' :
+                `<span>${maxStrikes}/${maxStrikes} 锤次已尽</span><span class="raf-btn-sub">请点击右侧收锤落袋</span>`;
             els.claim.disabled = false;
             const r = forgeSession.currentRune;
             const dots = '◆'.repeat(Math.max(1, Math.min(3, r?.level || 1)));
@@ -2509,8 +2598,8 @@ export function openRuneAnvilForge(game, options = {}) {
             // shattered | claimed
             els.claim.hidden = false;
             els.claim.style.display = 'flex';
-            els.strike.disabled = !hasEnoughFuel;
-            els.strike.innerHTML = hasEnoughFuel
+            els.strike.disabled = !gift && !hasEnoughFuel;
+            els.strike.innerHTML = gift ? '免费再试' : hasEnoughFuel
                 ? `<span>再起一炉 (${forgePrice}碎片)</span><span class="raf-btn-sub">当前余 ${frags} 碎片</span>`
                 : `<span>碎片不足 · 需 ${forgePrice} 碎片</span><span class="raf-btn-sub">当前余 ${frags} 碎片</span>`;
             els.claim.disabled = false;
@@ -2539,10 +2628,13 @@ export function openRuneAnvilForge(game, options = {}) {
         if (forgeSession.phase !== 'prepare') return;
         const useFree = hasFreeFuelNow();
         const prep = location?.marchEngine?.campPrepEffects;
-        const res = igniteRuneForge(forgeSession, game, { freeWorkshopFuel: useFree, anvilHeatBonus: prep?.anvilHeatBonus });
+        const res = igniteRuneForge(forgeSession, game, {
+            isOnboardingGift: !!uiState.gift, freeWorkshopFuel: useFree, anvilHeatBonus: prep?.anvilHeatBonus,
+        });
         if (!res.ok) {
             audio.playUiClick('cancel');
-            showToast(res.reason === 'save_failed' ? '存档失败，未扣碎片' : `需要 ${res.required} 局内碎片方可点燃锻炉`);
+            if (res.reason === 'gift_unavailable') showToast('赠礼状态已更新，请重新确认');
+            else showToast(res.reason === 'save_failed' ? '存档失败，未扣碎片' : `需要 ${res.required} 局内碎片方可点燃锻炉`);
             renderDom();
             return;
         }
@@ -2551,8 +2643,10 @@ export function openRuneAnvilForge(game, options = {}) {
             if (campaign && location) markWorkshopAnvilFuelUsed(location);
         }
         if (prep?.anvilHeatBonus) prep.anvilHeatBonus = 0;
-        uiState.committedWork = true;
-        consumeStagedCatalysts();
+        if (!res.isOnboardingGift) {
+            uiState.committedWork = true;
+            consumeStagedCatalysts();
+        }
         uiState.lockUntilMs = performance.now() + RUNE_FORGE_LOCK_MS;
         forgeSession.pendulumPhase = 0;
         uiState.flashAlpha = 0.55;
@@ -2573,9 +2667,13 @@ export function openRuneAnvilForge(game, options = {}) {
             }
             return;
         }
+        // Gift claims commit inventory and receipt inside claimForgedRune, before any success UI.
         const res = claimForgedRune(forgeSession, game);
-        if (!res.ok) return;
-        clearRuneForgeOffer(game);
+        if (!res.ok) {
+            if (res.reason === 'save_failed') showToast('保存失败，赠礼未领取，请重试');
+            return;
+        }
+        if (!forgeSession.isOnboardingGift) clearRuneForgeOffer(game);
         refundArmedCatalyst();
         uiState.didCompleteAnyForge = true;
         uiState.committedWork = true;
@@ -2588,7 +2686,9 @@ export function openRuneAnvilForge(game, options = {}) {
         spawnAnvilSparks(W * 0.5, getForgeLayout(W, H).cy, '#6ee7b7', 24, 210);
         pushFloat(W * 0.5, H * 0.28, `落袋：${res.output.name}`, '#a7f3d0');
         game.ui_updateRuneGrid?.({ announceUnlocks: false });
-        game.sys_saveRunState?.({ economyPurchase: ['runeInventory', '_paidRuneOffer', 'runFragments'] });
+        if (!forgeSession.isOnboardingGift) {
+            game.sys_saveRunState?.({ economyPurchase: ['runeInventory', '_paidRuneOffer', 'runFragments'] });
+        }
     };
 
     const confirmOverforge = () => {
@@ -2601,7 +2701,7 @@ export function openRuneAnvilForge(game, options = {}) {
     };
 
     const isClockFrozen = () => Boolean(
-        game._overlayTruthBookOpen
+        uiState.restoreGrid || game._overlayTruthBookOpen
         || document.querySelector('#phase-truth-book.active-phase')
         || document.getElementById('bullet-anatomy-overlay')
     );
@@ -2667,15 +2767,17 @@ export function openRuneAnvilForge(game, options = {}) {
         }
 
         if (res.outcome === 'shattered') {
-            uiState.didCompleteAnyForge = true;
+            if (!forgeSession.isOnboardingGift) uiState.didCompleteAnyForge = true;
             uiState.shatterTimer = 0.01;
             uiState.flashAlpha = 0.75;
             uiState.flashColor = '#ef4444';
             audio.playAnvilShatter();
             spawnShatterAsh(cx, cy);
             spawnAnvilSparks(cx, cy, '#f87171', 12, 120);
-            clearRuneForgeOffer(game);
-            game.sys_saveRunState?.({ economyPurchase: ['_paidRuneOffer', 'runFragments'] });
+            if (!forgeSession.isOnboardingGift) {
+                clearRuneForgeOffer(game);
+                game.sys_saveRunState?.({ economyPurchase: ['_paidRuneOffer', 'runFragments'] });
+            }
         } else if (res.outcome === 'cooled') {
             uiState.flashAlpha = 0.35;
             uiState.flashColor = '#94a3b8';
@@ -2766,6 +2868,10 @@ export function openRuneAnvilForge(game, options = {}) {
         if (e.detail === 0 && forgeSession.phase === 'forged_ready') doClaim();
     });
 
+    root.querySelector('[data-raf="configure"]').addEventListener('click', event => {
+        event.stopPropagation();
+        configureAnvilGrid(game, uiState, event.currentTarget);
+    });
     els.codex.addEventListener('click', (e) => {
         e.stopPropagation();
         audio.playUiClick('tap');
@@ -2774,7 +2880,8 @@ export function openRuneAnvilForge(game, options = {}) {
 
     els.close.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (forgeSession.phase === 'stage1' || forgeSession.phase === 'forged_ready' || forgeSession.phase === 'stage2') {
+        if (!forgeSession.isOnboardingGift && (forgeSession.phase === 'stage1'
+            || forgeSession.phase === 'forged_ready' || forgeSession.phase === 'stage2')) {
             const now = performance.now();
             if (now > uiState.abandonConfirmUntil) {
                 uiState.abandonConfirmUntil = now + 2600;
@@ -2825,6 +2932,10 @@ export function openRuneAnvilForge(game, options = {}) {
     // @section:forge_clock - 每拍一次单向收缩
     const drawFrame = (ts) => {
         if (activeAnvilSessions.get(game) !== uiState) return;
+        if (uiState.restoreGrid) {
+            uiState.rafId = requestAnimationFrame(drawFrame);
+            return;
+        }
         const rawDt = uiState.lastTs ? Math.min(0.05, (ts - uiState.lastTs) / 1000) : 0.016;
         uiState.lastTs = ts;
 

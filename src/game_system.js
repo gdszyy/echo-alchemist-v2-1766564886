@@ -89,7 +89,10 @@ import {
     workshopCreatePurchaseJournal,
     workshopGetCheckpointBinding,
     workshopNormalizePurchaseJournal,
+    prepareOnboardingGrind,
 } from './workshop_flow.js';
+import { drawRelicChoices } from './relic_choices.js';
+import { ONBOARDING_GIFT_RUNES_BY_STARTER } from './data/progression_manifest.js';
 import {
     applyElementRuneCredits,
     calculateBossAlchemyEssence,
@@ -242,7 +245,58 @@ function _getRoundStartBossThreat(game) {
     };
 }
 
+function isReplay(game) {
+    return !!(game.isOnboardingReplay || game._isOnboardingReplay);
+}
+
+function guidedStandard(game) {
+    const profile = game.saveData?.onboarding;
+    return profile?.mode === 'guided' && !profile.completedRuns
+        && game.campaignMode === 'standard_20f' && !game._isTutorialRun && !isReplay(game)
+        && !game._isTrainingMode && !game.trainingGround?.active && game.phase !== 'training';
+}
+
+function attachGuidedGrind(game) {
+    const settle = game.workshop_markSettled;
+    if (!settle || game.onboardingRun.r1WorkshopEssenceUsed) return;
+    // Both instant and animated exits use this bound reducer. Detach after the first eligible pack.
+    game._detachGuidedGrind = () => {
+        game.workshop_markSettled = settle;
+        game._detachGuidedGrind = null;
+    };
+    game.workshop_markSettled = function (...args) {
+        if (prepareOnboardingGrind(game)) game._detachGuidedGrind();
+        return settle.apply(game, args);
+    };
+}
+
+function completedProfile(game, runId) {
+    const profile = game.saveData?.onboarding;
+    if (!runId || runId !== game._runId || !profile || isReplay(game)
+        || game._isTutorialRun || game._isTrainingMode || game.trainingGround?.active
+        || game.phase === 'training' || isCampaign100fMode(game)
+        || profile.lastCompletedRunId === runId || game.onboardingRun?.completedCounted) return null;
+    return { ...profile, completedRuns: (profile.completedRuns || 0) + 1, lastCompletedRunId: runId };
+}
+
 export const game_system = {
+    onboarding_setVeteranMode() {
+        if (isReplay(this) || !this.saveData) return false;
+        const onboarding = { version: 1, completedRuns: 0, ...this.saveData.onboarding, mode: 'veteran' };
+        if (!this.sys_saveData({ ...this.saveData, onboarding })) return false;
+        this.saveData.onboarding = onboarding;
+        if (this.onboardingRun) this.onboardingRun.active = false;
+        this._detachGuidedGrind?.();
+        return true;
+    },
+
+    onboarding_markRunCompleted(runId = this._runId) {
+        const onboarding = completedProfile(this, runId);
+        if (!onboarding || !this.sys_saveData({ ...this.saveData, onboarding })) return false;
+        this.saveData.onboarding = onboarding;
+        if (this.onboardingRun) this.onboardingRun.completedCounted = true;
+        return true;
+    },
 
     /**
      * Capture the current run/phase ownership for an asynchronous continuation.
@@ -967,6 +1021,7 @@ export const game_system = {
     },
 
     sys_initGameStart() {
+        if (isReplay(this)) return false;
         this._runId = createRunId();
         this.starterLoadoutChosen = false;
         this.starterLoadoutId = null;
@@ -985,6 +1040,20 @@ export const game_system = {
         // [v9] 废除教程暗中注入 4 件隐藏遗物（倍化 + 3 根火药管）的黑箱配置，让教程局复用真实标准局规则
         if (this._tutorialActive) {
             this._isTutorialRun = true;
+        }
+
+        this._detachGuidedGrind?.();
+        this.onboardingRun = null;
+        if (guidedStandard(this)) {
+            this._tutorialActive = false;
+            this._isTutorialRun = false;
+            this.onboardingRun = {
+                active: true, runId: this._runId, startedAtMs: Date.now(),
+                r1WorkshopEssenceUsed: false, r2RelicEnqueued: false, r2ShopCuratedDone: false,
+                r3GiftGranted: false, r3GiftClaimed: false, r3GiftRuneId: null,
+                r3RuneCol1Matched: false, firstShotDone: false, completedCounted: false,
+            };
+            attachGuidedGrind(this);
         }
 
         const debugStartRelicIds = Array.isArray(this.saveData?.debugStartRelicIds)
@@ -1015,7 +1084,9 @@ export const game_system = {
         }
 
         // 新局首个遗物也走 round-start resolver，避免再依赖固定入口。
-        this.sys_queueRoundStartReward({ type: 'relic', source: 'run_start', round: this.round });
+        if (!this.onboardingRun?.active) {
+            this.sys_queueRoundStartReward({ type: 'relic', source: 'run_start', round: this.round });
+        }
         // The tutorial still needs its scripted first throw. Normal runs go straight to the three equipped columns.
         if (this._isTutorialRun) {
             this.sys_queueRoundStartReward({ type: 'marble_pack', packId: 'mixed', source: 'run_start', round: this.round });
@@ -1033,6 +1104,8 @@ export const game_system = {
      */
     sys_resetGame() {
         this._runViewport = null;
+        this._detachGuidedGrind?.();
+        this.onboardingRun = null;
         this._runId = null;
         this._shopChargeCheckpoint = null;
         this._shopChargeUsedRound = null;
@@ -1342,10 +1415,23 @@ export const game_system = {
      * @description 从 localStorage 读取存档数据并应用到游戏状态。
      */
     sys_loadSaveData() {
-        const saved = localStorage.getItem('echo_alchemist_save');
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
+        if (isReplay(this)) return false;
+        this.saveData ??= {};
+        this._accountReadFailed = false;
+        try {
+            const saved = localStorage.getItem('echo_alchemist_save');
+            const parsed = saved?.trim() ? JSON.parse(saved) : {};
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid account');
+            const legacy = Object.keys(parsed).length > 0;
+            if (!Object.hasOwn(parsed, 'onboarding')) {
+                parsed.onboarding = legacy
+                    ? { version: 1, mode: 'veteran', completedRuns: 1 }
+                    : { version: 1, mode: 'guided', completedRuns: 0 };
+            } else if (!['guided', 'veteran'].includes(parsed.onboarding?.mode)
+                || !Number.isSafeInteger(parsed.onboarding.completedRuns) || parsed.onboarding.completedRuns < 0) {
+                throw new Error('Invalid onboarding profile');
+            }
+            if (legacy) {
                 // 合并而非覆盖，确保新字段有默认值
                 this.saveData = Object.assign(
                     { currency: 0, runeFragments: 0, resources: { rune_fragments: 0 }, upgrades: {}, temporaryUpgrades: {}, unlockedItems: [], highScore: 0, discoveredRunewords: [], debugStartRelicId: null, debugStartRelicIds: [] },
@@ -1365,9 +1451,13 @@ export const game_system = {
                     const savedRun = this.sys_getRunStateSummary({ discardInvalid: false }).state;
                     if (consumeTemporaryGrant(this.saveData, savedRun?.temporaryGrant)) this.sys_saveData();
                 }
-            } catch (e) {
-                console.error('[sys_loadSaveData] Save load failed:', e);
+            } else {
+                this.saveData.onboarding = parsed.onboarding;
             }
+        } catch (e) {
+            this._accountReadFailed = true;
+            this.saveData.onboarding = { version: 1, mode: 'veteran', completedRuns: 1 };
+            console.error('[sys_loadSaveData] Save load failed:', e);
         }
         this.meta_applyUpgrades();
         this.ui_updateMetaCurrency();
@@ -1378,6 +1468,7 @@ export const game_system = {
      * @description 将当前存档数据持久化到 localStorage。
      */
     sys_saveData(account = this.saveData) {
+        if (this._accountReadFailed || isReplay(this)) return false;
         try {
             localStorage.setItem('echo_alchemist_save', JSON.stringify(account));
             return true;
@@ -1408,6 +1499,7 @@ export const game_system = {
     },
 
     sys_settleRunElementRunes({ round, outcome, fragmentCredit = 0 }) {
+        if (isReplay(this)) return { ok: false, receipt: null };
         if (isCampaign100fMode(this)) {
             return {
                 ok: true,
@@ -1450,8 +1542,11 @@ export const game_system = {
             fragmentsCredited, fragmentBalanceAfter,
             essenceCredited, essenceBalanceAfter,
         };
+        // Economy and first-run completion share the same durable settlement receipt.
+        const onboarding = completedProfile(this, runId);
         const nextAccount = {
             ...account,
+            ...(onboarding ? { onboarding } : {}),
             resources,
             runeFragments: fragmentBalanceAfter,
             currency: fragmentBalanceAfter,
@@ -1459,6 +1554,7 @@ export const game_system = {
         };
         if (!this.sys_saveData(nextAccount)) return { ok: false, receipt: null };
         this.saveData = nextAccount;
+        if (onboarding && this.onboardingRun) this.onboardingRun.completedCounted = true;
         return { ok: true, receipt };
     },
 
@@ -2459,6 +2555,7 @@ export const game_system = {
             type: requestedType,
             source: reward.source || 'unknown',
             sourceLabel: reward.sourceLabel || null,
+            ...(reward.source === 'run_start' && reward.choiceLimit === 3 ? { choiceLimit: 3 } : {}),
             round: reward.round || this.round || 1,
             enemyType: reward.enemyType || null,
             enemyMaxHp: reward.enemyMaxHp || 0,
@@ -3258,6 +3355,24 @@ export const game_system = {
         if (this.round === 1 && this.starterLoadoutChosen === false
             && this.workshop_chooseStarter?.(() => this.sys_startRoundStartResolver())) return true;
         // [Ver 13.1] R3 战斗结算通过进入 R4 时发放首炼券并立即落盘
+        const guide = this.onboardingRun;
+        if (guide && guide.runId === this._runId && this.round >= 2 && !guide.r2RelicEnqueued) {
+            // A skip during R1 must not lose the deferred starting relic.
+            this.sys_queueRoundStartReward({
+                id: this._runId + ':run_start', type: 'relic', source: 'run_start', round: this.round,
+                ...(guide.active ? { choiceLimit: 3 } : {}),
+            });
+            guide.r2RelicEnqueued = true;
+            this.sys_saveRunState?.();
+        }
+        if (guide?.active && this.round === 3 && !guide.r3GiftGranted) {
+            const id = ONBOARDING_GIFT_RUNES_BY_STARTER[this.starterLoadoutId];
+            if (id) {
+                guide.r3GiftGranted = true;
+                guide.r3GiftRuneId = id;
+                this.sys_saveRunState?.({ economyPurchase: ['onboardingRun'] });
+            }
+        }
         if (this.sys_checkGrantFirstRefineTicket?.()) {
             try { this.sys_saveRunState?.(); } catch { /* ignore */ }
         }
@@ -3430,11 +3545,20 @@ export const game_system = {
                 if (!isCurrent()) return false;
                 this._roundStartResolverActive = false;
                 if (typeof this.ui_showRelicSelection === 'function') {
-                    this.ui_showRelicSelection({
+                    const options = {
                         resumeTarget: 'round_start_resolver',
                         source: reward.source || 'unknown',
                         rewardId: reward.id,
-                    });
+                    };
+                    if (reward.choiceLimit === 3) {
+                        options.choiceLimit = 3;
+                        const cached = this.relicOverlayReturnState;
+                        if (cached?.rewardId !== reward.id || !cached.choiceIds?.length) {
+                            // The shop accepts preselected cards through its paidChoices input.
+                            options.paidChoices = drawRelicChoices(this, options).slice(0, options.choiceLimit);
+                        }
+                    }
+                    this.ui_showRelicSelection(options);
                 }
                 return true;
             };
@@ -5075,6 +5199,7 @@ export const game_system = {
      * 应在每回合结算完毕（phase_finalizeRound 末尾）调用。
      */
     sys_saveRunState(options = {}) {
+        if (isReplay(this)) return false;
         const { runeLoadoutBefore, potionAlchemyBefore, resumeWorkshopCombat = false } = options;
 
         // @section:save_checkpoint_guard - 安全点与恢复写守卫
@@ -5099,7 +5224,7 @@ export const game_system = {
                 if (journal && !replay.ok) return false;
                 const economy = readRunEconomy(this);
                 const updated = { ...(replay?.state || summary.state), ...economy };
-                const allowed = new Set(['runFragments', 'runShopInventory', '_runShopInventoryGeneratedForRound',
+                const allowed = new Set(['onboardingRun', 'runFragments', 'runShopInventory', '_runShopInventoryGeneratedForRound',
                     '_runShopItemSequence', 'runShopLastArrivalRound', 'ownedRelics', 'flatDamageBonus', 'playerShield',
                     'wallHp', 'wallMaxHp', 'pinkPegCount', 'marbleSizeBonus', 'pendingWorkshopPacks',
                     'boardLayout', 'ownedBoardLayouts', 'unlockedModuleSlots', 'unlockedSlots', 'slotCount',
@@ -5358,6 +5483,7 @@ export const game_system = {
                 schema: RUN_STATE_SCHEMA,
                 version: RUN_STATE_VERSION,
                 resumePoint,
+                onboardingRun: this.onboardingRun ? { ...this.onboardingRun } : null,
                 runId: this._runId ?? null,
                 worldViewport: this._runViewport || captureRunViewport(this),
                 temporaryGrant: this._runTemporaryGrant || null,
@@ -5629,12 +5755,17 @@ export const game_system = {
             if (options?.pauseMenu && !this.sys_validateRunStatePayload(state).valid) return false;
             // @section:save_atomic_commit - 原子写入与结果反馈
             localStorage.setItem('echo_alchemist_run_state', JSON.stringify(state));
-            if (resumePoint === 'combat_idle') {
-                this._shopChargeCheckpoint = { runId: state.runId, binding: workshopGetCheckpointBinding(state) };
+            // The checkpoint is durable. Cleanup cannot turn a committed gift into a failed claim.
+            try {
+                if (resumePoint === 'combat_idle') {
+                    this._shopChargeCheckpoint = { runId: state.runId, binding: workshopGetCheckpointBinding(state) };
+                }
+                this._combatCheckpointSavedAt = resumePoint === 'combat_idle' ? state.savedAt : null;
+                if (consumeTemporaryGrant(this.saveData, state.temporaryGrant)) this.sys_saveData();
+                localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+            } catch (error) {
+                console.warn('[RunSave] 存档成功，检查点清理未完成', error);
             }
-            this._combatCheckpointSavedAt = resumePoint === 'combat_idle' ? state.savedAt : null;
-            if (consumeTemporaryGrant(this.saveData, state.temporaryGrant)) this.sys_saveData();
-            localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
             console.log(`[RunSave] 回合 ${this.round} 存档成功`);
             return true;
         } catch (e) {
@@ -5648,6 +5779,7 @@ export const game_system = {
      * @description 清除局内存档（游戏结束或新开一局时调用）。
      */
     sys_clearRunState() {
+        if (isReplay(this)) return false;
         this.sys_invalidateRunLifecycle('clear_run_state');
         if (!clearCampaignMarchRuntime(this)) localStorage.removeItem('echo_alchemist_run_state');
         this._shopChargeCheckpoint = null;
@@ -5673,6 +5805,7 @@ export const game_system = {
      * 由 meta_continueRun() 调用。
      */
     sys_loadRunState() {
+        if (isReplay(this)) return false;
 
         // @section:load_preflight_reset - 校验与安全重置
         const summary = this.sys_getRunStateSummary({ discardInvalid: true });
@@ -5955,6 +6088,15 @@ export const game_system = {
             this.ownedModuleComponents = collectModuleLayoutOverflow(this.currentModuleLayout, this.ownedModuleComponents);
             this.pendingFusions = (state.pendingFusions || []).map(f => ({ ...f }));
             this.campaignMode = state.campaignMode || 'standard_20f';
+            const savedGuide = state.onboardingRun;
+            if (savedGuide && savedGuide.runId === this._runId && !this._isTutorialRun
+                && this.campaignMode === 'standard_20f') {
+                this.onboardingRun = { ...savedGuide, active: savedGuide.active === true && guidedStandard(this) };
+                if (this.onboardingRun.active) {
+                    this._tutorialActive = false;
+                    attachGuidedGrind(this);
+                }
+            }
             this.pendingGrindMaterialPacks = Array.isArray(state.pendingGrindMaterialPacks)
                 ? state.pendingGrindMaterialPacks.filter(pack => !containsTranscendent(pack)) : [];
             if (state.narrativeProgress && typeof state.narrativeProgress === 'object') {

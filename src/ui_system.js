@@ -1,4 +1,6 @@
 import { eventBus, EVENT_TYPES } from './event_bus.js';
+import { onboardingDirector } from './systems/onboarding_director.js';
+import { ONBOARDING_COPY } from './data/progression_manifest.js';
 import { audio } from './audio.js';
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, getPegInfusionBlockReason } from './rune_config.js';
 import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
@@ -62,6 +64,7 @@ import { MARBLE_SHOP_PRICE } from './marble_shop_data.js';
 import {
     DISCLOSURE_KEYS,
     shouldShowAmmoVault,
+    getOnboardingGateState, getOnboardingLockLabel, isOnboardingActive,
     shouldShowPinboardEdit,
     shouldShowPlinkoFusion,
     shouldShowRuneInfusion,
@@ -1669,6 +1672,7 @@ export const ui_system = {
             }
         };
 
+        onboardingDirector.mount(this);
         const shown = showAlchemistWorkshopHall(this, {
             intel,
             canFuse,
@@ -1677,6 +1681,7 @@ export const ui_system = {
             merchantStation,
             // [Ver 17.0 B3] 四席渐进解锁表透传：剧情 / 截图 / 测试可直接从 dispatchOptions 指定
             lockedStations: dispatchOptions.lockedStations ?? this.workshopLockedStations ?? null,
+            onReturn: reopenHall,
             onChoice: choose,
             onSkipCombat: (bonusFragments) => {
                 if (resolved) return;
@@ -1690,7 +1695,7 @@ export const ui_system = {
                     this.ui_updateRunFragments?.({ pulse: true, delta: bonus });
                 }
                 this._lastNormalDispatchRound = this.round || 2;
-                showToast(`⚔️ 直接开战！获赠 ${bonus} 局内碎片`);
+                showToast(`直接开战！获赠 ${bonus} 局内碎片`);
                 this.sys_saveRunState?.();
                 this.sys_startRoundStartResolver();
             },
@@ -1712,7 +1717,7 @@ export const ui_system = {
         transcendentBtn?.setAttribute?.('data-nwd-transcendent-codex', 'true');
 
         // 本回合首次进入工坊且神秘炼金商到访时，叠加 L8 轻覆层到访演出（1.4s 自动落幕，轻点即跳过）
-        if (merchantVisit.visiting && !dispatchOptions.skipCeremony) {
+        if (merchantVisit.visiting && !dispatchOptions.skipCeremony && !(isOnboardingActive(this) && this.round < 5)) {
             playMerchantArrivalCeremony(this);
         }
 
@@ -2074,6 +2079,18 @@ export const ui_system = {
     },
 
     ui_updateUI() {
+        if (this.phase === 'meta') {
+            const skip = document.getElementById('meta-veteran-skip-btn');
+            if (skip) skip.hidden = this.saveData?.onboarding?.mode !== 'guided';
+        }
+        const runeGate = getOnboardingGateState(this, 'rune_launcher');
+        for (const button of document.querySelectorAll('.selection-rune-entry, .rune-launcher-float-btn')) {
+            if (runeGate === 'unlocked' && !button.hasAttribute('data-guide-gate')) continue;
+            button.toggleAttribute('data-guide-hidden', runeGate === 'hidden');
+            button.toggleAttribute('data-guide-gate', runeGate !== 'unlocked');
+            button.disabled = runeGate === 'locked';
+            button.title = getOnboardingLockLabel(this, 'rune_launcher') || '打开炼金台';
+        }
         // [BUGFIX] 使用 _isRuneLauncherOpen() 兼容 PC 模式和移动端模式
         const runeLauncherEl = document.getElementById('phase-rune-launcher');
         // [v9.1 修复] 窄屏从 PC 切回移动视口时，若符文台已标记 hidden-phase 且无有效暂停租约，强制清理残留 display:flex，防止遮挡 #phase-combat 与顶部情报条
@@ -2233,7 +2250,7 @@ export const ui_system = {
         const left = document.getElementById('pc-left-sidebar');
         const right = document.getElementById('pc-right-sidebar');
         if (left) left.style.display = visible && phase !== 'selection' ? 'flex' : 'none';
-        if (right) right.style.display = visible ? 'flex' : 'none';
+        if (right) right.style.display = visible && getOnboardingGateState(this, 'rune_launcher') === 'unlocked' ? 'flex' : 'none';
         document.body.classList.toggle('is-selecting', phase === 'selection');
 
         // TrainingGround owns node migration; this phase coordinator owns final
@@ -2658,6 +2675,11 @@ export const ui_system = {
     },
 
     ui_onPhaseChange(newPhase) {
+        // PHASE_CHANGED has already dismissed the previous phase's cue.
+        const guide = onboardingDirector.mount(this);
+        if (guide && newPhase === 'combat' && this.round === 1 && !this.onboardingRun.firstShotDone) {
+            guide.showRibbon({ id: 'combat_first_shot', text: ONBOARDING_COPY.combat_first_shot });
+        }
         // [BUGFIX] 移除多余的 ui_updateUI() 调用：
         // phase_switchPhase 已经调用过 ui_updateUI()，再在 ui_onPhaseChange 里重复调用
         // 会导致用旧的 selectionMode 重新渲染上一次的命运选择卡片。
@@ -2674,6 +2696,13 @@ export const ui_system = {
     },
 
     ui_initEventListeners() {
+        onboardingDirector.mount(this);
+        this._offOnboardingShot?.();
+        this._offOnboardingShot = eventBus.on(EVENT_TYPES.UI_AMMO_FIRED, () => {
+            if (this.phase === 'combat' && this.round === 1 && isOnboardingActive(this)) {
+                this.onboardingRun.firstShotDone = true;
+            }
+        });
         const confirmBtn = document.getElementById('confirm-selection-btn');
         if (confirmBtn) confirmBtn.onclick = () => this.ui_confirmSelection();
         // [Ver 15.1] 战斗顶栏不再挂载外部弹珠商店/借磨条；保持 _regrindEntry 为 null 以让像素顶栏原生绘制单行速度与暂停钮
@@ -3290,7 +3319,7 @@ export const ui_system = {
         const container = document.getElementById('game-container');
         if (!container || this._moduleEditorActive) return;
         if (getWorkshopEditorEntryBlockReason(this)) return;
-        if (!shouldShowPinboardEdit(this)) {
+        if (getOnboardingGateState(this, 'pinboard_edit') !== 'unlocked' || !shouldShowPinboardEdit(this)) {
             this.ui_hideModuleEditorEntry();
             return;
         }

@@ -29,15 +29,15 @@ import { countRelic } from '../relic_passives.js';
 import { applyRelicEcho } from '../relic_echo.js';
 import { openInfoBubble, closeInfoBubble } from './kit/info_bubble.js';
 import { RARITY_TOKENS } from './kit/tokens.js';
+import { pxIconHtml } from '../pixel/icon_html.js';
 
 function _purifySpText(text) {
     return String(text ?? '').replace(/\bSP\b/gi, '灵能');
 }
 
-function _makeShortL0Summary(text, maxLen = 20) {
-    const clean = _purifySpText(text).replace(/\s+/g, ' ').trim();
-    if (clean.length <= maxLen) return clean;
-    return `${clean.slice(0, Math.max(1, maxLen - 1))}…`;
+function shopEmblem(upgrade) {
+    return pxIconHtml({ kind: 'emoji', emoji: upgrade.icon },
+        '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m12 2 9 10-9 10-9-10zM7 12h10m-5-5v10"/></svg>');
 }
 
 function _ensureShopRelicStyles() {
@@ -172,18 +172,7 @@ function _ensureShopRelicStyles() {
             border-top: 1px solid #2b3342;
             background: transparent;
         }
-        #phase-shop .shop-upgrade-card {
-            background: #141923 !important;
-            border: 2px solid #3c4657 !important;
-            border-radius: 0px !important;
-            box-shadow: 0 2px 0 #07060c !important;
-            opacity: 1 !important;
-            padding: 10px 12px !important;
-            gap: 8px !important;
-        }
-        #phase-shop .shop-upgrade-card.previewing {
-            border-color: var(--ea-border-strong) !important;
-        }
+
         #phase-shop .shop-upgrade-card button:disabled,
         #phase-shop .shop-upgrade-card button[aria-disabled="true"] {
             background: var(--ea-surface-1) !important;
@@ -1232,7 +1221,7 @@ export const shop_system = {
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.textContent = level >= talent.maxLevel ? '满阶' : `刻录 · ${cost} 相位印记`;
-                    if (level >= talent.maxLevel) button.className = 'shop-wax-seal';
+                    button.className = level >= talent.maxLevel ? 'shop-wax-seal' : 'alch-btn is-secondary';
                     button.disabled = level >= talent.maxLevel || account.metaPhaseImprints < cost;
                     button.addEventListener('click', () => this.meta_buyUpgrade(talent.id));
                     card.appendChild(title);
@@ -1321,14 +1310,11 @@ export const shop_system = {
             const costText = upgrade.unavailableReason ? '暂不可购' : state.isMax
                 ? (upgrade.temporary ? '下局生效' : '已满级')
                 : `${state.cost.toLocaleString()} ${resDef.name}`;
-            preview.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;margin-bottom:8px;background:#121723;border:1px solid #2b3342;border-radius:0px;font-size:11px;color:#cbd3dc;min-height:30px;box-sizing:border-box;';
             preview.innerHTML = `
-                <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f0f3f5;font-weight:700;">
-                    <span>${upgrade.icon || ''}</span>
-                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${upgrade.name}</span>
-                    <span style="color:#a9b2bc;font-weight:400;">· ${category.name || upgrade.category} · ${state.levelText}</span>
+                <span class="shop-preview-item">${shopEmblem(upgrade)} <strong>${upgrade.name}</strong>
+                    <span>${category.name || upgrade.category} · ${state.levelText}</span>
                 </span>
-                <span style="flex:0 0 auto;color:#f3dfaa;font-weight:700;white-space:nowrap;">${costText}</span>
+                <strong class="shop-price">${costText}</strong>
             `;
         };
 
@@ -1340,6 +1326,7 @@ export const shop_system = {
                 const isActive = this.meta_currentShopCategory === catId;
                 const btn = document.createElement('button');
                 btn.type = 'button';
+                btn.className = 'alch-btn is-tab';
                 btn.setAttribute('aria-pressed', String(isActive));
                 btn.textContent = cat.name;
                 btn.onclick = () => {
@@ -1412,13 +1399,12 @@ export const shop_system = {
                 iconGroup.className = 'flex items-center gap-2.5 min-w-0';
 
                 const iconBg = document.createElement('div');
-                iconBg.className = 'w-9 h-9 flex items-center justify-center text-lg shrink-0';
-                iconBg.style.cssText = 'background:#0a0d12;border:1px solid #3c4657;border-radius:0px;';
-                iconBg.innerText = upgrade.icon;
+                iconBg.className = 'shop-emblem';
+                iconBg.innerHTML = shopEmblem(upgrade);
 
                 const nameGroup = document.createElement('div');
                 nameGroup.className = 'min-w-0';
-                nameGroup.innerHTML = `<div class="text-sm font-bold truncate" style="color:#f0f3f5;">${upgrade.name}</div><div class="text-[11px]" style="color:#cbd3dc;">${isTemporary ? '仅下一局' : '永久强化'}</div>`;
+                nameGroup.innerHTML = `<div class="shop-upgrade-name" style="color:#f0f3f5;">${upgrade.name}</div><div class="text-xs" style="color:#cbd3dc;">${isTemporary ? '仅下一局' : '永久强化'}</div>`;
 
                 iconGroup.appendChild(iconBg);
                 iconGroup.appendChild(nameGroup);
@@ -1436,7 +1422,7 @@ export const shop_system = {
                 infoBtn.type = 'button';
                 infoBtn.className = 'shop-info-btn';
                 infoBtn.setAttribute('aria-label', `查看 ${upgrade.name} 详情`);
-                infoBtn.textContent = 'ⓘ';
+                infoBtn.textContent = '详';
                 const fullDesc = _purifySpText(
                     selectedDebugRelicNames
                         ? `${upgrade.desc}（当前开局遗物：${selectedDebugRelicNames}）`
@@ -1469,14 +1455,12 @@ export const shop_system = {
                 topRow.appendChild(rightTopGroup);
 
                 const desc = document.createElement('div');
-                desc.className = 'shop-upgrade-desc text-[11px] leading-snug';
-                desc.style.cssText = 'color:#cbd3dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0;';
-                if (upgrade.unavailableReason) desc.classList.remove('shop-upgrade-desc');
-                desc.innerText = _makeShortL0Summary(fullDesc, 26);
+                desc.className = 'shop-effect';
+                if (!upgrade.unavailableReason) desc.classList.add('shop-upgrade-desc');
+                desc.innerText = fullDesc;
 
                 const bottomRow = document.createElement('div');
-                bottomRow.className = 'flex items-center justify-between pt-1.5';
-                bottomRow.style.borderTop = '1px solid #2b3342';
+                bottomRow.className = 'shop-purchase';
 
                 if (upgrade.unavailableReason) {
                     const button = document.createElement('button');
@@ -1493,20 +1477,18 @@ export const shop_system = {
                         : '<span class="shop-wax-seal">满阶</span>';
                 } else {
                     const costGroup = document.createElement('div');
-                    costGroup.className = 'flex items-center gap-1';
-                    costGroup.innerHTML = `<span class="text-xs font-bold" style="color:${canAfford ? '#f0f3f5' : '#fca5a5'};">${effectiveCost.toLocaleString()} ${resDef.name}</span>`;
+                    costGroup.className = 'shop-price';
+                    costGroup.textContent = `${effectiveCost.toLocaleString()} ${resDef.name}`;
 
                     const buyBtn = document.createElement('button');
-                    buyBtn.className = 'px-3 py-1.5 text-xs font-bold transition-all';
+                    buyBtn.className = 'alch-btn is-secondary';
                     const shortfall = Math.max(0, effectiveCost - playerHas);
                     buyBtn.disabled = !canAfford;
                     buyBtn.setAttribute('aria-disabled', canAfford ? 'false' : 'true');
                     const availableAction = isDebugRelicPicker ? '选择'
                         : isTemporary ? '购买' : `升至 ${level + 1} 级`;
                     const action = canAfford ? availableAction : `还差 ${shortfall} ${resDef.name}`;
-                    buyBtn.style.cssText = canAfford
-                        ? 'background:var(--ea-surface-2);border:2px solid var(--ea-border-strong);color:var(--ea-text-primary);border-radius:0px;cursor:pointer;opacity:1;'
-                        : 'background:var(--ea-surface-1);border:1px dashed var(--ea-border-default);color:var(--ea-text-muted);border-radius:0px;cursor:not-allowed;opacity:1;';
+
                     buyBtn.title = action;
                     buyBtn.setAttribute('aria-label', canAfford
                         ? `${upgrade.name}，${action}，花费 ${effectiveCost} ${resDef.name}`

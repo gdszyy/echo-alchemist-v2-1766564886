@@ -10,6 +10,7 @@ import {
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
 import { countRelic, hasRelic } from './relic_passives.js';
+import { enforceThermalExclusion } from './workshop_flow.js';
 import { applyRelicEcho } from './relic_echo.js';
 import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
 import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
@@ -431,6 +432,6 @@ export const calc_utils = {
             && (!this.phase || this.phase === 'gathering') && !this._runStateRestoreActive) {
             applyRelicEcho(recipe);
         }
-        return recipe;
+        return enforceThermalExclusion(recipe);
     },
 };

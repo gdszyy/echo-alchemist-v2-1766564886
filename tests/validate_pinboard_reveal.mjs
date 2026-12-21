@@ -158,7 +158,7 @@ check('affected resolver accepts peg refs/wrappers and rejects counts or foreign
     assert.equal(resolveAffectedPegs([peg('foreign', 0, 0)], pegs).ok, false);
 });
 
-check('visualPeg is a cached read-only white view and never mutates physics', () => {
+check('initial frame shows the original colored pegs without mutating physics', () => {
     const pegs = board();
     const game = { phase: 'gathering', pegs, perfQualityLevel: 'high' };
     const clock = fakeRaf();
@@ -172,8 +172,8 @@ check('visualPeg is a cached read-only white view and never mutates physics', ()
     }));
     assert.equal(controller.showInitial({ id: 'run:starter', pegs, specialPegs: specials }).ok, true);
     const views = specials.map(item => controller.visualPeg(item));
-    assert.ok(views.every((view, index) => view !== specials[index]));
-    assert.ok(views.every(view => view.type === 'normal' && view.level === 1 && view.lit === false));
+    assert.ok(views.every((view, index) => view === specials[index]));
+    assert.ok(views.every(view => view.type !== 'normal'));
     assert.equal(controller.visualPeg(specials[0]), views[0]);
     specials.forEach((item, index) => {
         assert.deepEqual({ type: item.type, level: item.level, lit: item.lit, physics: item.physics, update: item.update, resetLight: item.resetLight }, before[index]);
@@ -249,7 +249,7 @@ check('skip and cancel release active state and restore original peg types immed
     });
     const specials = [pegs[6], pegs[7], pegs[8]];
     controller.showInitial({ id: 'skip', pegs, specialPegs: specials });
-    assert.notEqual(controller.visualPeg(specials[0]), specials[0]);
+    specials.forEach(item => assert.equal(controller.visualPeg(item), item));
     controller.skip();
     assert.equal(controller.active, false);
     specials.forEach(item => assert.equal(controller.visualPeg(item), item));
@@ -407,7 +407,7 @@ check('continue resumes the physical route before the next actual stop and names
     c.destroy();
 });
 
-check('extra attributes turn on at their own zigzag positions with just three teaching pauses', () => {
+check('all attributes remain visible from frame zero through three teaching pauses', () => {
     const pegs = ['bounce', 'bounce', 'damage', 'pierce', 'bounce', 'normal'].map((type, i) =>
         peg(String(i), (i % 3) * 40, Math.floor(i / 3) * 40, type));
     const clock = fakeRaf();
@@ -415,15 +415,13 @@ check('extra attributes turn on at their own zigzag positions with just three te
         now: clock.now, requestAnimationFrame: clock.request, cancelAnimationFrame: clock.cancel,
     });
     c.showInitial({ id: 'additional-bounces', pegs, specialPegs: pegs.slice(0, 5), bounceChance: 0.15 });
-    assert.match(c._text().text, /15%/);
+    assert.match(c._text().text, /彩色钉已就位.*选择落点/);
+    assert.deepEqual(pegs.map(p => c.visualPeg(p).type), pegs.map(p => p.type));
     let pauses = 0;
     for (let frame = 0; frame < 450 && c.active; frame++) {
         clock.advance(16);
         if (!c.active) break;
-        for (const [i, p] of c._initial.order.entries()) {
-            const passed = c._phase !== 'white' && c._initial.distanceAt[i] <= c._initial.travel + 1e-6;
-            assert.equal(c.visualPeg(p).type, passed ? p.type : 'normal');
-        }
+        for (const p of pegs) assert.equal(c.visualPeg(p).type, p.type);
         if (c._phase === 'stop') { pauses++; c.continue(); }
     }
     assert.equal(pauses, 3);

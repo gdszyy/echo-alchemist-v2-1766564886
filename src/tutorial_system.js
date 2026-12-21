@@ -24,6 +24,9 @@
 
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { Z_INDEX } from './ui/kit/tokens.js';
+import { STARTER_LOADOUTS } from './data/starter_loadouts.js';
+import { applyMaterialEssenceToBullet, getOnboardingCuratedEssence } from './workshop_flow.js';
+import { drawRelicChoices } from './ui/relic_choices.js';
 
 // ==================== 教程步骤定义 ====================
 /**
@@ -130,6 +133,112 @@ const TUTORIAL_STEPS = [
 ];
 
 // ==================== 教程子系统 ====================
+function snapshotDemo(game) {
+    let runState = null;
+    try {
+        runState = globalThis.localStorage?.getItem('echo_alchemist_run_state') ?? null;
+    } catch {
+        // Private browsing may disable storage. The demonstration never needs write access.
+    }
+    const account = game.saveData;
+    return {
+        saveData: account, tutorialCompleted: account?.tutorialCompleted,
+        onboarding: account?.onboarding, currency: account?.currency, upgrades: account?.upgrades,
+        runState, metaCurrency: game.metaCurrency, campaignMarchEngine: game.campaignMarchEngine,
+        campaignWorldSession: game.campaignWorldSession, stepIndex: game._tutorialStepIndex,
+    };
+}
+
+function finishDemo(game) {
+    const snapshot = game._onboardingDemoSnapshot;
+    if (!snapshot) return;
+    game._onboardingDemoSnapshot = null;
+    snapshot.unsubscribe?.();
+    game.saveData = snapshot.saveData;
+    for (const key of ['metaCurrency', 'campaignMarchEngine', 'campaignWorldSession']) {
+        if (game[key] !== snapshot[key]) game[key] = snapshot[key];
+    }
+    game._tutorialStepIndex = snapshot.stepIndex;
+    game._isOnboardingReplay = false;
+    snapshot.disposeOverlay?.();
+    // Never replay an old storage value over a concurrent checkpoint.
+}
+
+// A modal makes the actual home controls inert. No phase changes, real shots,
+// inventory writes, gameplay RNG or campaign actions are needed for these five steps.
+function showDemoStep(game, index) {
+    const demo = game._onboardingDemoSnapshot;
+    game._tutorialStepIndex = index;
+    if (!demo?.dialog) return;
+    const dialog = demo.dialog;
+    const step = TUTORIAL_STEPS[index];
+    dialog.dataset.step = step.id;
+    dialog.replaceChildren();
+    function add(tag, text) {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        dialog.append(el);
+        return el;
+    }
+    function action(label, select) {
+        const button = add('button', label);
+        button.type = 'button';
+        button.style.cssText = 'width:100%;min-height:44px;margin-top:8px;padding:8px;background:#24212a;color:#f6dda0;border:1px solid #9a7433;font:inherit';
+        button.onclick = () => {
+            if (game._onboardingDemoSnapshot !== demo || game._tutorialStepIndex !== index) return;
+            select?.();
+            game.tutorial_nextStep();
+        };
+        return button;
+    }
+    add('small', `演示练习 · ${index + 1} / ${TUTORIAL_STEPS.length}`);
+    const title = add('h2', step.title || (index === 0 ? '炼成练习' : '挑一套顺手的弹匣'));
+    title.id = 'tutorial-demo-title';
+    title.style.cssText = 'color:#e5be67;font-size:18px;margin:12px 0';
+    if (step.id === 'welcome') {
+        add('p', '练习选弹、强化和开火。演示不消耗资源，也不影响续局。');
+        action('开始练习');
+    } else if (step.id === 'start_run') {
+        for (const pack of STARTER_LOADOUTS) {
+            action(pack.name + ' · ' + pack.focus, () => { demo.pack = pack; });
+        }
+    } else if (step.id === 'relic_selection') {
+        const sample = { ammoQueue: demo.pack.bullets, round: 2 };
+        const choices = drawRelicChoices(sample, { source: 'run_start', choiceLimit: 3 }, () => 0);
+        add('p', '挑一件遗物。本次选择只在演示中生效。');
+        for (const relic of choices) action(relic.name, () => { demo.relic = relic.name; });
+    } else if (step.id === 'gathering_intro') {
+        title.textContent = '把素材喂给一号弹';
+        const bullet = demo.pack.bullets[0];
+        const essence = getOnboardingCuratedEssence(bullet);
+        const attr = Object.keys(essence)[0];
+        const name = { bounce: '反弹', scatter: '散射', pyro: '火焰' }[attr] || '主属性';
+        add('p', `${demo.pack.name} · ${demo.relic}。一号弹有 ${bullet[attr]} 层${name}，试试注入同系素材。`);
+        action('注入一号弹', () => {
+            const infused = applyMaterialEssenceToBullet(bullet, essence);
+            demo.result = `一号弹的${name}已升至 ${infused[attr]} 层。`;
+        });
+    } else {
+        add('p', demo.result + '按住下方靶场，左右拖动瞄准，松手开火。');
+        const target = action('发射练习弹');
+        target.style.touchAction = 'none';
+        target.onpointerdown = event => target.setPointerCapture(event.pointerId);
+        target.onpointermove = event => {
+            if (!target.hasPointerCapture(event.pointerId)) return;
+            const box = target.getBoundingClientRect();
+            const x = Math.max(0, Math.min(100, (event.clientX - box.left) * 100 / box.width));
+            target.style.background = `linear-gradient(90deg,#24212a ${x - 1}%,#e5be67 ${x}%,#24212a ${x + 1}%)`;
+        };
+    }
+    const leave = add('button', '退出练习');
+    leave.type = 'button';
+    leave.style.cssText = 'display:block;margin:10px auto 0;min-height:44px;color:#cbd5e1;background:transparent;border:0;font:inherit';
+    leave.onclick = () => {
+        if (game._onboardingDemoSnapshot === demo) game.tutorial_skipAll();
+    };
+    dialog.querySelector('button').focus();
+}
+
 export const tutorial_system = {
 
     // ── 内部状态 ──────────────────────────────────────────────────────────────
@@ -151,11 +260,14 @@ export const tutorial_system = {
      * @description 检查是否需要触发新手教程（首次游玩时自动调用）。
      */
     tutorial_checkAndStart() {
-        // [v9.1] 专注普通标准局：首次进入不再自动弹出教程遮挡，仅在手动点击「重新开始教程」时启动
-        return;
+        // Standard accounts (including migrated veterans) use onboardingRun, never the legacy scheduler.
+        if (!this.saveData?.onboarding && this.saveData?.tutorialCompleted === false && !this._isOnboardingReplay) {
+            this._tutorial_scheduleStart();
+        }
     },
 
     tutorial_resumeRun(resumePoint) {
+        if (this._isOnboardingReplay) return this.tutorial_end();
         if (this._tutorialActive) this.tutorial_end();
         if (!this._isTutorialRun || this.round !== 1 || this.saveData?.tutorialCompleted === true) return;
         const stepId = { round_start: 'relic_selection', gathering_idle: 'gathering_intro', combat_idle: 'combat_intro' }[resumePoint];
@@ -173,6 +285,13 @@ export const tutorial_system = {
      */
     tutorial_start() {
         this._tutorial_cancelPendingStart();
+        if (this._isOnboardingReplay) {
+            if (this.phase !== 'meta') return this.tutorial_end();
+            if (this._tutorialActive) return;
+            this._onboardingDemoSnapshot.unsubscribe = eventBus.on(EVENT_TYPES.PHASE_CHANGED, () => this.tutorial_end());
+            this._tutorialActive = true;
+            return showDemoStep(this, 0);
+        }
         if (this.saveData?.tutorialCompleted === true || this.phase !== 'meta') return;
         if (this._tutorialActive) this.tutorial_end();
         this._tutorialActive = true;
@@ -183,24 +302,61 @@ export const tutorial_system = {
         this._tutorial_showStep(0);
     },
 
-    /**
-     * @method tutorial_restartFromHome
-     * @description 主页「重新开始教程」按钮的专属入口。
-     * 先重置 tutorialCompleted 标志并切换到主页（meta 阶段），
-     * 再延迟启动教程，确保整个流程从主页正确开始。
-     */
+    /** 首页设置专用。原账号只保留引用，演示期间所有临时数据均可丢弃。 */
     tutorial_restartFromHome() {
-        // 1. 若当前有正在进行的教程，先清理
+        if (this.phase !== 'meta') return false;
         this.tutorial_end();
-        // 2. 重置「教程已完成」标志，使教程可以重新触发
-        this.saveData.tutorialCompleted = false;
-        this.sys_saveData();
-        // 3. 清除局内存档，避免主页展示「继续游戏」按钮干扰教程流程
-        this.sys_clearRunState();
-        // 4. 切换到主页（meta 阶段），确保教程从主页流程开始
-        this.phase_switchPhase('meta');
-        // 5. 下一次绘制启动；重复重开、跳过或离开 meta 都会取消这次调度。
-        this._tutorial_scheduleStart();
+        const demo = snapshotDemo(this);
+        const account = structuredClone(this.saveData);
+        this._onboardingDemoSnapshot = demo;
+        this._isOnboardingReplay = true;
+        this.saveData = account;
+        try {
+            if (globalThis.document?.body?.append) {
+                const previousFocus = document.activeElement;
+                const background = Array.from(document.body.children).filter(el => !el.inert);
+                const overlay = document.createElement('div');
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:rgba(4,6,12,.78);pointer-events:auto;overscroll-behavior:contain';
+                const dialog = document.createElement('div');
+                demo.dialog = dialog;
+                dialog.tabIndex = -1;
+                dialog.setAttribute('role', 'dialog');
+                dialog.setAttribute('aria-modal', 'true');
+                dialog.setAttribute('aria-labelledby', 'tutorial-demo-title');
+                dialog.style.cssText = 'box-sizing:border-box;width:min(340px,92vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;padding:20px;background:#141923;border:2px solid #9a7433;color:#e2e8f0;line-height:1.5';
+                overlay.append(dialog);
+                const onKeyDown = event => {
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        this.tutorial_end();
+                    } else if (event.key === 'Tab') {
+                        const buttons = dialog.querySelectorAll('button:enabled');
+                        const first = buttons[0] || dialog;
+                        const last = buttons[buttons.length - 1] || dialog;
+                        if (document.activeElement === (event.shiftKey ? first : last)) {
+                            event.preventDefault();
+                            (event.shiftKey ? last : first).focus();
+                        }
+                    }
+                };
+                demo.disposeOverlay = () => {
+                    window.removeEventListener('keydown', onKeyDown, true);
+                    overlay.remove();
+                    for (const el of background) el.inert = false;
+                    previousFocus?.focus?.({ preventScroll: true });
+                };
+                document.body.append(overlay);
+                window.addEventListener('keydown', onKeyDown, true);
+                dialog.focus({ preventScroll: true });
+                for (const el of background) el.inert = true;
+            }
+            this._tutorial_scheduleStart();
+            return true;
+        } catch (error) {
+            this.tutorial_end();
+            throw error;
+        }
     },
 
     /**
@@ -211,7 +367,8 @@ export const tutorial_system = {
         this._tutorialActive = false;
         this._tutorial_cancelPendingStart();
         this._tutorial_cleanupListeners();
-        this._tutorial_removeDOM();
+        if (typeof document !== 'undefined') this._tutorial_removeDOM();
+        finishDemo(this);
         // [爽游模式] 注意：_isTutorialRun 不在此处清除，而是在 sys_resetGame 中清除
         // 这样可以确保整个 5 回合内爽游配置持续生效，不因教程卡片关闭而失效
     },
@@ -221,7 +378,8 @@ export const tutorial_system = {
      * @description 教程完成/跳过的唯一持久化入口；重复调用不会重复写存档。
      */
     tutorial_complete() {
-        const shouldPersist = this.saveData?.tutorialCompleted !== true;
+        if (this._isOnboardingReplay) return this.tutorial_end();
+        const shouldPersist = this.saveData?.tutorialCompleted !== true && (this._tutorialActive || !!this._tutorialStartCancel);
         this.tutorial_end();
         if (shouldPersist) {
             this.saveData.tutorialCompleted = true;
@@ -240,6 +398,7 @@ export const tutorial_system = {
             this.tutorial_complete();
             return;
         }
+        if (this._isOnboardingReplay) return showDemoStep(this, nextIndex);
         this._tutorial_showStep(nextIndex);
     },
 
@@ -260,11 +419,13 @@ export const tutorial_system = {
      */
     _tutorial_scheduleStart() {
         this._tutorial_cancelPendingStart();
-        if (this.saveData?.tutorialCompleted === true || this._tutorialActive || this.phase !== 'meta') return;
+        if ((!this._isOnboardingReplay && this.saveData?.tutorialCompleted === true)
+            || this._tutorialActive || this.phase !== 'meta') return;
 
         const startEpoch = this._tutorialStartEpoch;
-        this._tutorialPendingStartUnsubscribe = eventBus.on(EVENT_TYPES.PHASE_CHANGED, (data) => {
-            if (!data || data.to !== 'meta') this._tutorial_cancelPendingStart();
+        this._tutorialPendingStartUnsubscribe = eventBus.on(EVENT_TYPES.PHASE_CHANGED, data => {
+            if (this._isOnboardingReplay) this.tutorial_end();
+            else if (!data || data.to !== 'meta') this._tutorial_cancelPendingStart();
         });
 
         const runStart = () => {
@@ -273,7 +434,9 @@ export const tutorial_system = {
             const unsubscribe = this._tutorialPendingStartUnsubscribe;
             this._tutorialPendingStartUnsubscribe = null;
             if (unsubscribe) unsubscribe();
-            if (this.saveData?.tutorialCompleted === true || this._tutorialActive || this.phase !== 'meta') return;
+            if (this.phase !== 'meta' && this._isOnboardingReplay) return this.tutorial_end();
+            if ((!this._isOnboardingReplay && this.saveData?.tutorialCompleted === true)
+                || this._tutorialActive || this.phase !== 'meta') return;
             this.tutorial_start();
         };
 

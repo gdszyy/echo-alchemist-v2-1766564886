@@ -77,6 +77,7 @@ import {
     readCappedAttrLayers,
 } from './combat/attribute_scaling.js';
 import { CollisionSystem } from './combat/collision.js';
+import { resolveLaserTerrainRay, resolveProjectileTerrainHit } from './combat/crystal_terrain_system.js';
 import { getLaserBeamWidth, traceEnemyContact } from './combat/collision_shapes.js';
 import { recordCausalEvent } from './world_sim/campaign/causal_chronicle.js';
 import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
@@ -8279,6 +8280,7 @@ export const combat_system = {
         // 所有射线的路径点集合，用于批量绘制
         // 每条折射光线单独绘制，以支持不同宽度
         const beamsToRender = [];
+        const terrainHits = this.crystalTerrains?.length ? new Set() : null;
 
         // 初始化任务队列：主射线
         const laserQueue = [{
@@ -8313,6 +8315,17 @@ export const combat_system = {
                 // B. 结算这一段路径
                 const segmentLen = hitResult.dist;
                 const nextPos = currPos.add(currDir.mult(segmentLen));
+
+                // One damage event per terrain per pulse, including reflected and refracted segments.
+                if (terrainHits) {
+                    for (const { terrain } of resolveLaserTerrainRay(this, currPos, currDir, segmentLen)) {
+                        if (terrainHits.has(terrain)) continue;
+                        terrainHits.add(terrain);
+                        const beam = { config: { ...taskRecipe, isLaser: true }, primaryAttr: 'laser' };
+                        if (this.phase_resolveCrystalTerrainHit) this.phase_resolveCrystalTerrainHit(beam, terrain);
+                        else resolveProjectileTerrainHit(this, beam, terrain);
+                    }
+                }
 
                 // C. 伤害路径上的普通敌人，并尝试触发折射
                 const skipDmg = false;

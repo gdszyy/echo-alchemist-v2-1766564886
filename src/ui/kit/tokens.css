@@ -26,15 +26,15 @@
     --ea-rarity-epic: #c084fc;
     --ea-rarity-legendary: #efc75a;
     --ea-rarity-transcendent: #efc75a;
-    --ea-cta-primary-bg: #4ec796;
-    --ea-cta-primary-text: #07060c;
-    --ea-cta-primary-border: #b6f5db;
+    --ea-cta-primary-bg: #d4a644;
+    --ea-cta-primary-text: #140d05;
+    --ea-cta-primary-border: #f7df9d;
     --ea-danger: #fecaca;
     --ea-success: #c8f7d4;
     --ea-warning: #ffd69b;
 
     /* 信息面板材质。釉面是透明高光，底色仍由操作语义决定。 */
-    --ea-font-ui: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+    --ea-font-ui: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
     --ea-stone-face: linear-gradient(180deg, #252e42 0%, #19202e 52%, #131824 100%);
     --ea-stone-shadow: inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 0 rgba(0,0,0,0.38),
         0 6px 16px rgba(3,6,12,0.65);
@@ -43,10 +43,9 @@
     --ea-iron-shadow: inset 0 1px 0 rgb(255 255 255 / 13%), inset 0 -2px 0 rgb(3 6 12 / 45%),
         0 2px 3px rgb(0 0 0 / 35%);
     --ea-inset-shadow: inset 0 2px 4px rgb(0 0 0 / 64%), 0 1px 0 rgb(220 233 255 / 12%);
-    --ea-jade-glaze: linear-gradient(180deg, rgb(255 255 255 / 34%), rgb(255 255 255 / 7%) 45%,
-        transparent 50%, rgb(4 71 60 / 12%));
-    --ea-jade-shadow: inset 0 1px 0 rgb(255 255 255 / 60%), inset 0 -3px 0 rgb(3 78 60 / 48%),
-        0 2px 5px rgb(0 0 0 / 65%), 0 0 14px rgb(78 199 150 / 22%);
+    /* Legacy CTA aliases follow the shared metal finish. */
+    --ea-jade-glaze: var(--alch-gold-face, linear-gradient(#e5be67, #c6963a 55%, #9a6e22));
+    --ea-jade-shadow: inset 0 1px #f7df9d, inset 0 -3px #77501d, 0 2px 5px #0009;
 
     /* ── 1. L0 虚空与墨黑 ── */
     --ea-ink: #07060c;
@@ -93,7 +92,7 @@
 
     /* ── 5. 语义状态与稀有度边框唯一色盘 ── */
     --ea-jade-cta: var(--ea-cta-primary-bg);
-    --ea-jade-rim: #3d8c70;
+    --ea-jade-rim: #77501d;
     --ea-blood-rim: #9e4b4b;
     --alch-good: #86d14e;
     --alch-warn: #f99b2a;
@@ -373,10 +372,10 @@
     box-shadow: inset 1px 1px 0 #561f24, inset -2px -2px 0 #07060c, 0 2px 0 #07060c !important;
 }
 .alch-btn.is-jade {
-    background: #102a22 !important;
-    color: #e6faf1 !important;
-    border: 2px solid #4ec796 !important;
-    box-shadow: inset 1px 1px 0 #205242, inset -2px -2px 0 #07060c, 0 2px 0 #07060c !important;
+    background: var(--ea-cta-primary-bg) !important;
+    color: var(--ea-cta-primary-text) !important;
+    border: 2px solid var(--ea-cta-primary-border) !important;
+    box-shadow: var(--ea-jade-shadow) !important;
 }
 .alch-btn:disabled,
 .alch-btn[aria-disabled="true"],

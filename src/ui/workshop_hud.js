@@ -7,9 +7,11 @@
  */
 import { MarbleDefinition } from '../entities.js';
 import { CONFIG } from '../config.js';
+import { restorePegType } from '../pinboard_modules.js';
 import { getEffectiveSelectionReq } from '../game_phase.js';
 import { STARTER_LOADOUTS, applyStarterLoadout } from '../data/starter_loadouts.js';
-import { renderBulletPentagon, renderBulletCardHtml, renderAttrSvgIcon, openBulletAnatomyModal, getAttrMeta } from './bullet_card.js';
+import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
+import { buildGrowthPreviewModel, renderBulletPentagon, renderBulletCardHtml, renderAttrSvgIcon, openBulletAnatomyModal, getAttrMeta } from './bullet_card.js';
 import { containsTranscendent } from '../data/stage_shop_catalog.js';
 import { commitFragmentSpend, getExtraGrindPrice, SHOP_ALLOWED_ATTR_TYPES } from '../data/run_economy_config.js';
 import { setWorkshopOrigin, workshopAllowsRegrind } from '../workshop_regrind.js';
@@ -22,14 +24,16 @@ import { storeBulletsInVault } from '../combat/ammo_vault.js';
 import { showToast } from '../utils/math_utils.js';
 import { rollRelicGatedMarbles, openGachaDrawCeremony, getArcadeGachaCandidateCount } from './gacha_ceremony.js';
 import { openBulletShowcaseCeremony } from './bullet_showcase.js';
+import { ONBOARDING_COPY } from '../data/progression_manifest.js';
+import { onboardingDirector } from '../systems/onboarding_director.js';
 import {
     DISCLOSURE_KEYS,
-    shouldShowPinboardEdit,
+    getOnboardingGateState, isOnboardingActive, shouldShowPinboardEdit,
     shouldShowRuneInfusion,
     triggerFeatureTip,
 } from './progressive_disclosure.js';
 import {
-    WORKSHOP_MARBLE_COUNT,
+    WORKSHOP_MARBLE_COUNT, getOnboardingCuratedEssence,
     classifyGrindOutcome, applyMaterialEssenceToBullet, grindEssenceGains, reforgeMainBulletSlot, smeltBaseMarbleToEssence,
     workshopBuildActiveState,
     workshopCanDeferBoundary,
@@ -166,31 +170,58 @@ function weaponDialog(title) {
     return root;
 }
 
+function weaponHeading(game, title, subtitle) {
+    const shards = Math.max(0, Math.floor(Number(game.runFragments) || 0)).toLocaleString();
+    return `<header class="weapon-heading"><div><h2>${title}</h2><p>${subtitle}</p></div>
+        <span class="weapon-shards" aria-label="局内碎片 ${shards}">
+            <svg width="18" height="22" viewBox="0 0 18 22" aria-hidden="true">
+                <path fill="#b87c27" stroke="#ffe3a3" d="M1 19 4 8 14 1 17 12 8 20Z"/>
+                <path fill="#ffe3a3" d="M1 19 8 10 14 1 4 8Z"/><path fill="#edb958" d="m8 10 9 2-9 8Z"/>
+            </svg>${shards}</span></header>`;
+}
+
+function weaponOrb(recipe) {
+    const url = getAmmoTokenDataUrl(recipe, 96);
+    return url ? `<img class="weapon-orb" src="${url}" alt="">` : renderAttrSvgIcon('damage', { size: 32 });
+}
+
 function openStarter(game, resume) {
     if (game.starterLoadoutChosen !== false || game.round !== 1 || typeof document === 'undefined') return false;
     if (document.getElementById('weapon-workbench')) return true;
     const root = weaponDialog('选择起始弹匣');
+    root.dataset.mode = 'starter';
     const cards = STARTER_LOADOUTS.map(pack => {
         const lead = pack.bullets[0];
         const rows = pack.bullets.map((recipe, index) => {
             const values = Object.entries(grindEssenceGains(recipe)).map(([key, n]) =>
                 `<span>${renderAttrSvgIcon(key)}${n}</span>`).join('');
-            return `<span class="weapon-column">列 ${index + 1}${values}</span>`;
+            return `<span class="weapon-column"><b>${index + 1} 号弹</b>${values}</span>`;
         }).join('');
-        return `<button type="button" class="weapon-pack" data-starter="${pack.id}">
+        return `<button type="button" class="weapon-pack" data-starter="${pack.id}" aria-pressed="false">
             <strong>${pack.name}</strong><span class="weapon-focus">${pack.focus}</span>
+            ${weaponOrb(lead)}
             ${renderBulletPentagon(lead)}<span class="weapon-rows">${rows}</span>
         </button>`;
     }).join('');
-    root.innerHTML = `<section class="weapon-panel alch-riveted-panel">
-        <h2>选择起始弹匣</h2><p>三选一 · 三枚主力弹分别对应三列符文</p>
+    root.innerHTML = `<section class="weapon-panel">
+        ${weaponHeading(game, '选择起始弹匣', '三选一 · 三枚主力弹分别对应三列符文')}
         <div class="weapon-packs">${cards}</div>
         <p class="weapon-note" role="status">图示为首发弹评级 · 选择后可持续强化</p>
+        <footer><button class="weapon-primary alch-btn" data-step="equip" disabled>确认装填</button></footer>
     </section>`;
     root.querySelector('button').focus();
     root.addEventListener('click', event => {
         event.stopPropagation();
-        const id = event.target.closest('[data-starter]')?.dataset.starter;
+        const pack = event.target.closest('[data-starter]');
+        if (pack) {
+            for (const option of root.querySelectorAll('[data-starter]')) {
+                option.setAttribute('aria-pressed', String(option === pack));
+            }
+            root.querySelector('[data-step="equip"]').disabled = false;
+            return;
+        }
+        if (!event.target.closest('[data-step="equip"]')) return;
+        const id = root.querySelector('[data-starter][aria-pressed="true"]')?.dataset.starter;
         if (!id || !root.isConnected) return;
         const before = { workshopRun: game.workshopRun, ammoQueue: game.ammoQueue,
             starterLoadoutChosen: false, starterLoadoutId: game.starterLoadoutId };
@@ -227,13 +258,53 @@ function resolveGrindResults(game, state) {
     });
 }
 
-function attributeChanges(before, after) {
-    const next = grindEssenceGains(after);
-    const previous = grindEssenceGains(before);
-    return [...new Set([...Object.keys(next), ...Object.keys(previous)])].map(key => {
-        const change = (next[key] || 0) - (previous[key] || 0);
-        return change ? `<span class="${change > 0 ? 'is-up' : 'is-down'}">${getAttrMeta(key).name} ${change > 0 ? '↑' : '↓'}${Math.abs(change)}</span>` : '';
-    }).join('') || '当前属性已满';
+function growthQueue(recipes, history) {
+    const index = history.length;
+    return recipes.map((_, i) => {
+        if (i < index) return `<span class="is-done">✓→${history[i] + 1}号弹</span>`;
+        if (i === index) return `<span class="is-active" aria-current="step">当前 · ${i + 1}/${recipes.length}</span>`;
+        return '<span class="is-pending">待注入</span>';
+    }).join('');
+}
+
+function growthChips(gains) {
+    return Object.entries(gains).filter(([, value]) => value > 0).map(([key, value]) =>
+        `<span class="weapon-xp-chip">${renderAttrSvgIcon(key, { size: 13 })}${getAttrMeta(key).name} <b>+${value}</b></span>`
+    ).join('') || '无可提炼属性';
+}
+
+function growthRow(row) {
+    const { before, after, delta, beforePct, afterPct } = row;
+    const caption = row.capped ? '满阶 50/50' : row.tierUpLabel || `${row.nextTierName} ${after}/${row.nextStop}`;
+    return `<div class="weapon-xp-row" style="--xp-color:${row.color}">
+        <span>${renderAttrSvgIcon(row.key, { size: 13 })}${row.name}</span>
+        <div class="weapon-xp-track" aria-hidden="true">
+            <i class="weapon-xp-base" style="width:${Math.min(beforePct, afterPct)}%"></i>
+            <i class="weapon-xp-${delta < 0 ? 'loss' : 'gain'}" style="width:${Math.abs(afterPct - beforePct)}%"></i>
+        </div>
+        <b>${before} → ${after}</b><em class="${delta < 0 ? 'is-down' : delta ? 'is-up' : ''}">${delta > 0 ? '+' : ''}${delta}</em>
+        <small class="${row.tierUp ? 'is-tierup' : ''}">${caption}</small>
+    </div>`;
+}
+
+function growthPanel(model, slot, base, reforge, tools) {
+    const { starDelta, thermalEvent, unlockedSpecials, lostSpecials } = model;
+    const modeLabel = !base ? '注入经验' : reforge ? '重铸预览' : '熔炼预览';
+    const specialChips = (items, label) => items.length ? `<div class="weapon-unlock-chips">${label}
+        ${items.map(({ key, name }) => `<span>${renderAttrSvgIcon(key, { size: 13 })}${name}</span>`).join('')}</div>` : '';
+    return `<section class="weapon-xp-panel" aria-live="polite">
+        <header><strong>${slot + 1} 号弹 · ${modeLabel}</strong>
+            ${starDelta ? `<span class="${starDelta > 0 ? 'is-up' : 'is-down'}">综合 ${starDelta > 0 ? '+' : ''}${starDelta.toFixed(1)}★</span>` : ''}
+            ${base ? `<div class="weapon-mode-toggle" role="group" aria-label="预览方式">
+                <button data-preview-mode="smelt" aria-pressed="${!reforge}">熔炼经验 60%</button>
+                <button data-preview-mode="reforge" aria-pressed="${reforge}">重铸基底 55%</button>
+            </div>` : ''}
+            <div class="weapon-tools">${tools}</div>
+        </header>
+        ${model.rows.slice(0, 4).map(growthRow).join('')}
+        ${specialChips(unlockedSpecials, '新特性解锁')}${specialChips(lostSpecials, '替换后失去')}
+        ${thermalEvent ? `<div class="weapon-thermal-note">冰火互斥：${thermalEvent.summary}</div>` : ''}
+    </section>`;
 }
 
 function openWeaponGrowth(game, state) {
@@ -243,50 +314,78 @@ function openWeaponGrowth(game, state) {
     resolveGrindResults(game, state);
     const root = weaponDialog('研磨结算');
     root.dataset.mode = 'growth';
+    // prepareOnboardingGrind marks the grant used before this settled screen opens.
+    const [attr] = Object.keys(getOnboardingCuratedEssence(targets[0]));
+    const first = state.recipes[0];
+    const guidedFeed = isOnboardingActive(game) && game.round >= 2
+        && state.growthOutcomes[0] === 'material_essence'
+        && (!game.onboardingRun.r1WorkshopEssenceUsed || (first._marbleType === attr && first[attr] === 1));
     const steps = [workshopCloneRecipes(targets)];
     let slot = 0;
-    function render() {
+    let previewMode = 'smelt';
+    const fedHistory = [];
+    let lastInfused = null;
+    function render(focusMode = false) {
         const index = steps.length - 1;
         const magazine = steps[index];
         const input = state.recipes[index];
         const base = state.growthOutcomes[index] === 'base_marble';
-        const gains = base ? smeltBaseMarbleToEssence(input) : grindEssenceGains(input);
-        const old = magazine[slot];
-        const infused = applyMaterialEssenceToBullet(old, gains);
-        const forged = base ? reforgeMainBulletSlot(old, input) : null;
-        const product = forged || infused;
-        const source = base
-            ? renderBulletPentagon(input, { round: game.round, compareTo: old })
-            : '<svg class="weapon-vial" viewBox="0 0 48 56" aria-hidden="true"><path fill="#101c24" stroke="#d9b16a" stroke-width="2" d="M16 4h16v6h-2v8l12 21-6 11H12L6 39l12-21v-8h-2Z"/><path fill="#48caa5" d="M15 30h18l6 10-5 7H14l-5-7Z"/><path stroke="#f6dd99" stroke-width="3" d="M14 5h20M15 13h18"/><path stroke="#dbfff4" stroke-width="2" d="m18 32-4 8"/></svg>';
+        const reforge = base && previewMode === 'reforge';
+        const activeGains = base && !reforge ? smeltBaseMarbleToEssence(input) : grindEssenceGains(input);
+        const slotAfter = magazine.map(recipe => reforge
+            ? reforgeMainBulletSlot(recipe, input) : applyMaterialEssenceToBullet(recipe, activeGains));
+        const activeProduct = slotAfter[slot];
+        const previews = magazine.map((recipe, i) =>
+            buildGrowthPreviewModel(recipe, slotAfter[i], activeGains, { round: game.round }));
+        const activePreview = previews[slot];
+        const source = base ? renderBulletPentagon(input, { round: game.round, compareTo: magazine[slot] }) : weaponOrb(input);
         const cards = magazine.map((recipe, i) => renderBulletCardHtml(recipe, {
-            index: i, round: game.round, badgeText: '主力 ' + (i + 1), selected: slot === i,
-            showInfoBtn: true, infoBtnAttrs: 'data-info="' + i + '"',
-            dataAttrs: 'data-main-slot="' + i + '" aria-pressed="' + (slot === i) + '"',
+            index: i, round: game.round, badgeText: String(i + 1), tokenSize: 96, selected: slot === i,
+            previewRecipe: i === slot ? activeProduct : null,
+            cardStatusTag: previews[i].affinity, justInfused: lastInfused?.slot === i,
+            showCoreTraits: true, showInfoBtn: true, infoBtnAttrs: 'data-info="' + i + '"',
+            dataAttrs: `data-main-slot="${i}" aria-label="${i + 1} 号弹，攻击力 ${recipe.damage || 0}" aria-pressed="${slot === i}"`,
         })).join('');
-        const confirm = base ? '重铸替换 (继承40%)' : '吸收素材';
-        root.innerHTML = `<section class="weapon-panel alch-riveted-panel">
-            <h2>${base ? '新基底弹珠' : '强化素材'} <small class="alch-lcd">${index + 1} / ${state.recipes.length}</small></h2>
-            <div class="weapon-result ${base ? 'is-forged' : ''}">${source}
-                <div><strong>${base ? '选 1 颗主力弹重铸' : '选 1 颗主力弹吸收'}</strong>
-                <div class="weapon-values">${attributeChanges({}, input)}</div></div>
+        const subtitle = base ? '熔炼保留原弹，重铸保留新基底特性' : '选择 1 枚主力弹注入经验';
+        const { essenceTitle, ctaGainSummary } = activePreview;
+        const cue = root.querySelector('[data-onboard-id="workshop_absorb"]');
+        if (cue && index > 0) onboardingDirector.dismissActive();
+        const trial = '<button data-step="trial">试射预览</button>';
+        const tools = (index ? '<button data-step="back">上一步</button>' : '') + (base ? trial : '');
+        root.innerHTML = `<section class="weapon-panel">
+            ${weaponHeading(game, '弹珠熔炼工坊', subtitle)}
+            <div class="weapon-queue-strip">${growthQueue(state.recipes, fedHistory)}</div>
+            <div class="weapon-result ${base ? 'is-forged' : ''}">
+                ${source}
+                <div class="weapon-source-title"><span>${base ? '稀有基底' : '属性经验'}</span>
+                    <strong>${essenceTitle}</strong></div>
+                <div class="weapon-xp-chips">${base ? (reforge ? '基底属性' : '熔炼所得') : ''}${growthChips(activeGains)}</div>
             </div>
             <div class="weapon-slots">${cards}</div>
-            <div class="weapon-compare" aria-live="polite">
-                <strong>主力 ${slot + 1} · ${base ? '重铸后' : '吸收后'}</strong>
-                <div class="weapon-values">${attributeChanges(old, product)}</div>
-                ${base ? `<strong>熔炼吸收</strong><div class="weapon-values">${attributeChanges(old, infused)}</div>` : ''}
-            </div>
-            <div class="weapon-tools">${index ? '<button data-step="back">上一步</button>' : ''}
-            <button data-step="trial">试射预览</button></div>
-            <footer>${base ? '<button data-step="smelt">熔炼为素材</button>' : ''}
-                <button class="weapon-primary" data-step="apply">${confirm}</button>
+            ${growthPanel(activePreview, slot, base, reforge, tools)}
+            <footer>
+                ${base ? '<button data-step="apply">重铸替换（继承55%）</button>' : trial}
+                <button class="weapon-primary alch-btn" data-step="${base ? 'smelt' : 'apply'}">
+                    ${base ? '熔炼为素材' : '注入经验'} · ${slot + 1} 号弹${!base && ctaGainSummary ? ` (${ctaGainSummary})` : ''}</button>
             </footer></section>`;
-        root.querySelector('[data-main-slot="' + slot + '"]').focus({ preventScroll: true });
+        root.querySelector(focusMode ? `[data-preview-mode="${previewMode}"]` : `[data-main-slot="${slot}"]`).focus({ preventScroll: true });
+        if (guidedFeed && index === 0) {
+            if (!cue) onboardingDirector.mount(game)?.showRibbon({
+                id: 'workshop_absorb', text: ONBOARDING_COPY.first_workshop_feed,
+            });
+            const ribbon = cue || document.querySelector('[data-onboard-id="workshop_absorb"]');
+            if (ribbon) root.querySelector('.weapon-heading p').after(ribbon);
+        }
         root.onclick = event => {
             event.stopPropagation();
             if (game.workshopState !== state || !root.isConnected) return;
             const info = event.target.closest('[data-info]');
             if (info) return openBulletAnatomyModal(game, magazine[Number(info.dataset.info)]);
+            const mode = event.target.closest('[data-preview-mode]')?.dataset.previewMode;
+            if (mode) {
+                previewMode = mode;
+                return render(true);
+            }
             const card = event.target.closest('[data-main-slot]');
             if (card) {
                 slot = Number(card.dataset.mainSlot);
@@ -296,15 +395,29 @@ function openWeaponGrowth(game, state) {
             if (!action) return;
             if (action === 'back') {
                 steps.pop();
+                slot = fedHistory.pop();
+                lastInfused = null;
+                previewMode = 'smelt';
                 return render();
             }
             const next = magazine.slice();
-            next[slot] = action === 'smelt' ? infused : product;
+            next[slot] = activeProduct;
+            // Each action commits its named operation, even when the other preview is selected.
+            if (base && action === 'apply' && !reforge) next[slot] = reforgeMainBulletSlot(magazine[slot], input);
+            if (action === 'smelt' && reforge) {
+                next[slot] = applyMaterialEssenceToBullet(magazine[slot], smeltBaseMarbleToEssence(input));
+            }
             if (action === 'trial') return game.workshop_openTrial?.({ recipes: next, oldRecipes: magazine });
             if (steps.length === state.recipes.length) {
-                if (game.workshop_commitWeaponGrowth(state, next)) root.remove();
+                if (game.workshop_commitWeaponGrowth(state, next)) {
+                    if (root.querySelector('[data-onboard-id="workshop_absorb"]')) onboardingDirector.dismissActive();
+                    root.remove();
+                }
             } else {
                 steps.push(next);
+                lastInfused = { slot };
+                fedHistory.push(slot);
+                previewMode = 'smelt';
                 render();
             }
         };
@@ -733,7 +846,20 @@ export const workshop_system = {
     },
 
     workshop_selectLaunchX(x, guide = null) {
-        if (!workshopIsAwaitingThrow(this.workshopState) || this.workshop_isInteractionLocked()) return false;
+        if (!workshopIsAwaitingThrow(this.workshopState)
+            || this.workshop_isInteractionLocked({ allowInitialReveal: true })) return false;
+        const reveal = this.pinboardReveal;
+        if (reveal?.active && reveal.kind === 'initial') {
+            // Aiming can finish the tour, but never commit a throw (even via a reveal listener).
+            if (this._workshopLaunchInFlight) return false;
+            this._workshopLaunchInFlight = true;
+            try {
+                reveal.skip();
+            } finally {
+                this._workshopLaunchInFlight = false;
+            }
+            if (this.workshop_isInteractionLocked()) return false;
+        }
         const width = this.width || 400;
         this.workshopState.launchX = Math.max(20, Math.min(width - 20, Number(x) || width / 2));
         this.workshopState.aimGuide = guide;
@@ -1076,7 +1202,48 @@ export const workshop_system = {
         return hud;
     },
 
+    workshop_syncPegSummary() {
+        if (this.phase !== 'gathering' || !workshopIsAwaitingThrow(this.workshopState)) return;
+        const hud = globalThis.document?.getElementById('workshop-hud');
+        const main = hud?.querySelector?.('.workshop-main');
+        if (!main?.before) return;
+        const counts = new Map();
+        for (const peg of this.pegs || []) {
+            if (!peg?.type || peg.shape === 'barrier' || peg.type === 'normal' || peg.type === 'mech') continue;
+            const entry = counts.get(peg.type);
+            if (entry) {
+                entry.count++;
+                continue;
+            }
+            const meta = getAttrMeta(peg.type);
+            const name = peg.type === 'pink' ? '粉钉' : meta.name;
+            counts.set(peg.type, { name, color: peg.getColor?.() || meta.color, count: 1 });
+        }
+        let strip = hud.querySelector('.workshop-peg-summary');
+        if (!counts.size) {
+            strip?.remove();
+            return;
+        }
+        if (!strip) {
+            strip = document.createElement('div');
+            strip.className = 'workshop-peg-summary';
+            strip.setAttribute('role', 'status');
+            strip.setAttribute('aria-label', '当前钉盘属性');
+            main.before(strip);
+        }
+        strip.replaceChildren(...Array.from(counts.values(), ({ name, color, count }) => {
+            const chip = document.createElement('span');
+            chip.style.setProperty('--peg-color', color);
+            chip.textContent = `${name}×${count}`;
+            return chip;
+        }));
+    },
+
     workshop_renderHud() {
+        // The checkpoint's live peg snapshot replaces the rebuilt module entities on load.
+        if (this._runStateRestoreActive) {
+            for (const peg of this.pegs || []) restorePegType(peg);
+        }
         const phaseGathering = document.getElementById('phase-gathering');
         if (this.phase !== 'gathering' || !this.workshopState?.active) {
             this.workshop_hideHud();
@@ -1093,6 +1260,7 @@ export const workshop_system = {
         this.workshop_preparePresentation();
         if (state.status === 'settled' || state.regrind || this.workshop_addsPackGuidance() || this._isTutorialRun || this._tutorialActive) {
             this.workshop_renderRegrindHud(hud, phaseGathering);
+            this.workshop_syncPegSummary();
             return;
         }
         const status = state.status || 'ready';
@@ -1132,19 +1300,20 @@ export const workshop_system = {
                 <p>准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。</p>
             </details>`;
 
-        const showPinboardEdit = shouldShowPinboardEdit(this);
-        const showRuneInfusion = shouldShowRuneInfusion(this);
+        const showPinboardEdit = getOnboardingGateState(this, 'pinboard_edit') === 'unlocked' && shouldShowPinboardEdit(this);
+        const showRuneInfusion = getOnboardingGateState(this, 'rune_infusion') === 'unlocked' && shouldShowRuneInfusion(this);
         let hint = `<div class="workshop-context">
             <span><b>落点</b>${escapeHtml(launchLabel)} · 点盘移动</span>
             <span>${escapeHtml(workshopSupplySummary(this))}</span>
         </div>`;
         const hasOpenRuneSlot = Array.isArray(this.runeGrid) && this.runeGrid.some(r => !r);
         const runeStockCount = Array.isArray(this.runeInventory) ? this.runeInventory.length : 0;
-        const showRuneEntry = hasOpenRuneSlot && runeStockCount > 0;
+        const showRuneEntry = hasOpenRuneSlot && runeStockCount > 0
+            && getOnboardingGateState(this, 'rune_launcher') === 'unlocked';
         let actions = `
             <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="launch" aria-label="投下 ${state.marbleTypes.length} 枚弹珠">投下 ${state.marbleTypes.length} 枚</button>
             ${showPinboardEdit ? `<button type="button" class="workshop-action v12-disclosed-highlight" data-workshop-action="edit">编辑钉板</button>` : ''}
-            ${showRuneEntry ? `<button type="button" class="workshop-action" data-workshop-action="runes">⚡ 嵌符文(${runeStockCount})</button>` : ''}`;
+            ${showRuneEntry ? `<button type="button" class="workshop-action" data-workshop-action="runes">嵌符文(${runeStockCount})</button>` : ''}`;
         if (status === 'ready' && showPinboardEdit) {
             triggerFeatureTip(this, DISCLOSURE_KEYS.PINBOARD_EDIT);
             if (showRuneInfusion) triggerFeatureTip(this, DISCLOSURE_KEYS.RUNE_INFUSION);
@@ -1203,6 +1372,7 @@ export const workshop_system = {
                 </div>
             `}
         `;
+        this.workshop_syncPegSummary();
         this.workshop_syncEditorAvailability();
     },
 };

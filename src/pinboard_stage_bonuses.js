@@ -1,6 +1,7 @@
-import { setModulePegState } from './pinboard_modules.js';
+import { restorePegType, setModulePegState } from './pinboard_modules.js';
 
 function addPegs(game, type, count, level = 1) {
+    if (type === 'lightning') return;
     const available = game.pegs.filter(peg => Number.isInteger(peg.moduleSlotIdx)
         && peg.shape !== 'barrier' && peg.type === 'normal');
     for (let n = 0; n < count && available.length; n++) {
@@ -16,6 +17,7 @@ function addPegs(game, type, count, level = 1) {
 // A resize, shape change, save recovery or wash can rebuild the same board
 // repeatedly. Only entering a different batch grants its peg bonuses.
 export function applyPinboardStageBonuses(game, cfg, starterSeededNow) {
+    for (const peg of game.pegs || []) restorePegType(peg);
     if (game._runStateRestoreActive || game.phase !== 'gathering' || (!game.workshopState?.active && !game._isTutorialRun)) return;
     const stage = game.workshopState?.packageId || String(game.round);
     if (game.pinboardBonusStage === stage) return;

@@ -2,7 +2,7 @@ import { CONFIG } from '../config.js';
 import { EVENT_TYPES, eventBus } from '../event_bus.js';
 import { isCircularPeg, orderPegsZigzag } from '../pinboard_geometry.js';
 export { isCircularPeg, orderPegsZigzag };
-const INITIAL_TYPES = ['bounce', 'damage', 'pierce'], SEEN_KEY = 'echo-alchemist.pinboard-reveal.initial.v1', SEEN_LIMIT = 12;
+const SEEN_KEY = 'echo-alchemist.pinboard-reveal.initial.v1', SEEN_LIMIT = 12;
 const PANEL_SELECTOR = '#phase-gathering #workshop-hud .workshop-main';
 const controllers = new WeakMap();
 const visualViews = new WeakMap();
@@ -11,6 +11,9 @@ const INITIAL_COPY = {
     bounce: { name: '弹性钉', text: '弹珠撞中后，这发弹药多反弹一次。' },
     damage: { name: '增幅钉', text: '弹珠撞中后，这发弹药的基础伤害增加。' },
     pierce: { name: '穿透钉', text: '弹珠撞中后，这发弹药多一次穿透。' },
+    pyro: { name: '火焰钉', text: '碰中后，这发弹药获得火焰属性。' },
+    cryo: { name: '冰霜钉', text: '碰中后，这发弹药获得冰霜属性。' },
+    scatter: { name: '散射钉', text: '碰中后，这发弹药获得散射属性。' },
 };
 const finitePoint = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 // Successful transactions return stable module coordinates, not live references.
@@ -41,8 +44,10 @@ export function validateInitialReveal(input, fallbackPegs) {
     const pegsSet = new Set(pegs);
     if (specialPegs.some(peg => !pegsSet.has(peg))) return { ok: false, reason: '属性钉不属于本次盘面' };
     const byType = new Set(specialPegs.map(peg => peg.type));
-    if (specialPegs.some(peg => !INITIAL_TYPES.includes(peg.type))
-        || INITIAL_TYPES.some(type => !byType.has(type))) return { ok: false, reason: '属性钉必须包含弹性、增幅、穿透各至少一枚' };
+    if (specialPegs.some(peg => !Object.hasOwn(INITIAL_COPY, peg.type))
+        || !byType.has('bounce') || !byType.has('damage') || byType.size < 3) {
+        return { ok: false, reason: '初盘需要弹射、增伤和至少一种其他属性钉' };
+    }
     const order = orderPegsZigzag(pegs, CONFIG.physics?.pegRadius || 4);
     const specialSet = new Set(specialPegs);
     const stopTypes = new Set();
@@ -231,7 +236,7 @@ class PinboardRevealController {
     }
     visualPeg(peg) {
         if (!this.active || !isCircularPeg(peg)) return peg;
-        if (this._kind === 'initial') return this._revealed?.has(peg) ? peg : whiteView(peg);
+        if (this._kind === 'initial') return peg;
         return this._affectedSet?.has(peg) && !this._revealed?.has(peg) ? whiteView(peg) : peg;
     }
     continue() {
@@ -380,13 +385,11 @@ class PinboardRevealController {
             return copy ? { title: copy.name, text: copy.text } : { title: '属性钉', text: '碰中后会改变这发弹药。' };
         }
         if (this._phase === 'tail') {
-            return { title: '继续扫光', text: '看看剩下的白钉还能扫出哪些属性。' };
+            return { title: '继续扫光', text: '拖动钉盘上的落点线，即可调整投放位置。' };
         }
         return {
             title: '初始钉盘',
-            text: Number.isFinite(this._initial?.bounceChance)
-                ? `保底三种属性钉。光扫过其余白钉时，每颗有 ${Math.round(100 * this._initial.bounceChance)}% 的机会变成弹性钉。`
-                : '跟着光点看，每种属性钉首次出现时会停下来。',
+            text: '彩色钉已就位。轻点或拖动钉盘选择落点，按投下按钮发射。',
         };
     }
     _render(focusContinue = false) {

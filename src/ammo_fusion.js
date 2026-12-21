@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { isUsableAmmo } from './combat/ammo_diagnostics.js';
 import { getWorkshopOrigin, issueWorkshopSelection, workshopAllowsRegrind } from './workshop_regrind.js';
-import { workshopCloneRecipes } from './workshop_flow.js';
+import { enforceThermalExclusion, workshopCloneRecipes } from './workshop_flow.js';
 
 const COATINGS = ['pyro', 'cryo', 'lightning', 'venom', 'bounce', 'pierce', 'scatter', 'laser'];
 const NON_EXTRACTABLE_SET = new Set([
@@ -141,6 +141,7 @@ export function previewAmmoFusion(game, primary, donor, options = {}) {
     if (transfer.bonusMulticast > 0) {
         product.multicast = (product.multicast || 0) + transfer.bonusMulticast;
     }
+    enforceThermalExclusion(product);
     const prevTier = Number(shell._ammoFusion?.tier || (shell._ammoFusion ? 1 : 0));
     product._ammoFusion = { mainId, donorId, tier: prevTier + 1, round: game?.round || 1 };
     product._workshopOrigin.id = 'fusion:' + JSON.stringify([mainId, donorId, prevTier + 1]);

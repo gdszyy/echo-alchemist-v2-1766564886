@@ -2231,7 +2231,7 @@ phase_gathering_getRandomPegType() {
      * [Ver 12.0] 记录钉子永久同化并持久化到模块 pegStates（确保跨回合保留）+ 首次触发渐进式机制说明
      */
     phase_recordPegAssimilation(peg, ballType, opts = {}) {
-        if (!peg || !ballType) return false;
+        if (!peg || !ballType || ballType === 'lightning') return false;
         if (Number.isInteger(peg.moduleSlotIdx) && Array.isArray(this.currentModuleLayout)) {
             const entry = this.currentModuleLayout[peg.moduleSlotIdx];
             if (entry) {
@@ -3103,7 +3103,7 @@ phase_gathering_getRandomPegType() {
     phase_resolveCrystalTerrainHit(projectile, terrain) {
         this.phase_warnCampaignVein(terrain);
         const result = resolveProjectileTerrainHit(this, projectile, terrain, {
-            damage: projectileImpactBaseDamage(projectile),
+            damage: projectileImpactBaseDamage(projectile) * (1 + (projectile._prismDamageAmp || 0)),
         });
         if (isCampaign100fMode(this)) recordCampaignCrystalVeinDestroyed(this, terrain, result);
         return result;

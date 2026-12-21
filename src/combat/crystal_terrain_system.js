@@ -60,12 +60,8 @@ export function createTerrainEntity(typeId, col, row, opts = {}) {
     const box = _computeTerrainBounds(metrics, col, row, colsSpan, rowsSpan);
 
     let maxHp = 10;
-    if (typeId === 'beta_vein_cluster') {
-        maxHp = Math.max(6, Math.round(baseHp * (cfg.hpRatioOfRoundBase || 0.65)));
-    } else if (typeId === 'stasis_vat_barrier') {
-        maxHp = Math.max(12, Math.round(baseHp * (cfg.hpRatioOfRoundBase || 1.8)));
-    } else if (typeId === 'self_repair_aegis_wall') {
-        maxHp = Math.max(18, Math.round(baseHp * (cfg.hpRatioOfRoundBase || 2.6)));
+    if (cfg.hpRatioOfRoundBase > 0) {
+        maxHp = Math.max(cfg.minHp, Math.round(baseHp * cfg.hpRatioOfRoundBase));
     } else if (typeId === 'alpha_collector_conduit_net') {
         const role = opts.netRole === 'reservoir' ? 'reservoir' : 'collector';
         const ratio = role === 'reservoir' ? cfg.reservoirHpRatio : cfg.collectorHpRatio;
@@ -377,6 +373,27 @@ function _applyProjectileBounce(proj, terrain, isHexPrism = false) {
 }
 
 export function resolveProjectileTerrainHit(game, proj, terrain, opts = {}) {
+    const result = applyTerrainImpact(game, proj, terrain, opts);
+    if (!game || game.suppressCombatEffects || !result.damage) return result;
+
+    // @perf-impact: use the budgeted spark pool, with text and hit flash only on low.
+    const { cx, cy, y } = terrain;
+    game.spawn_createFloatingText?.(cx, y - 5, `-${result.damage}`, '#fff1cc', 13);
+    if (result.fragmentsGained > 0) {
+        game.spawn_createFloatingText?.(cx, cy + 5, `+${result.fragmentsGained}碎片`, '#67e8f9', 13);
+    }
+    if (game.perfQualityLevel !== 'low') {
+        const count = result.destroyed ? 10 : 3;
+        const budget = game.perfQualityLevel === 'medium' ? Math.ceil(count / 2) : count;
+        const tint = terrain.typeId === 'beta_vein_cluster' ? '#facc15' : '#7dd3fc';
+        for (let i = 0; i < budget; i++) game.spawn_createParticle?.(cx, cy, tint, 'spark');
+    }
+    return result;
+}
+
+const TERRAIN_ELEMENTS = ['pyro', 'cryo', 'lightning', 'venom', 'wind', 'laser', 'overcharge'];
+
+function applyTerrainImpact(game, proj, terrain, opts) {
     if (!terrain || !terrain.active || !proj) return { hit: false };
 
     const cfg = CRYSTAL_TERRAIN_DB[terrain.typeId];
@@ -391,8 +408,7 @@ export function resolveProjectileTerrainHit(game, proj, terrain, opts = {}) {
     const isPrismShot = Boolean(proj.config?.refinedForm === 'prism' || dmgAttr === 'reaction' || opts.isSkillPulse);
 
     if (terrain.typeId === 'beta_vein_cluster') {
-        let mult = 1.0;
-        if (isPierce || isExplosive) mult = 1.25;
+        const mult = isPierce ? cfg.damageTakenMult.pierce : isExplosive ? cfg.damageTakenMult.explosive : 1;
         const dmg = Math.max(1, Math.round(rawDamage * mult));
         terrain.hp -= dmg;
         if (terrain.hp <= 0) {
@@ -534,11 +550,12 @@ export function resolveProjectileTerrainHit(game, proj, terrain, opts = {}) {
     }
 
     if (terrain.typeId === 'self_repair_aegis_wall') {
-        if (terrain.aegisState === 'active') {
-            if (!isPierce) _applyProjectileBounce(proj, terrain, false);
-            return { hit: true, reflected: true, damage: 0 };
-        }
-        const mult = cfg.ventDamageTakenMult || 1.4;
+        const active = terrain.aegisState === 'active';
+        const elemental = isPrismShot || proj.config?.isLaser || TERRAIN_ELEMENTS.some(
+            key => dmgAttr === key || proj.config?.[key] > 0 || proj[key] > 0
+        );
+        const activeMult = isPierce || isExplosive || elemental ? 1 : 0.5;
+        const mult = active ? activeMult : cfg.ventDamageTakenMult;
         const dmg = Math.max(1, Math.round(rawDamage * mult));
         terrain.hp -= dmg;
         if (dmgAttr === 'pyro' || (proj.config?.pyro > 0)) terrain.burnTicks = Math.max(terrain.burnTicks, 2);
@@ -564,7 +581,9 @@ export function resolveProjectileTerrainHit(game, proj, terrain, opts = {}) {
             }
             return { hit: true, destroyed: true, exposedBackColumn: true, damage: dmg };
         }
-        return { hit: true, destroyed: false, damage: dmg };
+        const reflected = active && !isPierce && !!proj.vel;
+        if (reflected) _applyProjectileBounce(proj, terrain);
+        return { hit: true, destroyed: false, reflected, damage: dmg };
     }
 
     if (terrain.typeId === 'eternity_auth_pylon') {
@@ -609,15 +628,21 @@ export function resolveLaserTerrainRay(game, origin, dir, maxDist = 900) {
     for (const t of terrains) {
         if (!t || !t.active) continue;
         // Ray-AABB intersection
-        const invX = Math.abs(dir.x) > 1e-6 ? (1 / dir.x) : 1e9;
-        const invY = Math.abs(dir.y) > 1e-6 ? (1 / dir.y) : 1e9;
-        const t1 = (t.x - origin.x) * invX;
-        const t2 = (t.x + t.width - origin.x) * invX;
-        const t3 = (t.y - origin.y) * invY;
-        const t4 = (t.y + t.height - origin.y) * invY;
-        const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4));
-        const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4));
-        if (tmax >= 0 && tmin <= tmax && tmin <= maxDist && tmin >= 0) {
+        let tmin = 0;
+        let tmax = maxDist;
+        for (const axis of ['x', 'y']) {
+            const near = t[axis] - origin[axis];
+            const far = near + (axis === 'x' ? t.width : t.height);
+            if (Math.abs(dir[axis]) < 1e-6) {
+                if (near > 0 || far < 0) tmax = -1;
+                continue;
+            }
+            const a = near / dir[axis];
+            const b = far / dir[axis];
+            tmin = Math.max(tmin, Math.min(a, b));
+            tmax = Math.min(tmax, Math.max(a, b));
+        }
+        if (tmin <= tmax) {
             const hitX = origin.x + dir.x * tmin;
             const hitY = origin.y + dir.y * tmin;
             let hitType = 'crystal_node';
@@ -684,7 +709,7 @@ export function tickCrystalTerrainEndOfTurn(game) {
                 if (missing > 0) {
                     const rate = (t.burnTicks > 0 || t.poisonTicks > 0)
                         ? (cfg.suppressedRepairPctOnDot || 0.10)
-                        : (cfg.endTurnRepairMissingHpPct || 0.35);
+                        : cfg.endTurnRepairMissingHpPct;
                     t.hp = Math.min(t.maxHp, t.hp + Math.max(1, Math.round(missing * rate)));
                 }
             }

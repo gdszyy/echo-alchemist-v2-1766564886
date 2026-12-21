@@ -14,6 +14,7 @@
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, RARITY_DISPLAY } from '../rune_config.js';
 import { getUnifiedPoolOdds, rollUnifiedAttrAndRarity } from '../data/unified_loot_pool.js';
 import { commitFragmentSpend } from '../data/run_economy_config.js';
+import { ONBOARDING_GIFT_RUNES_BY_STARTER } from '../data/progression_manifest.js';
 
 export const RUNE_FORGE_UPGRADE_CONFIG = Object.freeze({
     tierBaseChance: Object.freeze([0.20, 0.14, 0.09, 0.05]),
@@ -761,6 +762,9 @@ export function createRuneForgeSession(options = {}) {
         fuelPaid: 0,
         usedFreeWorkshopFuel: Boolean(options.usedFreeWorkshopFuel),
         freeWorkshopFuelActive: false,
+        isOnboardingGift: false,
+        giftRunId: null,
+        giftRuneId: null,
         maxCatalysts,
         maxStrikes: RUNE_FORGE_MAX_STRIKES,
         catalysts: initialCatalysts,
@@ -958,28 +962,56 @@ export function setSessionCatalysts(session, catalysts = []) {
     return session.bias;
 }
 
+// The starter mapping is authoritative. A stale session or mismatched saved gift cannot claim.
+export function onboardingGiftRune(game) {
+    const run = game?.onboardingRun;
+    if (!run?.active || !run.runId || run.runId !== game._runId || game.round !== 3
+        || run.r3GiftClaimed || run.completedCounted || game.gameOver || game._isTutorialRun
+        || game.isOnboardingReplay || game._isOnboardingReplay || game._isTrainingMode
+        || game.trainingGround?.active || game.phase === 'training' || isCampaign100fMode(game)
+        || game.saveData?.onboarding?.mode === 'veteran') return null;
+    const id = ONBOARDING_GIFT_RUNES_BY_STARTER[game.starterLoadoutId];
+    if (!id || (run.r3GiftRuneId && run.r3GiftRuneId !== id)) return null;
+    return RUNE_BY_ID.get(id) || null;
+}
+
+export function reservesOnboardingFuel(game) {
+    const run = game?.onboardingRun;
+    return game?.round === 3 && !!run?.runId && run.runId === game._runId
+        && !!(run.r3GiftGranted || run.r3GiftClaimed || onboardingGiftRune(game));
+}
+
 /**
- * 首次起炉可用工坊赠火抵扣，本轮起炉与付费重掷共享次数。
- *
+ * 普通赠火抵扣首炉并计次，首局赠礼独立结算，不占用付费次数。
  * @param {object} session - createRuneForgeSession 返回值
- * @param {object|null} game - 游戏状态（含 runFragments；单测中也可通过 options.fuelPaid 传入）
- * @param {object} [options] - { fuelPaid?, freeWorkshopFuel?, rng?, consumeCatalysts? }
+ * @param {object|null} game - 游戏状态（含 runFragments）
+ * @param {object} [options] - { fuelPaid?, freeWorkshopFuel?, isOnboardingGift?, anvilHeatBonus? }
  */
 export function igniteRuneForge(session, game = null, options = {}) {
     if (!session || session.phase !== 'prepare') {
         return { ok: false, reason: 'invalid_phase', output: null };
     }
+    const gift = options.isOnboardingGift || options.freeWorkshopFuel ? onboardingGiftRune(game) : null;
+    if (options.isOnboardingGift && !gift) return { ok: false, reason: 'gift_unavailable', output: null };
     const count = getRuneForgeCount(game);
-    const required = getRuneForgePrice(count);
+    const required = gift ? 0 : getRuneForgePrice(count);
     const available = game != null
         ? Math.max(0, Math.floor(Number(game.runFragments) || 0))
         : Math.max(0, Math.floor(Number(options.fuelPaid) || 0));
-    const useFreeSubsidy = options.freeWorkshopFuel === true && count === 0 && !session.usedFreeWorkshopFuel;
+    const useFreeSubsidy = !gift && !reservesOnboardingFuel(game)
+        && options.freeWorkshopFuel === true && count === 0 && !session.usedFreeWorkshopFuel;
     const price = useFreeSubsidy ? 0 : required;
     if (available < price) {
         return { ok: false, reason: 'empty_furnace', required, available, output: null };
     }
-    if (game) {
+    if (gift) {
+        const run = game.onboardingRun;
+        run.r3GiftGranted = true;
+        run.r3GiftRuneId = gift.id;
+        session.giftRunId = run.runId;
+        session.giftRuneId = gift.id;
+        session.catalysts = [];
+    } else if (game) {
         const offer = { round: game.round, forgesThisRound: count + 1 };
         if (typeof game.sys_saveRunState === 'function') {
             if (!commitFragmentSpend(game, price, { _paidRuneOffer: offer })) {
@@ -994,6 +1026,7 @@ export function igniteRuneForge(session, game = null, options = {}) {
         }
         session.poolOdds = getUnifiedPoolOdds(game);
     }
+    session.isOnboardingGift = !!gift;
     session.fuelCost = required;
     if (useFreeSubsidy) session.usedFreeWorkshopFuel = true;
     session.freeWorkshopFuelActive = useFreeSubsidy;
@@ -1031,6 +1064,7 @@ export function igniteRuneForge(session, game = null, options = {}) {
         ok: true,
         phase: session.phase,
         fuelPaid: session.fuelPaid,
+        isOnboardingGift: session.isOnboardingGift,
         freeWorkshopFuel: useFreeSubsidy,
         usedFreeWorkshopFuel: Boolean(session.usedFreeWorkshopFuel),
         startQuality: session.qualityScore,
@@ -1106,7 +1140,7 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
     if (session.phase !== 'stage1' && session.phase !== 'stage2') {
         return { ok: false, reason: 'not_forging', output: null };
     }
-    if (session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
+    if (!session.isOnboardingGift && session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
         return { ok: false, reason: 'empty_furnace', output: null };
     }
 
@@ -1217,6 +1251,21 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
     }
 
     // 命中（normal / good / perfect）：消耗 nextStrikeCatalyst
+    // A successful teaching strike finishes immediately, before any upgrade or pool RNG.
+    if (session.isOnboardingGift) {
+        const rune = makeRuneOutput(session.giftRuneId, 1);
+        session.currentRune = rune;
+        session.phase = 'finalized';
+        session.canClaim = true;
+        session.stage1Strikes++;
+        recordStrike({ hit: true, outcome: 'transmuted', tier: 0, rune });
+        session.lastOutcome = {
+            ok: true, hit: true, outcome: 'transmuted', fromRaw: true, tier: 0,
+            isCritical: evalRes.isCritical, canClaim: true, rune: { ...rune },
+        };
+        return session.lastOutcome;
+    }
+
     const activeCatalyst = session.nextStrikeCatalyst || null;
     session.nextStrikeCatalyst = null;
 
@@ -1391,7 +1440,7 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
  */
 export function claimForgedRune(session, game = null) {
     if (!session) return { ok: false, reason: 'no_session', output: null };
-    if (session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
+    if (!session.isOnboardingGift && session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
         return { ok: false, reason: 'empty_furnace', output: null };
     }
     if (!session.canClaim || !session.currentRune || !['forged_ready', 'stage2', 'masterwork', 'finalized'].includes(session.phase)) {
@@ -1399,7 +1448,28 @@ export function claimForgedRune(session, game = null) {
     }
 
     const output = { ...session.currentRune };
-    if (game) {
+    if (session.isOnboardingGift) {
+        const gift = onboardingGiftRune(game);
+        if (!gift || session.giftRunId !== game._runId || gift.id !== output.id || output.level !== 1) {
+            return { ok: false, reason: 'gift_unavailable', output: null };
+        }
+        // Stage both fields together. Do not advance the session until the checkpoint commits.
+        const inventory = game.runeInventory;
+        const run = game.onboardingRun;
+        game.runeInventory = [...(inventory || []), { id: gift.id, level: 1 }];
+        game.onboardingRun = { ...run, r3GiftClaimed: true };
+        let saved = false;
+        try {
+            saved = game.sys_saveRunState?.({ economyPurchase: ['runeInventory', 'onboardingRun'] }) === true;
+        } catch {
+            // The incremental localStorage path can throw on quota or blocked storage.
+        }
+        if (!saved) {
+            game.runeInventory = inventory;
+            game.onboardingRun = run;
+            return { ok: false, reason: 'save_failed', output: null };
+        }
+    } else if (game) {
         if (!Array.isArray(game.runeInventory)) game.runeInventory = [];
         game.runeInventory.push({ id: output.id, level: output.level });
     }

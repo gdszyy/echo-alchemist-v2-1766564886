@@ -1,7 +1,7 @@
 /*
  * pixel_theme.css — 像素风主题层（只在 html.art-pixel 下生效；位图模式完全不受影响）
  *
- * 职责：DOM 界面跟随像素画风——像素字体、最近邻放大、去掉模糊光晕与毛玻璃、方角、硬边投影。
+ * 像素采样只用于战斗画布与精灵。菜单材质、字形由 alch_ui_master.css 统一。
  * 位图资源本身的替换由生成文件 pixel_assets.css 负责（tools/pixel_art/gen_pixel_css.py）。
  * 规格：docs/design/pixel_art_mode.md
  */
@@ -16,56 +16,22 @@
 }
 
 html.art-pixel {
-    --px-font: 'Fusion Pixel 12px Proportional SC', 'Noto Serif TC', monospace;
+    --px-font: var(--ea-font-ui);
     --px-ink: #0c0a14;
     --px-shadow: 0 2px 0 rgba(6, 4, 12, 0.85);
 }
 
-/* ---- 最近邻：主画布、图片、背景图、9 宫格边框 ---- */
+/* Painted backgrounds must not inherit the canvas sampling mode. */
+html.art-pixel body,
+html.art-pixel .ui-overlay {
+    font-family: var(--ea-font-ui);
+    image-rendering: auto;
+    -webkit-font-smoothing: antialiased;
+}
 html.art-pixel #gameCanvas,
 html.art-pixel #truth-demo-canvas,
-html.art-pixel img,
-html.art-pixel * {
+html.art-pixel img:is(.px-item-icon, .px-sprite, [src*="/sprites/"], [src^="assets/sprites/"]) {
     image-rendering: pixelated;
-    image-rendering: crisp-edges;
-    image-rendering: pixelated;
-}
-
-/* 最近邻仍作用于所有图像。像素字与硬边仅用于场景层，信息面板自行绘制材质。 */
-html.art-pixel body,
-html.art-pixel body *:not(:where(
-    .ea-plate, .ea-plate *, #phase-selection.is-replace-ammo, #phase-selection.is-replace-ammo *,
-    #bullet-anatomy-overlay, #bullet-anatomy-overlay *, .workshop-hall-overlay, .workshop-hall-overlay *,
-    #normal-workshop-dispatch-overlay, #normal-workshop-dispatch-overlay *,
-    .run-shop-overlay, .run-shop-overlay *, #run-shop-overlay, #run-shop-overlay *,
-    #run-shop-offer-overlay, #run-shop-offer-overlay *, .marble-shop-overlay, .marble-shop-overlay *,
-    #marble-shop-dialog, #marble-shop-dialog *, #pc-left-sidebar, #pc-left-sidebar *,
-    #pc-right-sidebar, #pc-right-sidebar *, #phase-rune-launcher, #phase-rune-launcher *
-)) {
-    &:not(svg):not(svg *) {
-        font-family: var(--px-font) !important;
-        font-weight: 400 !important;
-        font-style: normal !important;
-        letter-spacing: 0.02em;
-        -webkit-font-smoothing: none;
-        -moz-osx-font-smoothing: grayscale;
-        font-synthesis: none;
-    }
-    &:not(body) {
-        text-shadow: none !important;
-        box-shadow: none !important;
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
-    }
-    &:not(body,.rounded-full,.gathering-ammo-orb,.ammo-icon,.ammo-indicator,.select-icon,.select-icon-shine,
-        #preview-marble-ball,.queue-dot,.combat-status-dot,.selection-progress-dot,.potion-orbit-dot,
-        .potion-furnace-core,.potion-furnace-orbit,.potion-draft-rune__empty-dot,.pause-volume-slider) {
-        border-radius: 0 !important;
-    }
-    &:is(h1,h2,h3,button,.btn-main,.relic-card,.round-start-banner-card),
-    &:is(#phase-title-container *) {
-        text-shadow: 1px 1px 0 var(--px-ink), 0 2px 0 rgba(6, 4, 12, 0.7) !important;
-    }
 }
 
 /* 两种美术模式共用可缩放字形；表单控件不再回退到浏览器默认字体。 */
@@ -89,13 +55,7 @@ html.art-pixel [class*="bg-clip-text"] {
     text-shadow: none !important;
 }
 
-/* 主按钮/卡片：用 2 像素实线边 + 底部硬阴影代替柔光 */
-html.art-pixel .btn-main,
-html.art-pixel .relic-card,
-html.art-pixel .settings-item,
-html.art-pixel .pause-setting-row {
-    box-shadow: var(--px-shadow) !important;
-}
+
 
 /* ---- 局内 HUD 改由画布即时绘制（src/pixel/hud_combat.js），旧 DOM HUD 在像素模式下隐藏 ---- */
 html.art-pixel #unified-top-bar,
@@ -146,13 +106,7 @@ html.art-pixel #game-container {
     background: #07070c !important;
 }
 
-/* =====================================================================
- * 组件换装（菜单与弹层）：与画布 HUD 同一套像素组件（src/pixel/dom_kit.js 生成九宫格 → CSS 变量）
- * 外框宽 = 3 个美术像素 = calc(3 * var(--px))，与画布同一像素尺度。
- * ===================================================================== */
-
-/* 弹层底：去掉旧位图底图，半透明压暗，让画布上的像素场景透出来 */
-html.art-pixel.px-kit-ready #phase-meta,
+/* Plain scrim behind the room-specific artwork. */
 html.art-pixel.px-kit-ready #phase-relic,
 html.art-pixel.px-kit-ready #phase-shop,
 html.art-pixel.px-kit-ready #phase-selection:not(.is-replace-ammo),
@@ -162,25 +116,7 @@ html.art-pixel.px-kit-ready #phase-pause {
     background-image: none !important;
     background-color: rgba(7, 6, 12, 0.9) !important;
 }
-html.art-pixel.px-kit-ready #phase-meta {
-    background-color: rgba(7, 6, 12, 0.35) !important;
-}
 
-/* 面板：磨石面板九宫格 */
-html.art-pixel.px-kit-ready :is(.rune-launcher-card, .skill-editor-modal, .round-start-banner-card,
-    .potion-status-card, .potion-notes-card, .potion-inventory-card, .potion-furnace-card,
-    #info-drawer, #toast, .pause-setting-row, .pause-volume-row, .pause-perf-row, #settings-panel),
-html.art-pixel.px-kit-ready :is(#phase-meta, #phase-relic, #phase-selection, #phase-truth-book,
-    #phase-gameover, #phase-pause, #phase-rune-launcher)
-    :is(.border, .border-2):not(button):not(.relic-card) {
-    border-style: solid !important;
-    border-width: calc(3 * var(--px)) !important;
-    border-image: var(--px-frame-panel) 3 fill / calc(3 * var(--px)) stretch !important;
-    background: none !important;
-}
-html.art-pixel.px-kit-ready .round-start-banner-card {
-    border-image: var(--px-frame-panel-trim) 4 fill / calc(4 * var(--px)) stretch !important;
-}
 /* 不挂 px-kit-ready：横幅在页面加载时就已存在（透明），等组件就绪再关会先把旧位图下载一遍 */
 html.art-pixel .round-start-banner-card::before,
 html.art-pixel #round-start-banner-card::before,
@@ -189,28 +125,7 @@ html.art-pixel .round-start-threat {
     animation: none !important; /* 旧横幅动画在关键帧里切位图，像素模式不用 */
 }
 
-/* 按钮：唯一可点外观——黄铜框（严格隔离 Ver 13.0+ WCAG 2.1 AAA 现代弹层与组件库按钮） */
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog, #boss-pack-reward-overlay, #phase-gameover, #phase-selection:where(.is-replace-ammo)) button) {
-    border-style: solid !important;
-    border-width: calc(3 * var(--px)) !important;
-    border-image: var(--px-frame-button) 3 fill / calc(3 * var(--px)) stretch !important;
-    background: none !important;
-    color: #f0f3f5;
-}
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog, #boss-pack-reward-overlay, #phase-gameover, #phase-selection:where(.is-replace-ammo)) button):active {
-    border-image-source: var(--px-frame-button-pressed) !important;
-    transform: translateY(var(--px)) !important;
-}
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog, #boss-pack-reward-overlay, #phase-gameover, #phase-selection:where(.is-replace-ammo)) button):is(:disabled, [aria-disabled="true"]) {
-    border-image-source: var(--px-frame-button-disabled) !important;
-    color: #cbd5e1 !important;
-    opacity: 1 !important;
-}
-
-/* ── [Ver 15.4] 暗黑炼金战斗坞新件：同级护盾（QA 铁律 2）──
-   格挡 / 共鸣环按钮挂在 #game-container（不在上述弹层白名单内），
-   若不显式清除，上一段 `border-image: var(--px-frame-button) 3 fill` 会盖掉暗黑底与 12 段环。
-   特异性 (2,7,1) > (1,8,1)，且 `:active` 也把 translateY 抵消掉。 */
+/* Keep the battle dock independent of the room controls. */
 html.art-pixel.px-kit-ready #game-container #mcd-crystal-parry-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn) {
     border-image: none !important;
     border-style: solid !important;
@@ -307,13 +222,12 @@ html.art-pixel.px-kit-ready #phase-gathering #workshop-hud button[data-workshop-
     margin: 0 !important;
 }
 html.art-pixel.px-kit-ready .tab-btn {
-    border-style: solid !important;
-    border-width: calc(3 * var(--px)) !important;
-    border-image: var(--px-frame-inset) 3 fill / calc(3 * var(--px)) stretch !important;
-    background: none !important;
+    border: 1px solid #524431;
+    background: var(--alch-obsidian-well);
 }
 html.art-pixel.px-kit-ready .tab-btn:is(.active, [aria-selected="true"], .text-amber-400) {
-    border-image: var(--px-frame-panel-trim) 4 fill / calc(4 * var(--px)) stretch !important;
+    border-bottom: 2px solid #d4a644;
+    color: #f5e2b0;
 }
 
 /* 遗物旧框保留给调试挑选器。符文按真实品阶描边，避免九切遮住等级宝石。 */
@@ -397,14 +311,11 @@ html.art-pixel .px-marble-ball::after { display: none !important; }
 
 /* ---- 技能装配 ---- */
 html.art-pixel.px-kit-ready .skill-editor-card {
-    border-style: solid !important;
-    border-width: calc(3 * var(--px)) !important;
-    border-image: var(--px-frame-panel) 3 fill / calc(3 * var(--px)) stretch !important;
-    background: none !important;
+    border: 1px solid #6e562d;
+    background: var(--alch-iron-plate);
 }
 html.art-pixel.px-kit-ready .skill-editor-card.is-equipped {
-    border-image: var(--px-frame-panel-trim) 4 fill / calc(4 * var(--px)) stretch !important;
-    border-width: calc(4 * var(--px)) !important;
+    border-color: var(--ea-border-selected);
 }
 html.art-pixel.px-kit-ready .skill-editor-card-toggle {
     border-style: solid !important;
@@ -456,7 +367,7 @@ html.art-pixel body #tutorial-highlight {
     max-height: 88dvh; overflow: hidden; overscroll-behavior: contain;
     margin: auto; padding: 16px; border: 2px solid #a38752;
     background: #141c23; color: #e6e9e5; box-shadow: 0 5px #080e13;
-    font: 15px/1.45 "Fusion Pixel 12px Proportional SC", sans-serif;
+    font: 15px/1.45 var(--ea-font-ui);
 }
 #emplacement-inspection[open] {
     display: flex;
@@ -516,33 +427,7 @@ html.art-pixel *::-webkit-scrollbar-thumb:hover,
     background: #d97706;
 }
 
-/* 2. 首页主 CTA 按钮统一暖金像素鎏金风格（替换违和的扁平靛蓝矩形） */
-html.art-pixel #meta-start-button {
-    background: linear-gradient(180deg, #b45309 0%, #78350f 100%) !important;
-    border: 2px solid #fbbf24 !important;
-    box-shadow: 0 4px 0 #451a03, 0 0 24px rgba(251, 191, 36, 0.25) !important;
-}
-html.art-pixel #meta-start-button:hover {
-    background: linear-gradient(180deg, #d97706 0%, #92400e 100%) !important;
-    border-color: #fde68a !important;
-}
-html.art-pixel #meta-start-label {
-    color: #fffbeb !important;
-}
-html.art-pixel #meta-start-hint {
-    color: #fde68a !important;
-}
 
-/* 3. 工坊商店高对比度选中 Tab 与购买按钮（修复暗字压暗底看不清） */
-html.art-pixel #shop-category-tabs button.bg-amber-500,
-html.art-pixel #shop-items-container button.bg-amber-500 {
-    background: #b45309 !important;
-    color: #fffbeb !important;
-    border: 2px solid #fbbf24 !important;
-}
-html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
-    color: #cbd5e1 !important;
-}
 
 /* 4. [Ver 15.1] 真理之书固定视口壳：严禁整页竖滚；<900px 目录/详情二级切换；>=900px 经典左右双栏 */
 #phase-truth-book {
@@ -887,7 +772,7 @@ html.art-pixel #info-drawer {
 }
 
 /* 6. [v11.1] 消除各 UI 覆盖页顶部无故留白（像素模式已无 76px 旧顶栏） */
-html.art-pixel .ui-overlay:not(#phase-combat):not(#phase-gathering) {
+html.art-pixel .ui-overlay:not(.is-anvil-config):not(#phase-combat):not(#phase-gathering) {
     padding-top: max(8px, env(safe-area-inset-top)) !important;
 }
 html.art-pixel #phase-gathering {
@@ -1552,7 +1437,7 @@ dialog.ammo-fusion-sheet footer button:disabled {
     border: 6px solid transparent;
     border-left: 8px solid #d4a644;
 }
-#phase-gameover .gameover-refinery .alch-tube-fill { --tube-liquid: linear-gradient(90deg, #d4a644, #4ec796); }
+#phase-gameover .gameover-refinery .alch-tube-fill { --tube-liquid: linear-gradient(90deg, #d4a644, #f7df9d); }
 #phase-gameover .gameover-converter p { margin-top: 10px; text-align: right; }
 @media (max-height: 540px) {
     #phase-gameover .gameover-header { padding-block: 3px; }
@@ -1593,7 +1478,7 @@ dialog.ammo-fusion-sheet footer button:disabled {
 
 /* 读数面板避免 CRT 扫描线切过小字。行商关闭时仅隐藏节点，退出后恢复玩家的滤镜。 */
 body.is-selecting #crt-overlay.active,
-body:has(#bullet-anatomy-overlay, #normal-workshop-dispatch-overlay,
+body:has(#bullet-anatomy-overlay, #rune-anvil-forge-overlay, #weapon-workbench, #normal-workshop-dispatch-overlay,
     #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"]) #crt-overlay.active {
     background-image: none;
     box-shadow: none;
@@ -1628,7 +1513,28 @@ body.pc-mode.is-selecting #game-container {
 #phase-rune-launcher .rune-launcher-card :is(button, h2, h3, strong, b, summary) {
     font-weight: 800 !important;
 }
+/* The borrowed launcher is outside #app-wrapper, so it owns the safe inset. */
+body #phase-rune-launcher.ui-overlay.is-anvil-config {
+    position: fixed !important;
+    display: flex !important;
+    pointer-events: auto !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    inset: 0 !important;
+    z-index: 3350 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    box-sizing: border-box;
+    padding: max(8px, var(--pwa-safe-top, env(safe-area-inset-top, 0px))) 0 env(safe-area-inset-bottom, 0px) !important;
+}
+body.pc-mode #phase-rune-launcher.is-anvil-config .rune-launcher-close-btn {
+    display: inline-flex !important;
+}
 #phase-rune-launcher .rune-launcher-card .rune-workbench-head {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap;
+    justify-content: flex-start !important;
     flex: none;
     gap: 5px;
     padding: 0 !important;
@@ -1674,7 +1580,28 @@ body.pc-mode.is-selecting #game-container {
     cursor: pointer;
 }
 #phase-rune-launcher .rune-workbench-head .rune-launcher-close-btn {
+    position: static !important;
+    transform: none !important;
+    flex: 0 0 44px;
     width: 44px; height: 44px;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+#phase-rune-launcher .rune-launcher-card .rune-workbench-head .rune-launcher-close-btn:focus-visible {
+    border-color: transparent !important;
+    outline: 2px solid #efc75a !important;
+    outline-offset: -2px !important;
+}
+#phase-rune-launcher .rune-vault-head { flex-wrap: wrap; }
+#phase-rune-launcher #rune-launcher-content #rune-vault-anvil {
+    min-height: 44px;
+    margin-left: auto;
+    border: 1px solid #b78d4b !important;
+    border-radius: 0 !important;
+    color: #ffe4ab !important;
+    background: linear-gradient(#3a3124, #201b15) !important;
 }
 #phase-rune-launcher .rune-workbench-tabs :is(#rune-tab-launcher,#rune-tab-codex,#rune-tab-potion) {
     min-width: 0;
@@ -1715,6 +1642,66 @@ body.pc-mode.is-selecting #game-container {
 #rune-launcher-content h3 { margin: 0 auto 0 0; font-size: 13px; color: var(--brass); }
 #phase-rune-launcher #rune-launcher-content .rune-matrix {
     background: radial-gradient(ellipse at 50% 50%, #292b30 0, #161d29 71%), var(--ea-stone-face) !important;
+}
+/* Headers and sockets share the same coordinate space, including compact sidebars. */
+#phase-rune-launcher .rune-column-board {
+    width: min(100%, clamp(186px, 28dvh, 234px));
+    min-width: 0;
+    margin: 5px auto;
+}
+#phase-rune-launcher .rune-column-board :is(.rune-column-heads, #rune-grid-container) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+}
+#phase-rune-launcher .rune-column-board #rune-grid-container .rune-grid-cell {
+    width: 100% !important;
+    height: 100% !important;
+    box-sizing: border-box;
+    border-radius: 0 !important;
+}
+#phase-rune-launcher .rune-column-board .rune-column {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 3px 1px;
+    margin-bottom: 5px;
+    gap: 2px;
+    text-align: center;
+    background: linear-gradient(#252d38, #10131c);
+    border: 1px solid #755f3b;
+    color: #ffe3a5;
+    font-size: 12px;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+}
+.rune-column strong { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; justify-content: center; }
+.rune-column img { image-rendering: pixelated; }
+.rune-column :is(.rune-affinity, .rune-effect) {
+    background: #142837;
+    color: #b6e5ff;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+#phase-rune-launcher .rune-column-board [data-resonant="true"] {
+    border-color: #79deb0;
+    box-shadow: inset 0 -2px #4ec796 !important;
+}
+.rune-column .rune-affinity { background: #123d30; color: #9ff5c9; }
+.rune-column-board .rune-cross-combos {
+    margin-top: 5px;
+    padding: 3px;
+    border-block: 1px solid #67502c;
+    color: #f3dfaa;
+    background: #10131c;
+    text-align: center;
+    font-size: 12px;
+    overflow-wrap: anywhere;
 }
 #rune-conduits, #rune-conduits svg {
     position: absolute;
@@ -2206,7 +2193,9 @@ html.art-pixel body #weapon-workbench *:not(svg):not(svg *) {
 .weapon-tools { margin: 8px 0; justify-content: center; }
 #weapon-workbench .weapon-tools button { font-size: 13px; }
 #weapon-workbench footer button { flex: 1 1 110px; font-size: 14px; }
-#weapon-workbench footer button.weapon-primary {
+html body #weapon-workbench .weapon-panel footer button.weapon-primary {
+    text-shadow: none !important;
+    border-image: none !important;
     flex-grow: 2;
     color: #071510 !important;
     background-color: #63d4a6 !important;
@@ -2247,6 +2236,43 @@ html body .vbc-card.vbc-star-card.has-info-btn button.vbc-info-btn {
     height: 44px !important;
     border-radius: 0 !important;
 }
+#weapon-workbench .vbc-core-traits {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: 100%;
+}
+#weapon-workbench .vbc-core-traits span {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font: 700 12px/1.4 var(--ea-font-ui);
+    padding: 1px 3px;
+    border: 1px solid #3f4d62;
+    background: #0a101a;
+    color: #fff1d1;
+}
+#weapon-workbench .weapon-slots .vbc-pentagon { width: 82px; }
+#weapon-workbench .weapon-slots .vbc-card button.vbc-info-btn {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 0 4px 4px 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: 0 !important;
+}
+#weapon-workbench .vbc-info-btn > span {
+    display: grid;
+    place-items: center;
+    width: 25px;
+    height: 25px;
+    background: linear-gradient(#3b3428, #151618);
+    color: #ffedbf;
+    border: 1px solid #b59761;
+    font-size: 13px;
+}
 #weapon-workbench .vbc-card { width: 100%; height: auto; align-items: stretch; }
 #weapon-workbench .vbc-card .vbc-top-row { flex-direction: column; }
 #weapon-workbench .vbc-rating { flex-shrink: 0; }
@@ -2277,7 +2303,7 @@ html body .vbc-card.vbc-star-card.has-info-btn button.vbc-info-btn {
     .weapon-slots { gap: 5px; margin: 10px 0; }
     #weapon-workbench .weapon-slots .vbc-card { padding: 5px 4px 44px !important; }
     #weapon-workbench .weapon-result .vbc-rating { width: 76px; }
-    #weapon-workbench .weapon-slots .vbc-pentagon { width: 54px; }
+    #weapon-workbench .weapon-slots .vbc-pentagon { width: 78px; }
     #weapon-workbench .vbc-card .vbc-corner-bar { flex-direction: column; }
     #weapon-workbench .weapon-slots .vbc-stat-dmg { font-size: 16px !important; }
     #run-shop-overlay .rs-odds strong { flex-basis: 100%; text-align: center; }

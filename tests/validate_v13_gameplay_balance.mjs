@@ -23,9 +23,10 @@ const { v154_calcCompoundRoundEnemyHp, v154_calcBossMult } = await import('../sr
 
 const funnel = CONFIG.balance.v12Funnel;
 assert.equal(CONFIG.gameplay.baseDamage, 2);
-assert.deepEqual(funnel.gachaChamber.starterQuotas, { bounce: 6, damage: 5 });
+assert.deepEqual(funnel.gachaChamber.starterQuotas, { bounce: 7, damage: 6 });
 assert.deepEqual(funnel.gachaChamber.minWhiteByRound.map(entry => entry.minWhite), [22, 20, 18, 17]);
-assert.equal(funnel.gachaChamber.unlockedCategoryQuotas.rareCore.totalCapEarly, 6);
+const { baseCount, lateCount, maxPerType, totalCapEarly, totalCapLate } = funnel.gachaChamber.unlockedCategoryQuotas.rareCore;
+assert.deepEqual([baseCount, lateCount, maxPerType, totalCapEarly, totalCapLate], [2, 3, 3, 8, 10]);
 for (const [index, type] of ['pyro', 'cryo', 'pierce', 'scatter'].entries()) {
     const game = {
         pinboardStarterSeeded: false,

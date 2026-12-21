@@ -63,7 +63,8 @@ function pinboardFailureMessage(reason) {
 }
 
 const pegLabels = { normal: '白钉', damage: '增幅', bounce: '弹射', pierce: '穿透', scatter: '散射',
-    pyro: '火焰', cryo: '冰霜', lightning: '闪电', venom: '剧毒' };
+    pyro: '火焰', cryo: '冰霜', venom: '剧毒' };
+const infusionTypes = SHOP_ALLOWED_ATTR_TYPES.filter(type => Object.hasOwn(pegLabels, type));
 
 function infusionSites(game) {
     const { layout } = pinboards.getPinboardCollection(game);
@@ -75,7 +76,7 @@ function infusionSites(game) {
 
 export function buyPaidPegInfusion(game, peg, attr) {
     if (game.sys_getRunSavePoint?.() !== 'gathering_idle' || !infusionSites(game).includes(peg)
-        || !SHOP_ALLOWED_ATTR_TYPES.includes(attr)) return false;
+        || !infusionTypes.includes(attr)) return false;
     const level = peg.type === attr ? (peg.level || 1) + 1 : 1;
     const paid = game.runPaidPegInfusions || 0;
     const layout = structuredClone(game.currentModuleLayout);
@@ -87,7 +88,10 @@ export function buyPaidPegInfusion(game, peg, attr) {
     const ok = commitFragmentSpend(game, getPaidPegInfusionPrice(paid),
         { currentModuleLayout: layout, runPaidPegInfusions: paid + 1 });
     if (!ok) Object.assign(peg, before);
-    else game.ui_updateMetaCurrency?.();
+    else {
+        game.ui_updateMetaCurrency?.();
+        game.workshop_syncPegSummary?.();
+    }
     return ok;
 }
 
@@ -308,7 +312,7 @@ export function createPinboardShopPage({ element, button, renderShopTab, putStat
         }
         const price = getPaidPegInfusionPrice(game.runPaidPegInfusions);
         let target = sites[0];
-        let attr = SHOP_ALLOWED_ATTR_TYPES.includes(target.type) ? target.type : 'damage';
+        let attr = infusionTypes.includes(target.type) ? target.type : 'damage';
         const preview = element('small', { 'aria-live': 'polite' });
         const submit = button(`点金 · ${price} 碎片`, () => {
             if (price !== getPaidPegInfusionPrice(game.runPaidPegInfusions)) return;
@@ -322,7 +326,7 @@ export function createPinboardShopPage({ element, button, renderShopTab, putStat
             const next = target.type === attr ? (target.level || 1) + 1 : 1;
             preview.textContent = `${pegLabels[target.type]} Lv.${target.level || 1} → ${pegLabels[attr]} Lv.${next} · 同属性升阶，换属性从一级开始`;
         };
-        for (const entries of [sites, SHOP_ALLOWED_ATTR_TYPES]) {
+        for (const entries of [sites, infusionTypes]) {
             const row = element('div', { className: 'marble-shop-infusion-options' });
             for (const value of entries) {
                 const isPeg = entries === sites;

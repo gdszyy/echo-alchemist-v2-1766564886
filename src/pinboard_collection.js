@@ -16,6 +16,7 @@ import {
     getModuleSpan,
     isModuleRef,
     remapModulePegStates,
+    restorePegType,
     setModulePegState,
 } from './pinboard_modules.js';
 
@@ -58,23 +59,28 @@ function restoreFields(object, snapshot) {
 }
 
 function commit(game, changes, { rebuild = false, pegChanges = [] } = {}) {
+    if (pegChanges.some(({ state }) => state.type === 'lightning')) return false;
     const fields = rebuild ? [...Object.keys(changes), ...BOARD_FIELDS] : Object.keys(changes);
     const before = snapshotFields(game, fields);
     const beforePegs = pegChanges.map(({ peg, state }) => snapshotFields(peg, Object.keys(state)));
+    let saved = false;
     activeTransactions.add(game);
     try {
         Object.assign(game, changes);
         for (const { peg, state } of pegChanges) Object.assign(peg, state);
         if (rebuild) game.phase_gathering_initPachinko?.(false);
-        if (game.sys_saveRunState?.() === true) return true;
+        saved = game.sys_saveRunState?.() === true;
     } catch (error) {
         console.error('[PinboardCollection] 局内变更保存失败', error);
     } finally {
         activeTransactions.delete(game);
     }
-    restoreFields(game, before);
-    pegChanges.forEach(({ peg }, index) => restoreFields(peg, beforePegs[index]));
-    return false;
+    if (!saved) {
+        restoreFields(game, before);
+        pegChanges.forEach(({ peg }, index) => restoreFields(peg, beforePegs[index]));
+    }
+    if (rebuild || pegChanges.length) game.workshop_syncPegSummary?.();
+    return saved;
 }
 
 function createPack(rarity) {
@@ -96,6 +102,7 @@ function isKnownModule(entry) {
 }
 
 export function getPinboardCollection(game) {
+    for (const peg of game?.pegs || []) restorePegType(peg);
     return {
         layout: Array.isArray(game?.currentModuleLayout) ? game.currentModuleLayout : [],
         inventory: Array.isArray(game?.ownedModuleComponents) ? game.ownedModuleComponents : [],

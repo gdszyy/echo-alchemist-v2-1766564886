@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 17.4</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 17.7</title>
     <!-- [Ver 17.0 PWA] 可安装 + 全屏沉浸：manifest、主题色与 iOS 独立模式 meta、桌面图标 -->
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="theme-color" content="#0b0912">
@@ -4043,9 +4043,6 @@
             border-color: rgba(251, 191, 36, 0.75) !important;
             box-shadow: 0 0 14px rgba(251, 191, 36, 0.18);
         }
-        #phase-shop .shop-upgrade-desc {
-            display: none;
-        }
          /* --- 针对移动端横屏/矮屏幕的终极适配 --- */
         @media (max-height: 600px) {
             .select-card {
@@ -4541,32 +4538,8 @@
             pointer-events: none; /* 关键：确保鼠标点击能穿透，不影响游戏操作 */
             z-index: var(--z-crt, 9000);        /* L9: 非交互屏幕后处理覆膜 */
             
-            /* 1. 扫描线 - 使用线性渐变模拟 */
-            background: linear-gradient(
-                to bottom,
-                rgba(255, 255, 255, 0),
-                rgba(255, 255, 255, 0) 50%,
-                rgba(0, 0, 0, 0.2) 50%,
-                rgba(0, 0, 0, 0.2)
-            );
-            background-size: 100% 4px; /* 每 4px 一条线 */
-            
-            /* 2. 晕影 - 四周变暗，模拟老式显示器 */
-            box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.9);
-            
-            /* 3. 混合模式 (可选，增加通透感) */
-            mix-blend-mode: multiply;
-
-            /* 默认隐藏，通过 JS 激活 */
+            /* The master theme supplies a static, opt-in vignette. */
             opacity: 0;
-            transition: opacity 0.3s;
-        }
-
-        /* 激活状态 */
-        #crt-overlay.active {
-            opacity: 1;
-            /* 叠加微弱的闪烁动画 - 使用更慢的速度模拟电压不稳 */
-            animation: crt-flicker 3s infinite, crt-flicker-random 8s infinite;
         }
 
         /* 屏幕微闪动画 - 增强版：模拟电压不稳 */
@@ -5164,6 +5137,27 @@
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v174">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v174">
     <link rel="stylesheet" href="src/styles/diegetic_instruments.css?v=20261208-v174">
+    <link rel="stylesheet" href="src/styles/alch_ui_master.css?v=20261220-v177">
+    <style>
+        #phase-meta #meta-veteran-skip-btn[hidden], [data-guide-hidden] { display: none !important; }
+        #phase-meta #meta-veteran-skip-btn { flex: none; margin-top: 6px; }
+        /* Inline guidance takes the existing hint line, never another grid row. */
+        :is(.weapon-heading, .rune-matrix) .alch-onboard-layer,
+        :is(.weapon-heading, .rune-matrix) .alch-onboard-ribbon {
+            position: static;
+            width: auto;
+            max-width: none;
+            padding: 0;
+            border: none;
+            background: transparent;
+            box-shadow: none;
+            font-size: 13px;
+            line-height: 20px;
+            color: #f5e2b0;
+        }
+        .weapon-heading p:has(+ .alch-onboard-layer),
+        #phase-rune-launcher #rune-inline-preview:has(+ .alch-onboard-layer) { display: none !important; }
+    </style>
 </head>
 <body>
 <div id="app-wrapper">
@@ -5280,20 +5274,24 @@
             <button id="speed-btn" type="button" aria-label="切换游戏速度" title="切换游戏速度">⏩</button>
             <!-- 设置按钮容器（相对定位，为下拉面板提供锁定点） -->
             <div style="position: relative;">
-                <button id="settings-btn" type="button" title="暂停与设置" aria-label="打开暂停菜单" aria-haspopup="dialog">⚙️</button>
+                <button id="settings-btn" type="button" title="暂停与设置" aria-label="打开暂停菜单" aria-haspopup="dialog"><svg class="alch-gear" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M10 1h4l.6 3 1.7.7 2.6-1.6 2.9 2.9-1.6 2.6.7 1.7 3 .6v3.2l-3 .6-.7 1.7 1.6 2.6-2.9 2.9-2.6-1.6-1.7.7-.6 2.7h-4L9.4 21l-1.7-.7-2.6 1.6L2.2 19l1.6-2.6-.7-1.7-3-.6v-3.2l3-.6.7-1.7L2.2 6l2.9-2.9 2.6 1.6L9.4 4zM12 8.2a4.3 4.3 0 1 0 0 8.6 4.3 4.3 0 1 0 0-8.6"/></svg></button>
                 <div id="settings-panel" class="hidden">
                     <div class="settings-item" id="mute-item" onclick="game.sys_toggleMute()">
-                        <span class="s-icon" id="mute-icon">🔊</span>
+                        <span class="s-icon" id="mute-icon" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2">
+                                <path d="M3 9h4l5-5v16l-5-5H3z"/><path class="sound-waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
+                            </svg>
+                        </span>
                         <span class="s-label">音效</span>
                         <span class="s-badge active" id="mute-badge">开启</span>
                     </div>
                     <div class="settings-item" id="damage-numbers-item" onclick="game.sys_toggleDamageNumbers()">
-                        <span class="s-icon">🔢</span>
+                        <span class="s-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></svg></span>
                         <span class="s-label">伤害数字</span>
                         <span class="s-badge active" id="damage-numbers-badge">开启</span>
                     </div>
                     <div class="settings-item" id="crt-item" onclick="game.sys_toggleCrt()">
-                        <span class="s-icon">📺</span>
+                        <span class="s-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="M3 4h18v13H3zM12 17v4m-5 0h10"/></svg></span>
                         <span class="s-label">CRT 特效</span>
                         <span class="s-badge" id="crt-badge">关闭</span>
                     </div>
@@ -5309,80 +5307,55 @@
     <!-- Phase 0: Selection -->
     <div id="phase-meta" class="ui-overlay active-phase alch-viewport-shell" style="display: flex; z-index: 200; background: #07060c; pointer-events: auto; overflow: hidden;">
 
-        <div class="absolute top-6 right-6 flex gap-4 pointer-events-auto z-10">
-             <div class="stat-pill border-2 border-[#a6823c] bg-[#141923] text-[#f3dfaa] px-4 py-2 flex items-center" style="border-radius:0;box-shadow:inset 1px 1px 0 #293142,inset -2px -2px 0 #07060c;">
-                <span class="text-lg">🔮</span>
-                <span id="meta-currency-display" class="font-bold text-xl ml-2 font-[Cinzel]">0</span>
-                <span class="text-[10px] text-[#cbd3dc] ml-2 tracking-widest uppercase">局外符文碎片</span>
-             </div>
+        <div class="meta-topbar">
+            <div class="stat-pill alch-master-plate">
+                <svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true">
+                    <path fill="#7940a2" stroke="#edc9ff" d="M2 23 4 10 12 4 20 2 17 16 10 22 2 25Z"/>
+                    <path fill="#ba78f4" d="m4 10 6 3L20 2l-8 3Z"/><path fill="#e4bdff" d="M4 10 20 2l-8 3Z"/>
+                    <path fill="#9a5cdb" d="m2 24 8-11 7 3Z"/><path fill="#542579" d="m10 13 10-11-3 14Z"/>
+                    <path fill="none" stroke="#eac7ff" d="m2 24 8-11L20 2M4 10l6 3 7 3"/>
+                </svg>
+                <strong id="meta-currency-display">0</strong>局外碎片
+            </div>
+            <button id="meta-settings-btn" type="button" class="alch-btn is-secondary" aria-label="设置" aria-haspopup="dialog"
+                onclick="game.ui_openPause ? game.ui_openPause() : document.getElementById('settings-btn')?.click()"><svg class="alch-gear" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M10 1h4l.6 3 1.7.7 2.6-1.6 2.9 2.9-1.6 2.6.7 1.7 3 .6v3.2l-3 .6-.7 1.7 1.6 2.6-2.9 2.9-2.6-1.6-1.7.7-.6 2.7h-4L9.4 21l-1.7-.7-2.6 1.6L2.2 19l1.6-2.6-.7-1.7-3-.6v-3.2l3-.6.7-1.7L2.2 6l2.9-2.9 2.6 1.6L9.4 4zM12 8.2a4.3 4.3 0 1 0 0 8.6 4.3 4.3 0 1 0 0-8.6"/></svg></button>
         </div>
 
-        <div class="meta-content flex flex-col items-center justify-center w-full h-full min-h-0 overflow-hidden pb-12 relative z-10">
-            
-            <div class="text-center mb-12 relative group cursor-default">
-                <h1 class="text-6xl md:text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-400 to-amber-700 font-[Cinzel] mb-4 tracking-tight">
-                    Echo Alchemist
-                </h1>
-                <p class="text-[#cbd3dc] text-sm tracking-[0.8em] font-serif border-t border-[#3c4657] pt-4 mt-2 mx-auto w-2/3">
-                    回声炼金师
-                </p>
+        <div class="meta-content">
+            <div class="meta-brand">
+                <h1>Echo<br>Alchemist</h1>
+                <p>回声炼金师</p>
             </div>
 
-            <!-- [局内存档] 继续游戏按钮，默认隐藏，有存档时由 JS 显示 -->
-            <button id="meta-continue-btn" onclick="game.meta_continueRun()" style="display:none;border-radius:0;" class="w-72 py-3 mb-6 flex flex-col items-center justify-center border-2 border-[#3d8c70] transition-all duration-200 group relative overflow-hidden bg-[#102a22] cursor-pointer">
-                <div class="flex items-center gap-2 relative z-10">
-                    <span class="text-[#4ec796] text-lg">▶</span>
-                    <span class="text-base font-bold tracking-widest text-[#f0f3f5]">继续上次游戏</span>
-                </div>
-                <div class="continue-round text-[10px] text-[#cbd3dc] mt-0.5 font-sans tracking-wider">第 ? 回合</div>
+            <button id="meta-continue-btn" type="button" class="alch-btn is-secondary" onclick="game.meta_continueRun()" style="display:none">
+                继续上次游戏 <span class="continue-round"></span>
             </button>
-            <!-- [Ver 16.0] 模式切换（标准 20 关 / 剧情战役 100 关） -->
             <div id="meta-mode-toggle" class="meta-mode-toggle" role="group" aria-label="游戏模式选择">
                 <button id="mode-btn-standard" type="button" class="meta-mode-btn alch-btn is-active" data-mode="standard_20f" aria-pressed="true" onclick="game.meta_setCampaignMode('standard_20f')">标准 20 关</button>
                 <button id="mode-btn-campaign" type="button" class="meta-mode-btn alch-btn" data-mode="campaign_100f" aria-pressed="false" onclick="game.meta_setCampaignMode('campaign_100f')">剧情战役 100 关</button>
             </div>
-            <button id="meta-start-button" onclick="game.meta_startRun()" style="border-radius:0;" class="btn-main alch-btn w-72 py-5 mb-4 border-2 border-[#d4a644] transition-all duration-200 group relative overflow-hidden">
-                <span id="meta-start-label" class="text-2xl font-[Cinzel] tracking-widest relative z-10 text-[#f0f3f5]">开始炼成</span>
-                <small id="meta-start-hint" class="relative z-10 text-sm text-[#f3dfaa]">开启新局</small>
+            <button id="meta-start-button" type="button" class="alch-btn is-primary" onclick="game.meta_startRun()">
+                <span id="meta-start-label">开始炼成</span>
+                <small id="meta-start-hint">开启新局</small>
             </button>
-
-            <div class="meta-shortcuts grid grid-cols-3 gap-4 w-full max-w-lg px-6">
-                <button onclick="game.meta_openShop()" style="border-radius:0;" class="flex flex-col items-center justify-center p-4 bg-[#141923] border-2 border-[#3c4657] transition-all duration-200 group">
-                    <div class="w-11 h-11 bg-[#0a0d12] border border-[#2b3342] flex items-center justify-center mb-2">
-                        <span class="text-2xl">⚒️</span>
-                    </div>
-                    <span class="text-xs text-[#f0f3f5] font-bold tracking-wider">工坊商店</span>
+            <div class="meta-shortcuts">
+                <button type="button" class="alch-btn is-secondary" onclick="game.meta_openShop()">
+                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 2h6v2h-1v4a7 7 0 1 1-4 0V4H9z"/><path d="M5.5 14c4-4 8 4 13 0M8 17l1.5 1.5M18 5l2-2M19 8h3"/></svg>
+                    工坊商店
                 </button>
-
-                <button onclick="game.ui_openTruthBook()" style="border-radius:0;" class="flex flex-col items-center justify-center p-4 bg-[#141923] border-2 border-[#3c4657] transition-all duration-200 group">
-                    <div class="w-11 h-11 bg-[#0a0d12] border border-[#2b3342] flex items-center justify-center mb-2">
-                        <span class="text-2xl">📖</span>
-                    </div>
-                    <span class="text-xs text-[#f0f3f5] font-bold tracking-wider">玩法图鉴</span>
+                <button type="button" class="alch-btn is-secondary" onclick="game.ui_openTruthBook()">
+                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 6c-3-2-6-3-9-2v14q5-1 9 2 4-3 9-2V4q-5-1-9 2v14M1 7v13q5-1 10 2m12-15v13q-5-1-10 2M6 8l3 1m-3 2 3 1m6-3 3-1m-3 4 3-1"/></svg>
+                    玩法图鉴
                 </button>
-
-                <button onclick="game.trainingGround.enter()" style="border-radius:0;" class="flex flex-col items-center justify-center p-4 bg-[#141923] border-2 border-[#3c4657] transition-all duration-200 group">
-                    <div class="w-11 h-11 bg-[#0a0d12] border border-[#2b3342] flex items-center justify-center mb-2">
-                        <span class="text-2xl">⚔️</span>
-                    </div>
-                    <span class="text-xs text-[#f0f3f5] font-bold tracking-wider">试炼场</span>
+                <button type="button" class="alch-btn is-secondary" onclick="game.trainingGround.enter()">
+                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m7 15 12-12 3-1-1 3L9 17M4 13l7 7m-4-3-5 5M10 8 5 3 2 2l1 3 5 5m6 6 2 2 2-2-2-2m-3 6 7-7m-3 4 5 5"/></svg>
+                    试炼场
                 </button>
             </div>
-
-            <div class="meta-footer-pills flex items-center justify-center gap-2 z-50 pointer-events-auto">
-                <button onclick="game.tutorial_restartFromHome()" style="border-radius:0;" class="meta-tutorial flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-bold tracking-wider text-[#f3dfaa] border border-[#a6823c] bg-[#141923] whitespace-nowrap">
-                    <span class="text-sm">📖</span> 重新开始教程
-                </button>
-                <button id="home-visual-demo-btn" type="button" style="border-radius:0;" onclick="window.openBulletVisualDemoGallery && window.openBulletVisualDemoGallery(window.game)" class="meta-tutorial meta-visual-demo flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-bold tracking-wider text-[#f0f3f5] border border-[#3c4657] bg-[#141923] whitespace-nowrap">
-                    <span class="text-sm">✨</span> 特效画廊
-                </button>
-            </div>
-
         </div>
-
-        <div id="meta-version-footer" class="absolute bottom-2 w-full text-center text-[#cbd3dc] text-[10px] font-[Cinzel] tracking-widest z-30 pointer-events-none">
-            Ver 17.4
-        </div>
+        <button id="meta-veteran-skip-btn" type="button" hidden
+            onclick="if (game.onboarding_setVeteranMode && game.onboarding_setVeteranMode()) this.hidden = true">我是老手 · 全功能解锁</button>
+        <div id="meta-version-footer">Ver 17.7</div>
     </div>
 
     <!-- [RUNE] 炼金台面板（历史 DOM id 保留 rune-launcher；外框与顶栏/页签固定，仅活动页签内部列表滚动） -->
@@ -5596,7 +5569,7 @@
     <div id="phase-shop" class="ui-overlay alch-viewport-shell" style="display: none; background: #10131c; pointer-events: auto; z-index: 300;">
         <div class="shop-layout-shell w-full max-w-md h-full min-h-0 overflow-hidden flex flex-col">
             <div class="shop-topbar alch-shell-header">
-                <button type="button" onclick="game.phase_switchPhase('meta')" aria-label="返回主菜单" class="shop-back-button">◀</button>
+                <button type="button" onclick="game.phase_switchPhase('meta')" aria-label="返回主菜单" class="shop-back-button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg></button>
                 <h2>炼金工坊</h2>
             </div>
 
@@ -5917,18 +5890,19 @@
                             <path d="M12 2h8m-4 0v5M5 6l4 4m18-4-4 4"/><circle cx="16" cy="18" r="12" fill="#211b14"/>
                             <circle cx="16" cy="18" r="9" stroke="#7a5426"/><path d="M13.5 13v10m5-10v10" stroke="#ffe299" stroke-width="3"/>
                         </svg>
-                        炼金暂停台
+                        <span class="pause-run-only">炼金暂停台</span><span class="pause-home-only">设置</span>
                     </h2>
                 </div>
-                <button type="button" onclick="game.ui_closePause()" aria-label="关闭暂停菜单并继续游戏" style="border-radius:0;" class="pause-close-button w-9 h-9 flex items-center justify-center bg-[#181d25] border-2 border-[#3c4657] text-[#f0f3f5] transition-all text-lg">&#x2715;</button>
+                <button type="button" onclick="game.ui_closePause()" aria-label="关闭设置" style="border-radius:0;" class="pause-close-button w-9 h-9 flex items-center justify-center bg-[#181d25] border-2 border-[#3c4657] text-[#f0f3f5] transition-all text-lg">&#x2715;</button>
             </div>
 
             <!-- 唯一内部可滚动内容区 -->
             <div id="pause-scroll-region" class="pause-dialog-scroll alch-scroll-list flex-1 min-h-0 overflow-y-auto overscroll-contain px-5" tabindex="0" aria-label="暂停菜单设置与本局信息">
                 <div class="pause-navigation">
                     <button type="button" class="pause-setting-row" id="pause-truth-book-button" onclick="game.ui_openTruthBook({ fromPause: true })">玩法图鉴</button>
-                    <button type="button" class="pause-setting-row" id="pause-visual-demo-button" onclick="window.openBulletVisualDemoGallery && window.openBulletVisualDemoGallery(window.game)">✨ 子弹特效画廊</button>
-                    <button type="button" class="pause-setting-row" id="pause-save-home-button" onclick="game.ui_savePausedRunToMeta()">保存回首页</button>
+                    <button type="button" class="pause-setting-row" id="pause-visual-demo-button" onclick="window.openBulletVisualDemoGallery && window.openBulletVisualDemoGallery(window.game)"><span id="home-visual-demo-btn">特效画廊</span></button>
+                    <button type="button" class="pause-setting-row pause-home-only" id="pause-tutorial-button" onclick="game.ui_closePause(); game.tutorial_restartFromHome()">重新开始教程</button>
+                    <button type="button" class="pause-setting-row pause-run-only" id="pause-save-home-button" onclick="game.ui_savePausedRunToMeta()">保存回首页</button>
                 </div>
                 <p id="pause-save-status" class="pause-navigation-status text-amber-200" role="status" hidden></p>
                 <p id="pause-merchant-status" class="pause-navigation-status text-slate-400" hidden></p>
@@ -5938,58 +5912,58 @@
                     <div class="pause-section-title">设置</div>
 
                     <button type="button" class="pause-setting-row" id="pause-mute-row" onclick="game.sys_toggleMute(); game.ui_syncPauseSettings();">
-                        <span class="ps-icon" id="pause-mute-icon">🔊</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></span><span id="pause-mute-icon" hidden aria-hidden="true"></span>
                         <span class="ps-label">音效</span>
                         <span class="ps-badge alch-toggle" id="pause-mute-badge">开启</span>
                     </button>
 
                     <button type="button" class="pause-setting-row" id="pause-damage-numbers-row" onclick="game.sys_toggleDamageNumbers(); game.ui_syncPauseSettings();">
-                        <span class="ps-icon">🔢</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></svg></span>
                         <span class="ps-label">伤害数字</span>
                         <span class="ps-badge alch-toggle" id="pause-damage-numbers-badge">开启</span>
                     </button>
 
                     <button type="button" class="pause-setting-row" id="pause-crt-row" onclick="game.sys_toggleCrt(); game.ui_syncPauseSettings();">
-                        <span class="ps-icon">📺</span>
-                        <span class="ps-label">复古扫描线</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 5h20v13H2zM8 21h8M5 8h14v7H5z"/></svg></span>
+                        <span class="ps-label">复古暗角</span>
                         <span class="ps-badge alch-toggle" id="pause-crt-badge">关闭</span>
                     </button>
 
                     <button type="button" class="pause-setting-row" id="pause-art-mode-row" onclick="game.sys_toggleArtMode()">
-                        <span class="ps-icon">👾</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></span>
                         <span class="ps-label">像素画风（切换后重新载入）</span>
                         <span class="ps-badge alch-toggle" id="pause-art-mode-badge">开启</span>
                     </button>
 
                     <!-- 音量控制滑块 -->
                     <div class="pause-volume-row">
-                        <span class="ps-icon">🔊</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></span>
                         <span class="ps-label">音效音量</span>
                         <input type="range" id="pause-sfx-volume" class="pause-volume-slider alch-slider" min="0" max="100" value="100" aria-label="音效音量" oninput="game.sys_setSfxVolume(this.value / 100); game.ui_syncPauseSettings(this)">
                         <output class="alch-lcd is-amber" id="pause-sfx-volume-value" for="pause-sfx-volume">100%</output>
                     </div>
 
                     <div class="pause-volume-row">
-                        <span class="ps-icon">🎵</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 18V6l12-3v12M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 15a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg></span>
                         <span class="ps-label">音乐音量</span>
                         <input type="range" id="pause-bgm-volume" class="pause-volume-slider alch-slider" min="0" max="100" value="100" aria-label="音乐音量" oninput="game.sys_setBgmVolume(this.value / 100); game.ui_syncPauseSettings(this)">
                         <output class="alch-lcd is-amber" id="pause-bgm-volume-value" for="pause-bgm-volume">100%</output>
                     </div>
 
                     <button type="button" class="pause-setting-row active" id="pause-audio-mode-row" onclick="game.sys_toggleAudioMode(); game.ui_syncPauseSettings();">
-                        <span class="ps-icon">🎵</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 9v6m4-10v14m4-17v20m4-16v12m4-9v6"/></svg></span>
                         <span class="ps-label" style="white-space:nowrap;">音源模式</span>
                         <span class="ps-badge active" id="pause-audio-mode-badge">混合·合成护航</span>
                     </button>
 
                     <button type="button" class="pause-setting-row active" id="pause-ambience-row" onclick="game.sys_toggleWorkshopAmbience(); game.ui_syncPauseSettings();">
-                        <span class="ps-icon">🕯️</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 10h8v10H8zM5 21h14M12 8q-5-1 0-7 5 6 0 7z"/></svg></span>
                         <span class="ps-label" style="white-space:nowrap;">工坊环境音</span>
                         <span class="ps-badge alch-toggle active" id="pause-ambience-badge">开启</span>
                     </button>
 
                     <div class="pause-perf-row">
-                        <span class="ps-icon">⚡</span>
+                        <span class="ps-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 20V12h4v8zM10 20V8h4v12zM17 20V4h4v16z"/></svg></span>
                         <span class="ps-label">渲染品质</span>
                         <div class="pause-perf-btns" role="group" aria-label="渲染品质">
                             <button type="button" class="pause-perf-btn" id="pause-perf-low"  onclick="game.sys_setPerfQuality('low')">低</button>
@@ -6002,7 +5976,7 @@
                 </div>
 
                 <!-- 遗物区 -->
-                <div class="mb-6">
+                <div class="mb-6 pause-run-only">
                     <div class="pause-section-title">当前遗物</div>
                     <div id="pause-relic-list">
                         <div class="pause-empty-relics">尚未获得任何遗物</div>
@@ -6010,7 +5984,7 @@
                 </div>
 
                 <!-- 放弃本局按钮 -->
-                <div class="mb-4">
+                <div class="mb-4 pause-run-only">
                     <button id="pause-abandon-button" type="button" onclick="game.ui_requestAbandonRun()" class="pause-btn-abandon">
                         放弃本局
                     </button>
@@ -6020,7 +5994,7 @@
 
             <!-- 继续游戏按钮（实底固定底部） -->
             <div class="pause-dialog-actions alch-shell-footer shrink-0 px-5 mt-3">
-                <button id="pause-resume-button" type="button" onclick="game.ui_closePause()" class="pause-btn-resume">继续游戏</button>
+                <button id="pause-resume-button" type="button" onclick="game.ui_closePause()" class="pause-btn-resume"><span class="pause-run-only">继续游戏</span><span class="pause-home-only">返回首页</span></button>
             </div>
         </div>
     </div>
@@ -6173,7 +6147,11 @@ const settingsBtn = document.getElementById('settings-btn');
 const settingsPanel = document.getElementById('settings-panel');
 
 // --- CRT 状态 ---
-let isCrtOn = localStorage.getItem('ea_crt_enabled') !== 'false';
+let isCrtOn = localStorage.getItem('ea_crt_enabled') === 'true';
+// Older pause clients interpret a missing preference as enabled.
+if (!isCrtOn && localStorage.getItem('ea_crt_enabled') !== 'false') {
+    localStorage.setItem('ea_crt_enabled', 'false');
+}
 function updateCrtVisuals() {
     const badge = document.getElementById('crt-badge');
     const item = document.getElementById('crt-item');
@@ -6198,7 +6176,7 @@ game.sys_toggleCrt = () => {
 
 // --- 美术模式（像素风 / 位图）切换：持久化后重新载入（Pixi 与样式表在启动时决定） ---
 game.sys_toggleArtMode = () => {
-    if (!game.ui_savePausedRun()) return;
+    if (game.phase !== 'meta' && !game.ui_savePausedRun()) return;
     setArtModeAndReload(getArtMode() === 'pixel' ? 'bitmap' : 'pixel');
 };
 
@@ -6209,7 +6187,7 @@ game.sys_toggleMute = () => {
     const icon = document.getElementById('mute-icon');
     const badge = document.getElementById('mute-badge');
     const item = document.getElementById('mute-item');
-    if (icon) icon.textContent = isMuted ? '🔇' : '🔊';
+    icon?.querySelector('.sound-waves')?.setAttribute('visibility', isMuted ? 'hidden' : 'visible');
     if (badge) { badge.textContent = isMuted ? '关闭' : '开启'; }
     if (badge) isMuted ? badge.classList.remove('active') : badge.classList.add('active');
     if (item) isMuted ? item.classList.remove('active') : item.classList.add('active');

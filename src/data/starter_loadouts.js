@@ -6,16 +6,16 @@ function bullet(type, damage, attrs) {
 
 export const STARTER_LOADOUTS = Object.freeze([
     Object.freeze({ id: 'heavy', name: '重弹连弹包', focus: '高伤反弹', bullets: Object.freeze([
-        bullet('bounce', 12, { bounce: 6 }), bullet('damage', 15, { bounce: 3 }),
-        bullet('bounce', 9, { bounce: 4, multicast: 1 }),
+        bullet('bounce', 8, { bounce: 3 }), bullet('damage', 10, { bounce: 2 }),
+        bullet('bounce', 7, { bounce: 2, multicast: 1 }),
     ]) }),
     Object.freeze({ id: 'fan', name: '穿裂散射包', focus: '扇射穿阵', bullets: Object.freeze([
-        bullet('scatter', 8, { pierce: 3, scatter: 4 }), bullet('pierce', 10, { pierce: 6, scatter: 2 }),
-        bullet('scatter', 7, { pierce: 2, scatter: 6 }),
+        bullet('scatter', 6, { pierce: 2, scatter: 2 }), bullet('pierce', 7, { pierce: 3, scatter: 1 }),
+        bullet('scatter', 6, { pierce: 1, scatter: 3 }),
     ]) }),
-    Object.freeze({ id: 'ignition', name: '元素引燃包', focus: '冰火反应', bullets: Object.freeze([
-        bullet('pyro', 8, { pyro: 8, bounce: 2 }), bullet('cryo', 8, { cryo: 8, pierce: 2 }),
-        bullet('pyro', 9, { pyro: 5, cryo: 5 }),
+    Object.freeze({ id: 'ignition', name: '元素引燃包', focus: '火冰雷轮击', bullets: Object.freeze([
+        bullet('pyro', 6, { pyro: 3, bounce: 1 }), bullet('cryo', 6, { cryo: 3, pierce: 1 }),
+        bullet('lightning', 6, { lightning: 3, scatter: 1 }),
     ]) }),
 ]);
 

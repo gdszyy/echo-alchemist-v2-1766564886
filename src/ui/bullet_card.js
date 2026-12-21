@@ -1150,22 +1150,172 @@ export function buildAttrProgressHtml(recipe = {}, { maxRows = 4, hint = '' } = 
 const OVERALL_RARITIES = ['common', 'rare', 'epic', 'legendary', 'transcendent'];
 const OVERALL_LABELS = ['普通', '稀有', '史诗', '传说', '超凡'];
 
+function growthSegment(layers) {
+    // 1 层解锁凡阶，但第一段进度从 0 而非 1 起算。
+    const upper = MASTERY_LAYER_STOPS.findIndex(stop => stop > layers && stop > 1);
+    const index = upper < 0 ? MASTERY_LAYER_STOPS.length - 1 : upper;
+    const prevStop = index === 1 ? 0 : MASTERY_LAYER_STOPS[index - 1];
+    const nextStop = MASTERY_LAYER_STOPS[index];
+    return { prevStop, nextStop, nextTierName: MASTERY_TIER_NAMES[index + 1] };
+}
+
+function growthPct(value, { prevStop, nextStop }) {
+    return Math.max(0, Math.min(100, (value - prevStop) * 100 / (nextStop - prevStop)));
+}
+
+function growthPriority(row) {
+    if (row.delta < 0) return 3;
+    if (!row.delta) return 2;
+    return row.key === 'damage' ? 1 : 0;
+}
+
+function thermalPreview(oldRecipe, afterRecipe, gains) {
+    const fromKey = oldRecipe?.cryo > 0 && gains.pyro > 0 ? 'cryo'
+        : oldRecipe?.pyro > 0 && gains.cryo > 0 ? 'pyro' : null;
+    if (!fromKey) return null;
+    const incoming = fromKey === 'cryo' ? 'pyro' : 'cryo';
+    const toKey = afterRecipe?.pyro > 0 ? 'pyro' : 'cryo';
+    const kind = (afterRecipe?.pyro > 0) !== (oldRecipe?.pyro > 0) ? 'flip' : 'absorb';
+    const summary = `${getAttrMeta(fromKey).short}${oldRecipe[fromKey]} + ${getAttrMeta(incoming).short}${gains[incoming]}`
+        + ` → ${getAttrMeta(toKey).name}${_layerOf(afterRecipe, toKey)}`;
+    return { kind, fromKey, toKey, summary };
+}
+
+function growthEssenceTitle(gains) {
+    const keys = MASTERY_ATTR_ORDER.filter(key => key !== 'damage' && gains[key] > 0)
+        .sort((a, b) => gains[b] - gains[a]);
+    if (!keys.length) return gains.damage > 0 ? '增幅精粹' : '复合精粹';
+    const [first, second] = keys;
+    if (second && Number(gains[first]) === Number(gains[second])) return '复合精粹';
+    const name = { pyro: '烈焰', lightning: '雷电' }[first] || getAttrMeta(first).name;
+    return name + '精粹';
+}
+
+/** 只读已结算配方。原始精粹用于解释来源、契合与满层溢出，不重复执行成长算法。 */
+export function buildGrowthPreviewModel(oldRecipe, afterRecipe, rawGains = {}, opts = {}) {
+    const gains = rawGains ?? {};
+    const rows = [];
+    for (const key of MASTERY_ATTR_ORDER) {
+        const before = _layerOf(oldRecipe, key);
+        const after = _layerOf(afterRecipe, key);
+        const delta = after - before;
+        if (!delta && !(gains[key] > 0)) continue;
+        const { name, short, color } = getAttrMeta(key);
+        const beforeTier = getLayerMasteryTier(before);
+        const afterTier = getLayerMasteryTier(after);
+        const tierUp = afterTier > beforeTier;
+        const segment = growthSegment(after);
+        // 升阶填满旧段。跨阶损失则把旧值钳到新段的上沿，保留可见的损失区。
+        const beforePct = tierUp ? Math.min(95, growthPct(before, growthSegment(before)))
+            : growthPct(before, segment);
+        rows.push({
+            key, name, short, color, before, after, delta, beforeTier, afterTier, tierUp,
+            tierUpLabel: tierUp ? `升至${MASTERY_TIER_NAMES[afterTier]}!` : '',
+            ...segment, beforePct, afterPct: tierUp ? 100 : growthPct(after, segment),
+            capped: after >= ATTR_LAYER_CAP,
+        });
+    }
+    rows.sort((a, b) => growthPriority(a) - growthPriority(b) || b.delta - a.delta);
+
+    const unlockedSpecials = [];
+    const lostSpecials = [];
+    for (const key of AttrScaling.SINGLE_LAYER_SPECIAL_ATTRS) {
+        const before = AttrScaling.readSingleLayerSpecial(oldRecipe, key);
+        const after = AttrScaling.readSingleLayerSpecial(afterRecipe, key);
+        if (before === after) continue;
+        const { name, color } = getAttrMeta(key);
+        (after ? unlockedSpecials : lostSpecials).push({ key, name, color });
+    }
+
+    const thermalEvent = thermalPreview(oldRecipe, afterRecipe, gains);
+    let affinity = null;
+    if (rows.some(row => row.tierUp)) affinity = { text: '可升阶', tone: 'tierup' };
+    else if (thermalEvent) affinity = { text: '冰火转化', tone: 'warn' };
+    else if (Object.keys(gains).some(key => key !== 'damage' && gains[key] > 0 && oldRecipe?.[key] > 0)) {
+        affinity = { text: '同系契合', tone: 'match' };
+    }
+
+    const positives = rows.filter(row => row.delta > 0);
+    const damage = positives.find(row => row.key === 'damage');
+    const highlights = damage && damage !== positives[0] ? [positives[0], damage] : positives.slice(0, 2);
+    const beforeProfile = computeBulletStarProfile(oldRecipe, opts);
+    const afterProfile = computeBulletStarProfile(afterRecipe, opts);
+    return {
+        rows, unlockedSpecials, lostSpecials, thermalEvent, affinity,
+        starDelta: Math.round((afterProfile.overallExact - beforeProfile.overallExact) * 10) / 10,
+        essenceTitle: growthEssenceTitle(gains),
+        ctaGainSummary: highlights.map(row => `+${row.delta}${row.short}`).join(' '),
+    };
+}
+
+const PENTAGON_LABELS = ['伤', '弹', '穿', '散', '元'];
+
+// The inset ring marks zero. A square-root scale gives small early gains room
+// without changing the underlying star ratings or their numeric readout.
+function pentagonRadius(stars) {
+    return 13.5 + 13.5 * Math.sqrt(Math.max(0, Math.min(5, stars)) / 5);
+}
+
+function previewDelta(delta, trait = false) {
+    if (!delta) return '';
+    const tag = trait ? 'em' : 'b';
+    const cls = trait ? 'vbc-trait-delta' : 'vbc-inline-delta';
+    return `<${tag} class="${cls} ${delta > 0 ? 'is-up' : 'is-down'}">${delta > 0 ? '+' : ''}${delta}</${tag}>`;
+}
+
+function renderCoreTraits(profile, previewProfile) {
+    const traits = [...profile.ballistics.segments, ...profile.elements.segments]
+        .filter(part => part.value > 0)
+        .sort((a, b) => b.value - a.value);
+    if (traits.length < 2) traits.push(...profile.firepower.segments.filter(part => part.value > 0));
+    const preview = previewProfile ? [...previewProfile.ballistics.segments, ...previewProfile.elements.segments,
+        ...previewProfile.firepower.segments] : [];
+    const pills = traits.slice(0, 3).map(({ key, label, value }) => {
+        const after = preview.find(part => part.key === key)?.value ?? 0;
+        const delta = previewProfile ? previewDelta(after - value, true) : '';
+        return `<span data-trait="${key}" style="--trait-color:${getAttrMeta(key).color}" aria-label="${_escapeHtml(label)} ${value}">${renderAttrSvgIcon(key, { size: 13 })}${value}${delta}</span>`;
+    });
+    if (previewProfile) {
+        const existing = new Set([...traits, ...profile.firepower.segments].filter(part => part.value > 0).map(part => part.key));
+        const added = preview.filter(part => part.value > 0 && part.key !== 'damage' && !existing.has(part.key))
+            .sort((a, b) => b.value - a.value)[0];
+        if (added) {
+            const meta = getAttrMeta(added.key);
+            pills.push(`<span class="vbc-trait-new" style="--trait-color:${meta.color}">${renderAttrSvgIcon(added.key, { size: 13 })}+${added.value}${meta.short}</span>`);
+        }
+    }
+    return '<div class="vbc-core-traits">' + pills.join('') + '</div>';
+}
+
 // Damage and volley share the firepower axis. Keep physical trajectories separate.
+function pentagonAxes(profile) {
+    const axes = buildRadarAxes(profile).slice(2);
+    axes.unshift({ label: '火力', stars: profile.firepower.exactStars, color: '#ef6666' });
+    return axes;
+}
+
 export function renderBulletPentagon(recipe, options = {}) {
     const model = options.model ?? buildBulletCardModel(recipe, 0, options);
     const profile = model.starProfile;
-    const axes = buildRadarAxes(profile).slice(2);
-    axes.unshift({ label: '火力', stars: profile.firepower.exactStars, color: '#ef6666' });
+    const axes = pentagonAxes(profile);
     const point = (index, radius) => {
         const angle = index * 2 * Math.PI / 5 - Math.PI / 2;
         return [38 + Math.cos(angle) * radius, 39 + Math.sin(angle) * radius].map(n => n.toFixed(2));
     };
     const ring = radius => axes.map((_, i) => point(i, radius).join(',')).join(' ');
-    const points = axes.map((axis, i) => point(i, Math.max(3, axis.stars * 5.4)).join(',')).join(' ');
+    const outline = values => values.map((axis, i) => point(i, pentagonRadius(axis.stars)).join(',')).join(' ');
+    const points = outline(axes);
+    let previewPolygon = '';
+    if (options.previewRecipe) {
+        const preview = options.previewProfile ?? computeBulletStarProfile(options.previewRecipe, options);
+        previewPolygon = `<polygon class="vbc-pentagon-preview" points="${outline(pentagonAxes(preview))}" stroke="#f5d47a" stroke-width="1.5" stroke-dasharray="3 2" fill="#f5d47a" fill-opacity=".22"/>`;
+    }
     const labels = axes.map(axis => _escapeHtml(axis.label) + ' ' + axis.stars.toFixed(1)).join('，');
     const nodes = axes.map((axis, i) => {
-        const [x, y] = point(i, 33);
-        return `<circle cx="${x}" cy="${y}" r="2.8" fill="${axis.stars ? axis.color : '#495467'}"/>`;
+        const [x, y] = point(i, pentagonRadius(axis.stars));
+        const [tx, ty] = point(i, 37);
+        return `<circle cx="${x}" cy="${y}" r="2.2" fill="${axis.stars ? axis.color : '#64748b'}"/>
+            <text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="${axis.stars ? '#fff1cb' : '#a2afc1'}">${PENTAGON_LABELS[i]}</text>`;
     }).join('');
     const rating = profile.overallStars;
     const grade = profile.refinedForms.length ? 4
@@ -1176,10 +1326,10 @@ export function renderBulletPentagon(recipe, options = {}) {
     const diff = target ? Math.round((profile.overallExact - computeBulletStarProfile(target, options).overallExact) * 10) : 0;
     const delta = diff ? `<b class="vbc-delta ${diff > 0 ? 'is-up' : 'is-down'}">${diff > 0 ? '↑' : '↓'}${(Math.abs(diff) / 10).toFixed(1)}</b>` : '';
     return `<span class="vbc-rating" data-rarity="${OVERALL_RARITIES[grade]}">
-        <svg class="vbc-pentagon" viewBox="0 0 76 76" role="img" aria-label="${labels}"><title>${labels}</title>
+        <svg class="vbc-pentagon" viewBox="-8 -6 92 88" role="img" aria-label="${labels}"><title>${labels}</title>
             <polygon points="${ring(27)}" stroke="#596577" fill="#090e16"/>
-            <polygon points="${ring(13.5)}" stroke="#354455" fill="none"/>
-            <polygon points="${points}" stroke="#91e2db" stroke-width="1.6" fill="#348e89" fill-opacity=".55"/>${nodes}
+            <polygon points="${points}" stroke="${model.primaryMeta.color}" stroke-width="1.6" fill="${model.primaryMeta.color}" fill-opacity=".29"/>
+            <polygon points="${ring(13.5)}" stroke="#769095" stroke-opacity=".5" fill="none"/>${previewPolygon}${nodes}
         </svg>
         <span class="vbc-rank"><span class="vbc-rarity-badge">${OVERALL_LABELS[grade]}</span>${delta}
         <svg viewBox="0 0 70 14" role="img" aria-label="综合 ${rating} 星"><g class="vbc-star-fill-layer">${stars}</g></svg></span></span>`;
@@ -1205,8 +1355,9 @@ export function renderBulletCardHtml(recipe, options = {}) {
         chapter,
     } = options;
 
+    const infused = options.justInfused === true ? ' data-just-infused="true"' : '';
     if (!recipe) {
-        return `<div class="vbc-card vbc-empty ${compact ? 'is-compact' : ''} ${extraClass}" ${dataAttrs}>
+        return `<div class="vbc-card vbc-empty ${compact ? 'is-compact' : ''} ${extraClass}"${infused} ${dataAttrs}>
             <div class="vbc-empty-dot">○</div>
             <div class="vbc-empty-label">空槽</div>
         </div>`;
@@ -1214,6 +1365,15 @@ export function renderBulletCardHtml(recipe, options = {}) {
 
     const m = buildBulletCardModel(recipe, index, { depth, round, chapter });
     const sp = m.starProfile;
+    const previewProfile = options.previewRecipe
+        ? computeBulletStarProfile(options.previewRecipe, { depth, round, chapter }) : null;
+    const damageDelta = previewProfile ? previewDelta(baseDamage(options.previewRecipe) - m.dmg) : '';
+    const extraGain = previewProfile
+        ? getExtraMulticast(options.previewRecipe, { respectSingleLock: true }) - m.extraMulticast : 0;
+    const tagText = String(options.cardStatusTag?.text ?? '')
+        .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\u200D\u20E3]/gu, '').trim();
+    const tone = String(options.cardStatusTag?.tone || 'neutral').replace(/[^a-z0-9_-]/gi, '');
+    const affinityPill = tagText ? `<span class="vbc-affinity-pill is-${tone}">${_escapeHtml(tagText)}</span>` : '';
     // [P1 #11] 缩略图直径 <= 38px 走 is-micro：成像侧（composite_ammo_visuals.drawCompositeAmmo）
     // 按 baseR 自动跳过超凡三层徽环与冗余多层外环（见 MICRO_MAX_R），只留 5 档主锻造环 + 核心色。
     const smallToken = tokenSize <= 38;
@@ -1244,18 +1404,19 @@ export function renderBulletCardHtml(recipe, options = {}) {
     const topBadge = badgeText ? `<span class="vbc-role-tag" style="font-size:10px;">${badgeText}</span>` : '';
     const carryTag = m.isCarry ? `<span class="vbc-carry-tag" style="font-size:10px;">留弹</span>` : '';
     const infoBtnHtml = showInfoBtn
-        ? `<button type="button" class="vbc-info-btn" data-vbc-info-btn="true" aria-label="查看${m.shapeLabel}详细属性" title="查看详细属性" ${infoBtnAttrs}>详</button>`
+        ? `<button type="button" class="vbc-info-btn" data-vbc-info-btn="true" aria-label="查看${m.shapeLabel}详细属性" title="查看详细属性" ${infoBtnAttrs}>${options.showCoreTraits ? '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>' : '详'}</button>`
         : '';
 
     // 严守 Ver 12.0 规则：单发弹（extraMulticast === 0）绝不出现 ×1 或 连射 字样
-    const multiPart = m.extraMulticast > 0
-        ? `<span class="vbc-stat-multi" style="${BULLET_CARD_TYPE_SCALE.secondary}color:#60a5fa;">×${m.hits}</span>`
+    const multiBase = m.extraMulticast > 0 ? `×${m.hits}` : renderAttrSvgIcon('multicast');
+    const multiPart = m.extraMulticast > 0 || extraGain > 0
+        ? `<span class="vbc-stat-multi" style="${BULLET_CARD_TYPE_SCALE.secondary}color:#60a5fa;">${multiBase}${extraGain > 0 ? previewDelta(extraGain) : ''}</span>`
         : '';
     const statusLine = statusBadgeHtml || disabledReason
         ? `<div class="vbc-stats-inline">${statusBadgeHtml || ''}${disabledReason ? `<span class="vbc-disabled-msg" style="font-size:10px;">${disabledReason}</span>` : ''}</div>`
         : '';
 
-    const chart = renderBulletPentagon(recipe, { ...options, model: m });
+    const chart = renderBulletPentagon(recipe, { ...options, model: m, previewProfile });
     const outerTag = showInfoBtn ? 'div' : 'button';
     const outerAttrs = showInfoBtn
         ? `role="button" tabindex="${disabled ? '-1' : '0'}" ${disabled ? 'aria-disabled="true"' : ''}`
@@ -1265,15 +1426,17 @@ export function renderBulletCardHtml(recipe, options = {}) {
         style="--vbc-accent:${m.primaryMeta.color};--vbc-accent-bg:${m.primaryMeta.bg};"
         data-overall-stars="${sp.overallStars}"
         data-scoring-depth="${sp.depth}"
-        ${outerAttrs} ${dataAttrs}>
+        ${outerAttrs}${infused} ${dataAttrs}>
         ${infoBtnHtml}
+        ${selected && options.showCoreTraits ? '<svg class="vbc-slot-check" viewBox="0 0 24 24" aria-hidden="true"><path fill="#e5be67" d="M0 0h24v24Z"/><path stroke="#241607" stroke-width="2.2" fill="none" d="m10 6 3 3 6-6"/></svg>' : ''}
         <div class="vbc-corner-bar">
             <div class="vbc-corner-left">${topBadge}${tierBadge}${carryTag}</div>
-            <div class="vbc-corner-right">${multiPart}<span class="vbc-stat-dmg" aria-label="伤${m.dmg}" style="${BULLET_CARD_TYPE_SCALE.primary}color:#ef4444;">${renderAttrSvgIcon('damage')}${m.dmg}</span></div>
+            <div class="vbc-corner-right">${multiPart}<span class="vbc-stat-dmg" aria-label="伤${m.dmg}" style="${BULLET_CARD_TYPE_SCALE.primary}color:#ef4444;">${renderAttrSvgIcon('damage')}${m.dmg}${damageDelta}</span></div>
         </div>
         <div class="vbc-top-row">
-            ${orbVisual}
+                ${orbVisual}
             <div class="vbc-head-right">${statusLine}${chart}</div>
+            ${(options.showCoreTraits ?? previewProfile) ? renderCoreTraits(sp, previewProfile) : ''}${affinityPill}
         </div>
         ${masteryRow}
         ${specialRow}
